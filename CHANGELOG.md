@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.15 (2026-12-09)
+- Sun shadows: every soldier and vehicle casts a soft shadow on the ground from a low, late-day sun
+  that stays fixed in the world, so the shadow keeps falling the same way (down and to the right)
+  as men and tanks turn. Shadows come from each model's real shape and height (baked by
+  `tools/sprites/bake.py` as `sprites/*_h.png`), so a gun barrel or a turret casts its own shadow;
+  kneeling men cast shorter ones, men lying down hardly any, the dead none.
+- Options: "Sun shadows under men and vehicles" (on by default) turns them off. `--no-sun-shadows`
+  does the same for a test.
+
 ## v1.14 (2026-12-09)
 - Infantry are now ray-traced sprites too, like the vehicles: each kind of soldier (21 of them) is a
   3D model built in code (`tools/sprites/infantry.py`) and baked into an image with a normal map, so

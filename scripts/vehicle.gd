@@ -53,6 +53,8 @@ const SPRITES := {
 		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false},
 }
 var spr: Dictionary = {}
+var hull_shadow: SunShadow = null    # sun shadows on the ground (with baked sprites)
+var turret_shadow: SunShadow = null
 
 
 func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
@@ -91,6 +93,9 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	if SPRITES.has(kind_id) and not "--no-sprites" in OS.get_cmdline_user_args() and sprite_tex(kind_id + "_hull") != null:
 		spr = SPRITES[kind_id]
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		hull_shadow = SunShadow.make(self)
+		if spr.has("turret"):
+			turret_shadow = SunShadow.make(self)
 	engine_sound = m.sfx.make_engine()
 	if engine_sound != null:
 		add_child(engine_sound)
@@ -645,6 +650,8 @@ func _draw() -> void:
 	draw_set_transform(Vector2(6, 7), facing, Vector2.ONE)
 	if spr.is_empty():
 		draw_rect(Rect2(-L * 0.5 - 1, -Wd * 0.5 - 1, L + 2, Wd + 2), Color(0, 0, 0, 0.4))
+	elif hull_shadow:
+		hull_shadow.place(vkind + ("_wreck" if state == State.DEAD else "_hull"), spr.hull, kick, facing)
 	else:
 		_draw_sprite_hull(Color(0, 0, 0, 0.45))  # the shadow: the hull's own outline
 	draw_set_transform(kick, facing, Vector2.ONE)
@@ -713,7 +720,9 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 	var dir := Vector2.from_angle(turret_angle)
 	var at := kick + (spr.get("turret_at", Vector2.ZERO) as Vector2).rotated(facing) - dir * recoil * 7.0
 	draw_set_transform(at + Vector2(3, 4), turret_angle, Vector2.ONE)
-	draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.5))
+	draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.5))  # across the hull (the sun shadow is on the ground)
+	if turret_shadow:
+		turret_shadow.place(vkind + "_turret", r, at, turret_angle)
 	draw_set_transform(at, turret_angle, Vector2.ONE)
 	draw_texture_rect(tex, r, false)
 	var firing := false
@@ -742,8 +751,12 @@ func _draw_sprite_wreck(L: float) -> void:
 		var tex := sprite_tex(vkind + "_wreck_turret")
 		draw_set_transform(Vector2(-6, 4).rotated(facing), turret_angle + 0.7, Vector2.ONE)
 		draw_texture_rect(tex, spr.turret, false, Color(0, 0, 0, 0.4))
+		if turret_shadow:
+			turret_shadow.place(vkind + "_wreck_turret", spr.turret, Vector2(-6, 4).rotated(facing) - Vector2(2, 3), turret_angle + 0.7)
 		draw_set_transform(Vector2(-6, 4).rotated(facing) - Vector2(2, 3), turret_angle + 0.7, Vector2.ONE)
 		draw_texture_rect(tex, spr.turret, false)
+	elif turret_shadow:
+		turret_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 
 
 func _tw(Wd: float) -> float:

@@ -111,6 +111,7 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	cooldown = randf_range(0.0, 1.5)
 	if body_sprite() != null:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sun_shadow = SunShadow.make(self)
 
 
 static var _sprite_cache := {}
@@ -138,10 +139,18 @@ static func sprite_tex(name: String) -> CanvasTexture:
 func body_sprite() -> CanvasTexture:
 	if "--no-sprites" in OS.get_cmdline_user_args():
 		return null
+	return sprite_tex(body_sprite_name())
+
+
+func body_sprite_name() -> String:
 	var k := kind
 	if heavy and data.get("loader", false):
 		k = "hw_gunner_s" if faction == "sworn" else "hw_gunner"
-	return sprite_tex("soldier_" + k)
+	return "soldier_" + k
+
+
+var sun_shadow: SunShadow = null
+const SHADOW_HEIGHT := 0.3  # men are drawn far bigger than life beside the vehicles: their shadows aren't
 
 
 func is_alive() -> bool:
@@ -755,6 +764,8 @@ func _draw() -> void:
 
 func _draw_body() -> void:
 	if state == State.DEAD:
+		if sun_shadow:
+			sun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)  # lying flat: no shadow to speak of
 		_draw_corpse()
 		return
 	if squad.selected:
@@ -781,6 +792,7 @@ func _draw_body() -> void:
 	# a blow twists his body into it: a slash with a blade, a jab with a gun butt
 	var fa := facing + sin(swing * PI) * (0.45 if melee.get("blade", false) else 0.8) + lean * 0.35  # leaning out: the body twists round the corner
 	draw_set_transform(off, fa, Vector2.ONE)
+	var bscale := Vector2.ONE
 	if prone:
 		# legs stretched out behind him, shuffling when he crawls
 		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0
@@ -790,12 +802,14 @@ func _draw_body() -> void:
 			draw_line(Vector2(-r * 0.6, sgn * r * 0.3), Vector2(-r * 1.85 + k, sgn * r * 0.4), leg, r * 0.5)
 			draw_circle(Vector2(-r * 1.95 + k, sgn * r * 0.4), r * 0.26, Color(0.12, 0.11, 0.1))  # boots
 		draw_set_transform(off, fa, Vector2(1.1, 0.82))
+		bscale = Vector2(1.1, 0.82)
 	elif crouch:
 		# kneeling: one knee forward, the other foot tucked behind
 		draw_circle(Vector2(r * 0.55, -r * 0.55), r * 0.36, leg)  # knee forward
 		draw_line(Vector2(-r * 0.2, r * 0.45), Vector2(-r * 0.95, r * 0.5), leg.darkened(0.15), r * 0.42)
 		draw_circle(Vector2(-r * 1.05, r * 0.5), r * 0.24, Color(0.12, 0.11, 0.1))  # foot tucked behind
 		draw_set_transform(off, fa, Vector2(0.86, 0.9))
+		bscale = Vector2(0.86, 0.9)
 	elif moving:
 		var sw := sin(walk) * r * 0.45
 		draw_circle(Vector2(sw, -r * 0.38), r * 0.32, leg)
@@ -805,10 +819,15 @@ func _draw_body() -> void:
 		_draw_simple()
 	elif bs != null:
 		_draw_sprite_body(bs)
+		if sun_shadow:
+			var hs := SHADOW_HEIGHT * (0.3 if prone else 0.65 if crouch else 1.0)
+			sun_shadow.place(body_sprite_name(), Rect2(Vector2(-2.3 * r, -1.45 * r), bs.diffuse_texture.get_size() / SPRITE_PX), off, fa, bscale, hs)
 	elif faction == "sworn":
 		_draw_sworn()
 	else:
 		_draw_conscript()
+	if sun_shadow and bs == null:
+		sun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 	if mortar:
 		_draw_mortar(r)
 	if flash > 0.0 and not mortar:

@@ -339,6 +339,31 @@ def save_strip(frames, name):
     print("  sprites/%s.png  %dx%d (%d frame%s)" % (name, w * len(frames), h, len(frames), "s" if len(frames) > 1 else ""))
 
 
+SHADOW_UPP = 0.4   # map units a pixel in the height images (shadows are soft, so they can be coarse)
+SHADOW_PAD = 30.0  # map units of clear space round them, for the shadow to fall into (any heading)
+HEIGHT_MAX = 64.0  # map units: full red in a height image
+
+
+def save_height(rgba, nrm, rect, px, name):
+    """The height image the game casts sun shadows from (scripts/sun_shadow.gdshader): red = height,
+    alpha = solid, at SHADOW_UPP units a pixel with SHADOW_PAD of clear space all round."""
+    alpha = rgba[..., 3]
+    h = np.where(alpha > 0.5, np.clip(nrm[..., 3], 0, HEIGHT_MAX), 0.0)
+    x0, y0, x1, y1 = rect
+    pad = int(round(SHADOW_PAD / px))
+    hp = np.pad(h, pad)
+    ap = np.pad(alpha, pad)
+    W = int(round((x1 - x0 + 2 * SHADOW_PAD) / SHADOW_UPP))
+    H = int(round((y1 - y0 + 2 * SHADOW_PAD) / SHADOW_UPP))
+    hi = Image.fromarray((hp / HEIGHT_MAX * 255).astype(np.uint8), "L").resize((W, H), Image.BOX)
+    ai = Image.fromarray((np.clip(ap, 0, 1) * 255).astype(np.uint8), "L").resize((W, H), Image.BOX)
+    # where only part of a pixel is solid, its height is the solid part's (not dragged down by the empty part)
+    hv = np.asarray(hi, np.float32); av = np.asarray(ai, np.float32)
+    hv = np.where(av > 0, np.minimum(hv * 255.0 / np.maximum(av, 1), 255), 0)
+    img = np.dstack([hv, np.zeros_like(hv), np.zeros_like(hv), av]).astype(np.uint8)
+    Image.fromarray(img, "RGBA").save(os.path.join(OUT, name + "_h.png"), optimize=True)
+
+
 # ---------------------------------------------------------------- the models
 
 FACTION_COLOURS = {
@@ -882,18 +907,22 @@ def bake_vehicle(name, pool, q):
     for k in range(4):  # the tracks (or treads) move a quarter of a pitch each frame
         m = Model(mats(phase=-k * pitch / 4.0))
         v["hull"](m)
-        frames.append(to_images(*bake(m, v["hull_rect"], pool=pool, **q)[:2]))
+        r = bake(m, v["hull_rect"], pool=pool, **q)
+        frames.append(to_images(*r[:2]))
+        if k == 0:
+            save_height(r[0], r[1], v["hull_rect"], 0.25, name + "_hull")
     save_strip(frames, name + "_hull")
-    m = Model(mats(burn=0.9))
-    v["hull"](m, wreck=True)
-    save_strip([to_images(*bake(m, v["hull_rect"], pool=pool, **q)[:2])], name + "_wreck")
+
+    def one(build, rect, out, **kw):
+        m = Model(mats(**kw))
+        build(m, **({"wreck": True} if kw else {}))
+        r = bake(m, rect, pool=pool, **q)
+        save_strip([to_images(*r[:2])], out)
+        save_height(r[0], r[1], rect, 0.25, out)
+    one(v["hull"], v["hull_rect"], name + "_wreck", burn=0.9)
     if "turret" in v:
-        m = Model(mats())
-        v["turret"](m)
-        save_strip([to_images(*bake(m, v["turret_rect"], pool=pool, **q)[:2])], name + "_turret")
-        m = Model(mats(burn=0.9))
-        v["turret"](m, wreck=True)
-        save_strip([to_images(*bake(m, v["turret_rect"], pool=pool, **q)[:2])], name + "_wreck_turret")
+        one(v["turret"], v["turret_rect"], name + "_turret")
+        one(v["turret"], v["turret_rect"], name + "_wreck_turret", burn=0.9)
 
 
 def bake_soldier(kind, pool, q):
@@ -902,7 +931,9 @@ def bake_soldier(kind, pool, q):
     m = Model(infantry.soldier_materials(faction, materials(faction)))
     infantry.build(m, kind)
     gain = 1.3 if faction == "legion" else 1.12  # rounded bodies lose a lot to the slope shading
-    save_strip([to_images(*bake(m, infantry.rect(r), px=infantry.PX, pool=pool, ao_dist=5.0, **q)[:2], gain=gain)], "soldier_" + kind)
+    res = bake(m, infantry.rect(r), px=infantry.PX, pool=pool, ao_dist=5.0, **q)
+    save_strip([to_images(*res[:2], gain=gain)], "soldier_" + kind)
+    save_height(res[0], res[1], infantry.rect(r), infantry.PX, "soldier_" + kind)
 
 
 def main():

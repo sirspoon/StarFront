@@ -152,6 +152,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting.
   Infantry: `bake.py infantry` (or one kind, e.g. `bake.py brother`) bakes `sprites/soldier_<kind>.png` from
   `tools/sprites/infantry.py` (upper body only, 7 px per map unit, drawn over `Rect2(-2.3r, -1.45r, ...)` by
   `Soldier._draw_sprite_body`; legs, blades, tripods, mortars and flashes stay in code).
+  Sun shadows: the bake also writes `<name>_h.png` (height in red, 0.4 units a pixel, 30 units of padding); `SunShadow`
+  (a child drawn behind its owner) casts them with `scripts/sun_shadow.gdshader` (fixed sun direction and slope in both).
+  `--no-sun-shadows` (or the Options switch) turns them off.
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).

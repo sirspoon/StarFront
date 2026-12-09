@@ -695,6 +695,7 @@ func show_options() -> void:
 	for o in [["trenches", "Trench lines dug across the battlefield", false],
 			["shadows", "Wall shadows from fires and explosions", not Settings.is_phone()],
 			["normals", "Raised, lit surfaces (normal maps)", true],
+			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
 			["sound", "Sound", true]]:
 		var c := CheckButton.new()
