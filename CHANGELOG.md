@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.17 (2026-12-09)
+- Infantry weapons rebuilt to look like real guns instead of grey bars with pale tips: dark steel
+  and worn gunmetal, with a receiver and sight rail, a barrel ending in a slotted muzzle brake,
+  magazines, stocks and handguards (wooden on the Legion rifles), barrel clamps on the rotary guns,
+  dull glowing cells and coils instead of bright ones. Heavy guns are dark steel with a dark ammo box.
+- Swords: a tapered steel blade with two bevels, a fuller, a crossguard, a leather grip and a pommel,
+  in place of the thick bright line. The Sworn blades' field is now a faint glow round the edge,
+  only in a fight. Sheathed knives sit in a leather scabbard with a steel tip.
+
 ## v1.16 (2026-12-09)
 - Sworn infantry redrawn as armoured soldiers: the big round gold-rimmed shoulder pads (which made
   them look like flies) are now two smaller overlapping plates hugging each shoulder, with a dark

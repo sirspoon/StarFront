@@ -1226,12 +1226,12 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 	draw_texture_rect(tex, Rect2(Vector2(-2.3 * r, -1.45 * r), sz), false)
 	if kind == "raider" or kind == "raider_sgt":
 		var sg := kind == "raider_sgt"
-		_draw_blade(Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.4 if sg else 1.1,
-				Color(0.68, 0.68, 0.66), Color(0.3, 0.22, 0.14), sg)
+		_draw_blade(Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,
+				Color(0.52, 0.52, 0.5), Color(0.24, 0.18, 0.12), sg)
 	elif kind == "oathblade" or kind == "blade_champion":
 		var great := kind == "blade_champion"
-		_draw_blade(Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.6 if great else 2.0,
-				Color(0.8, 0.82, 0.86), colors.trim, true, Color(0.55, 0.8, 1.0, 0.8))
+		_draw_blade(Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
+				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
 	elif kind == "pyre_warden":
 		draw_circle(Vector2(r + 12.5, 3.6), 3.0, Color(0.4, 0.7, 1.0, 0.25))
 		draw_circle(Vector2(r + 12.5, 3.6), 1.6 + sin(walk * 3.0 + float(pool_seed % 7)) * 0.3, Color(0.6, 0.85, 1.0, 0.95))  # pilot flame
@@ -1242,23 +1242,43 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 func _draw_blade(hand: Vector2, length: float, width: float, steel: Color, hilt: Color, guard: bool, glow := Color(0, 0, 0, 0)) -> void:
 	var ready := in_melee or charging != null
 	if not ready and glow.a <= 0.0 and swing <= 0.0:
-		# a knife or sabre stays in its sheath at his hip until he needs it
-		draw_line(Vector2(-radius * 0.5, radius * 0.7), Vector2(-radius * 0.5 + length * 0.7, radius * 0.95), hilt.darkened(0.3), width + 1.0)
+		# in its scabbard at his hip: dark leather with a steel tip, the grip showing
+		var s0 := Vector2(-radius * 0.5, radius * 0.7)
+		var s1 := s0 + Vector2(length * 0.7, radius * 0.25)
+		var sd := (s1 - s0).normalized()
+		draw_line(s0, s1, Color(0.06, 0.05, 0.04, 0.8), width + 1.4)
+		draw_line(s0, s1, hilt.darkened(0.3), width + 0.5)
+		draw_line(s1 - sd * 1.6, s1, Color(0.36, 0.36, 0.35), width + 0.5)  # the chape
+		draw_line(s0, s0 - sd * 2.6, Color(0.1, 0.09, 0.08), width * 0.8)  # grip
 		return
 	var a := -0.25 if ready else -0.75  # point forward, or held low and ready
 	if swing > 0.0:
 		a = lerpf(-1.4, 0.9, 1.0 - swing)  # the slash sweeps across in front of him
 	var dir := Vector2.from_angle(a)
+	var n := dir.orthogonal()
+	var base := hand + dir * 1.0
 	var tip := hand + dir * length
-	draw_line(hand - dir * 2.5, hand, hilt, width + 0.6)  # grip
+	var hw := width * 0.5
+	var shoulder := base + dir * (length - 1.0) * 0.8  # where the blade starts to narrow to the point
+	var blade := PackedVector2Array([base + n * hw, shoulder + n * hw * 0.75, tip, shoulder - n * hw * 0.75, base - n * hw])
+	if glow.a > 0.0 and ready:
+		# a faint field crackling round the edge, not a light-sabre
+		var g := PackedVector2Array([base + n * (hw + 1.0), shoulder + n * (hw + 0.9), tip + dir * 1.0, shoulder - n * (hw + 0.9), base - n * (hw + 1.0)])
+		draw_colored_polygon(g, glow)
+	var outline := PackedVector2Array([base + n * (hw + 0.4), shoulder + n * (hw * 0.75 + 0.4), tip + dir * 0.5, shoulder - n * (hw * 0.75 + 0.4), base - n * (hw + 0.4)])
+	draw_colored_polygon(outline, Color(0.03, 0.03, 0.03, 0.75))
+	draw_colored_polygon(blade, steel.darkened(0.2))  # the far bevel, in shade
+	draw_colored_polygon(PackedVector2Array([base + n * hw, shoulder + n * hw * 0.75, tip, shoulder, base]), steel.lightened(0.12))  # the near bevel
+	draw_line(base + dir * 1.2, base + dir * length * 0.55, steel.darkened(0.45), maxf(0.35, width * 0.16))  # the fuller
+	# hilt: a crossguard, a leather grip and a pommel
 	if guard:
-		draw_line(hand + dir.orthogonal() * 2.2, hand - dir.orthogonal() * 2.2, hilt.lightened(0.2), 1.2)
-	if glow.a > 0.0:
-		draw_line(hand, tip, glow, width + 1.6)  # the edict blade's crackling field
-	draw_line(hand, tip, steel, width)
-	draw_line(hand + dir.orthogonal() * width * 0.25, tip, steel.lightened(0.4), maxf(0.5, width * 0.3))  # the edge catching the light
+		draw_line(hand + n * (hw + 1.5), hand - n * (hw + 1.5), Color(0.04, 0.04, 0.04), 1.8)
+		draw_line(hand + n * (hw + 1.2), hand - n * (hw + 1.2), Color(0.32, 0.3, 0.28), 1.0)
+	draw_line(hand - dir * 3.0, hand, Color(0.04, 0.04, 0.04), width * 0.7 + 1.0)
+	draw_line(hand - dir * 2.8, hand, hilt, width * 0.7)
+	draw_circle(hand - dir * 3.2, width * 0.45 + 0.3, Color(0.3, 0.29, 0.27))
 	if swing > 0.5:  # the blur of the blow
-		draw_arc(hand, length * 0.85, a - 0.9, a, 8, Color(1, 1, 1, (swing - 0.5) * 0.5), 1.0)
+		draw_arc(hand, length * 0.85, a - 0.9, a, 8, Color(0.85, 0.85, 0.85, (swing - 0.5) * 0.3), 1.0)
 
 
 var pool_seed := randi()

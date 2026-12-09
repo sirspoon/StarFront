@@ -36,8 +36,13 @@ def soldier_materials(faction, base):
         "helmet": {"pattern": "plain", "col": (0.34, 0.36, 0.28), "shine": 0.2, "wear": 0.3},
         "helmet_dark": {"pattern": "plain", "col": (0.19, 0.2, 0.16), "shine": 0.1},
         "rubber": {"pattern": "plain", "col": (0.16, 0.16, 0.15), "shine": 0.15},
-        "gunmetal": {"pattern": "metal", "col": (0.22, 0.22, 0.21), "shine": 0.3},
-        "rifle_wood": {"pattern": "metal", "col": (0.38, 0.25, 0.14), "shine": 0.15},
+        "gunmetal": {"pattern": "metal", "col": (0.17, 0.17, 0.165), "wear": 0.35, "shine": 0.3},
+        "gun_steel": {"pattern": "metal", "col": (0.11, 0.11, 0.105), "wear": 0.2, "shine": 0.35},
+        "gun_parkerized": {"pattern": "metal", "col": (0.23, 0.23, 0.21), "wear": 0.4, "dirt": 0.2},
+        "furniture": {"pattern": "metal", "col": (0.14, 0.13, 0.12), "wear": 0.2},
+        "cell_dim": {"pattern": "plain", "col": (0.6, 0.32, 0.12)},
+        "coil_dim": {"pattern": "plain", "col": (0.3, 0.5, 0.65)},
+        "rifle_wood": {"pattern": "metal", "col": (0.3, 0.2, 0.12), "wear": 0.3, "dirt": 0.3, "shine": 0.15},
         "sash": {"pattern": "cloth", "cols": [(0.62, 0.11, 0.09)], "scale": 9.0},
         "olive": {"pattern": "plain", "col": (0.30, 0.32, 0.23), "wear": 0.3},
         "crate": {"pattern": "plain", "col": (0.32, 0.30, 0.19), "wear": 0.3},
@@ -51,8 +56,10 @@ def soldier_materials(faction, base):
         "plume": {"pattern": "cloth", "cols": [(0.72, 0.12, 0.08)], "scale": 1.0},
         "cape": {"pattern": "cloth", "cols": [tuple(c * 0.68 for c in coat)], "scale": 9.0},
         "bone_strip": {"pattern": "plain", "col": (0.92, 0.88, 0.78)},
-        "heavy_body": {"pattern": "metal", "col": (0.40, 0.38, 0.37) if sworn else (0.42, 0.44, 0.36), "shine": 0.3},
-        "jacket": {"pattern": "grille", "cols": [(0.40, 0.38, 0.37) if sworn else (0.42, 0.44, 0.36), (0.08, 0.08, 0.07)], "scale": 1.6},
+        "heavy_body": {"pattern": "metal", "col": (0.2, 0.19, 0.185) if sworn else (0.22, 0.23, 0.19), "wear": 0.4, "dirt": 0.2, "shine": 0.3},
+        "jacket": {"pattern": "grille", "cols": [(0.2, 0.19, 0.185) if sworn else (0.22, 0.23, 0.19), (0.05, 0.05, 0.045)], "scale": 1.6},
+        "ammo_box": {"pattern": "metal", "col": (0.24, 0.24, 0.17), "wear": 0.4, "dirt": 0.3},
+        "lens_dim": {"pattern": "plain", "col": (0.75, 0.38, 0.14)},
         "belt_brass": {"pattern": "grille", "cols": [(0.75, 0.6, 0.3), (0.3, 0.24, 0.12)], "scale": 0.9, "shine": 0.3},
         "eye": {"pattern": "plain", "col": (1.0, 0.3, 0.14)},
         "visor": {"pattern": "plain", "col": (0.85, 0.22, 0.1)},
@@ -82,6 +89,20 @@ def _strap(m, pts, rad, mat, surf, lift):
         m.capsule(a, b, rad, mat)
 
 
+def _barrel(m, x0, x1, y, z, rad, brake=True):
+    """A barrel along x ending in a dark steel muzzle (a slotted brake if `brake`)."""
+    m.cyl((x0, y, z), (x1, y, z), rad, "gun_steel")
+    if brake:
+        m.cyl((x1 - 1.6, y, z), (x1, y, z), rad * 1.45, "gun_steel")
+        m.box((x1 - 1.3, y - rad * 1.5, z + rad * 0.5), (x1 - 0.9, y + rad * 1.5, z + rad * 1.5), "gunmetal")
+
+
+def _receiver(m, x0, x1, y, z, w, h, mat="gunmetal"):
+    """A gun's receiver: a narrow box with a sight rail along its top."""
+    m.box((x0, y - w / 2, z - h / 2), (x1, y + w / 2, z + h / 2), mat, chamfer=min(0.5, w * 0.2))
+    m.box((x0 + 0.3, y - 0.3, z + h / 2), (x1 - 0.3, y + 0.3, z + h / 2 + 0.35), "gun_steel")
+
+
 def _heavy_gun(m, L, w, y, z, laser, belt):
     """A heavy gun along x: receiver, perforated cooling jacket, barrel, carry handle, muzzle
     brake; a glowing lens (laser) or an ammo box and belt."""
@@ -89,13 +110,14 @@ def _heavy_gun(m, L, w, y, z, laser, belt):
     m.cyl((L * 0.38, y, z), (L * 0.42, y, z), w * 0.5, "heavy_body")
     m.cyl((L * 0.42, y, z), (L * 0.88, y, z), w * 0.5, "jacket")
     m.cyl((L * 0.88, y, z), (L - 2.5, y, z), w * 0.32, "heavy_body")
-    m.box((L - 2.5, y - w / 2 - 1.2, z - w / 2), (L + 1.5, y + w / 2 + 1.2, z + w / 2), "heavy_body", chamfer=0.5)
+    m.cyl((L - 2.5, y, z), (L + 1.5, y, z), w * 0.5, "gun_steel")  # the muzzle brake, with its ports
+    m.box((L - 1.6, y - w * 0.55, z + w * 0.15), (L - 0.8, y + w * 0.55, z + w * 0.45), "gunmetal")
     m.box((L * 0.12, y - 0.6, z + w / 2), (L * 0.28, y + 0.6, z + w / 2 + 1.8), "gunmetal", chamfer=0.3)
     if laser:
-        m.cyl((L + 1.5, y, z), (L + 1.9, y, z), w * 0.42, "glow")
+        m.cyl((L + 1.5, y, z), (L + 1.9, y, z), w * 0.36, "lens_dim")
         m.capsule((L * 0.2, y + w / 2, z - 1.0), (-3.0, y + w, z - 2.0), 0.7, "rubber")
     if belt:
-        m.box((L * 0.18, y + w / 2, z - w / 2 - 1), (L * 0.18 + w * 1.2, y + w / 2 + w, z + w / 2 - 1), "crate", chamfer=0.4)
+        m.box((L * 0.18, y + w / 2, z - w / 2 - 1), (L * 0.18 + w * 1.2, y + w / 2 + w, z + w / 2 - 1), "ammo_box", chamfer=0.4)
         m.box((L * 0.18, y + w / 2 - 1.0, z + w / 2 - 1.5), (L * 0.18 + 6.4, y + w / 2 + 0.4, z + w / 2 - 0.6), "belt_brass")
 
 
@@ -117,7 +139,7 @@ def legion_soldier(m, kind, r=7.0):
         m.box((-1.45 * r, -0.55 * r, 27.0), (-0.7 * r, 0.55 * r, 36.0), "crate", chamfer=0.5)
         for k in range(3):
             x = -1.35 * r + k * 0.22 * r
-            m.box((x, -0.4 * r, 36.0), (x + 0.14 * r, 0.4 * r, 36.5), "glow")
+            m.box((x, -0.4 * r, 36.0), (x + 0.14 * r, 0.4 * r, 36.5), "cell_dim")
     elif kind == "hw_gunner":
         m.box((-1.3 * r, -0.5 * r, 27.0), (-0.7 * r, 0.5 * r, 36.0), "olive", chamfer=0.6)
         m.cyl((-r, 0, 36.0), (-r, 0, 36.6), 0.15 * r, "glow")
@@ -156,24 +178,38 @@ def legion_soldier(m, kind, r=7.0):
     elif kind == "mortar_gunner":
         pass  # the mortar is drawn by the game (carried, or set up on its plate)
     elif raider:
-        m.box((0.1 * r, 0.3 * r, 31.5), (1.1 * r + 3.0, 0.3 * r + 2.6, 33.5), "gunmetal", chamfer=0.4)
-        m.cyl((0.65 * r, 0.3 * r + 3.4, 31.0), (0.65 * r, 0.3 * r + 3.4, 33.6), 2.0, "leather_dark")
+        # ripper gun: short and stubby, a folding stock, a drum magazine under it
+        y = 0.3 * r + 1.3
+        m.box((-0.1 * r, y - 0.35, 32.0), (0.3 * r, y + 0.35, 32.8), "gun_steel")
+        _receiver(m, 0.3 * r, 0.95 * r, y, 32.5, 2.2, 1.9)
+        _barrel(m, 0.95 * r, 1.1 * r + 3.0, y, 32.6, 0.55)
+        m.cyl((0.62 * r, y + 2.2, 31.0), (0.62 * r, y + 2.2, 33.0), 1.7, "gun_parkerized")
     elif kind == "lancer":
         y = -0.62 * r + 2.0
-        m.cyl((-1.1 * r, y, 37.5), (1.3 * r, y, 37.5), 2.0, "olive")
-        m.box((0.1 * r, y - 3.2, 37.0), (0.1 * r + 2.2, y - 1.0, 39.4), "gunmetal")
-        m.frustum((1.3 * r, y, 37.5), (1.3 * r + 5.0, y, 37.5), 2.4, 0.5, "warhead", sides=12)
+        m.cyl((-1.1 * r, y, 37.5), (1.3 * r, y, 37.5), 1.8, "olive")
+        for x in (-0.9 * r, 0.9 * r):  # reinforcing bands
+            m.cyl((x, y, 37.5), (x + 0.8, y, 37.5), 2.0, "gun_parkerized")
+        m.box((0.05 * r, y - 3.0, 36.8), (0.05 * r + 2.0, y - 1.4, 38.6), "gunmetal")  # the sight
+        m.box((0.3 * r, y + 1.4, 36.0), (0.3 * r + 1.4, y + 2.6, 37.4), "gunmetal")    # grip
+        m.frustum((1.3 * r, y, 37.5), (1.3 * r + 4.0, y, 37.5), 2.3, 0.9, "warhead", sides=12)
+        m.cyl((1.3 * r + 4.0, y, 37.5), (1.3 * r + 5.2, y, 37.5), 0.5, "gun_steel")
     elif kind == "gunner":
         y = 0.2 * r + 1.6
-        m.box((0.1 * r, y - 1.6, 31.5), (1.1 * r + 10.0, y + 1.6, 33.6), "gunmetal", chamfer=0.4)
-        m.box((0.3 * r, y + 1.6, 30.5), (0.3 * r + 3.5, y + 5.1, 33.5), "crate", chamfer=0.3)
-        m.box((r + 9.0, y - 2.0, 31.2), (r + 11.0, y + 2.0, 33.9), "gunmetal", chamfer=0.3)
+        # heavy stubber: a long receiver, a ribbed barrel jacket, a box magazine on the side
+        m.box((-0.15 * r, y - 0.9, 31.9), (0.2 * r, y + 0.9, 33.2), "gunmetal", chamfer=0.3)
+        _receiver(m, 0.2 * r, 0.95 * r, y, 32.6, 2.6, 2.2)
+        m.cyl((0.95 * r, y, 32.6), (r + 6.0, y, 32.6), 1.0, "jacket")
+        _barrel(m, r + 6.0, r + 10.5, y, 32.6, 0.55)
+        m.box((0.4 * r, y + 1.3, 31.0), (0.4 * r + 3.0, y + 4.4, 33.4), "gun_parkerized", chamfer=0.3)
     else:
         # lumen rifle: wooden stock, dark barrel, a glowing power cell
         y = 0.28 * r + 1.2
-        m.box((-0.15 * r, y - 1.2, 31.6), (0.45 * r, y + 1.2, 33.4), "rifle_wood", chamfer=0.4)
-        m.cyl((0.4 * r, y, 32.6), (1.4 * r + 4.5, y, 32.6), 0.95, "gunmetal")
-        m.box((0.55 * r, y + 1.0, 32.0), (0.55 * r + 2.0, y + 2.6, 33.4), "glow")
+        m.convex([(-0.25 * r, y - 0.8, 31.6), (-0.25 * r, y + 0.8, 31.6), (-0.25 * r, y - 0.8, 33.2), (-0.25 * r, y + 0.8, 33.2),
+                  (0.35 * r, y - 0.55, 32.0), (0.35 * r, y + 0.55, 32.0), (0.35 * r, y - 0.55, 33.3), (0.35 * r, y + 0.55, 33.3)], "rifle_wood")
+        _receiver(m, 0.35 * r, 0.85 * r, y, 32.7, 1.5, 1.5)
+        m.box((0.85 * r, y - 0.8, 32.0), (1.3 * r, y + 0.8, 33.2), "rifle_wood", chamfer=0.3)  # handguard
+        _barrel(m, 1.3 * r, 1.4 * r + 4.5, y, 32.7, 0.42)
+        m.box((0.5 * r, y + 0.75, 32.1), (0.5 * r + 1.8, y + 1.9, 33.1), "cell_dim")  # the power cell, glowing dully
     # the helmet: a steel dome with a brim, over the rebreather and goggles; the hose to the pack
     hx, hr = 0.15 * r, 0.4 * r
     m.ellipsoid((hx, 0, 39.4), (1.1 * hr, 1.1 * hr, 0.45), "helmet_dark")
@@ -250,35 +286,47 @@ def sworn_soldier(m, kind, r=10.0):
     if kind == "hw_gunner_s":
         _heavy_gun(m, r + 21.0, 7.0, 2.0, 34.0, laser=False, belt=True)
     elif kind == "pyre_warden":
-        m.box((0.1 * r, 1.0, z - 2.6), (1.1 * r + 8.0, 6.5, z + 2.0), "gunmetal", chamfer=0.6)
-        m.box((r + 7.0, 0.2, z - 3.0), (r + 11.0, 7.2, z + 2.3), "trim_metal", chamfer=0.5)
+        # the flame projector: a fat fuel body, a hose in, a heat-shrouded nozzle
+        m.cyl((0.1 * r, 3.6, z - 0.4), (0.9 * r, 3.6, z - 0.4), 2.6, "gunmetal")
+        _receiver(m, 0.9 * r, r + 4.0, 3.6, z, 3.2, 2.6)
+        m.cyl((r + 4.0, 3.6, z), (r + 9.5, 3.6, z), 1.3, "jacket")
+        m.cyl((r + 9.5, 3.6, z), (r + 11.0, 3.6, z), 1.7, "gun_steel")
     elif kind == "bastion":
         for k in range(3):
-            y = 0.3 + k * 2.6
-            m.cyl((0.3 * r, y, z), (1.3 * r + 11.0, y, z), 0.95, "gunmetal")
-        m.box((0.05 * r, -1.4, z - 3.0), (0.8 * r, 7.6, z + 2.4), "gunmetal", chamfer=0.6)
-        m.box((r + 10.0, -1.0, z - 2.0), (r + 12.5, 7.2, z + 1.8), "trim_metal", chamfer=0.4)
-        m.cyl((0.4 * r, 9.5, z - 3.0), (0.4 * r, 9.5, z + 1.0), 0.28 * r, "crate")
+            y = 0.6 + k * 2.4
+            m.cyl((0.6 * r, y, z), (1.3 * r + 11.0, y, z), 0.8, "gun_steel")
+        m.cyl((0.05 * r, 3.0, z), (0.8 * r, 3.0, z), 4.0, "gunmetal")  # the motor housing
+        for x in (r + 4.0, r + 10.5):  # barrel clamps
+            m.cyl((x, 3.0, z), (x + 1.0, 3.0, z), 3.6, "gunmetal")
+        m.cyl((0.4 * r, 9.5, z - 3.0), (0.4 * r, 9.5, z + 1.0), 0.28 * r, "gun_parkerized")
     elif bladed or loader:
-        m.box((0.3 * r, 2.0, z - 1.4), (1.05 * r, 5.2, z + 1.2), "gunmetal", chamfer=0.4)
-        m.box((r * 1.0, 1.6, z - 1.6), (r * 1.0 + 2.2, 5.6, z + 1.4), "trim_metal", chamfer=0.3)
+        # a heavy pistol
+        _receiver(m, 0.35 * r, 0.9 * r, 3.6, z, 2.2, 2.2)
+        _barrel(m, 0.9 * r, 1.0 * r + 2.0, 3.6, z + 0.2, 0.55, brake=False)
     elif kind == "cannoneer":
+        # rotary cannon: a cluster of barrels in clamps, the housing at the back
         for k in range(3):
-            y = 1.4 + k * 2.0
-            m.cyl((0.4 * r, y, z), (1.4 * r + 8.0, y, z), 0.8, "gunmetal")
-        m.box((0.1 * r, 0.0, z - 2.4), (0.8 * r, 7.0, z + 2.0), "gunmetal", chamfer=0.6)
-        m.box((r + 7.0, 0.2, z - 1.6), (r + 9.5, 7.0, z + 1.6), "trim_metal", chamfer=0.3)
+            y = 1.8 + k * 1.8
+            m.cyl((0.6 * r, y, z), (1.4 * r + 8.0, y, z), 0.6, "gun_steel")
+        m.cyl((0.1 * r, 3.6, z), (0.75 * r, 3.6, z), 3.4, "gunmetal")
+        for x in (r + 2.0, 1.4 * r + 6.6):
+            m.cyl((x, 3.6, z), (x + 1.2, 3.6, z), 2.9, "gunmetal")
     elif kind == "breacher":
-        m.box((0.2 * r, 0.8, z - 2.2), (1.2 * r + 6.0, 5.8, z + 2.0), "gunmetal", chamfer=0.6)
-        for k in range(3):
-            x = 0.6 * r + k * 3.0
-            m.box((x, 0.6, z - 2.3), (x + 1.2, 6.0, z + 2.2), "blue_glow")
-        m.cyl((1.2 * r + 6.0, 3.3, z), (1.2 * r + 7.6, 3.3, z), 2.0, "blue_glow")
+        # the breaching gun: a heavy receiver, field coils round the barrel glowing faintly
+        _receiver(m, 0.2 * r, 0.75 * r, 3.3, z, 4.0, 3.2)
+        m.cyl((0.75 * r, 3.3, z), (1.2 * r + 7.0, 3.3, z), 1.2, "gun_steel")
+        for k in range(4):
+            x = 0.85 * r + k * 2.8
+            m.cyl((x, 3.3, z), (x + 1.0, 3.3, z), 2.2, "gunmetal")
+            m.cyl((x + 1.0, 3.3, z), (x + 1.5, 3.3, z), 1.9, "coil_dim")
+        m.cyl((1.2 * r + 6.0, 3.3, z), (1.2 * r + 7.6, 3.3, z), 1.8, "gun_steel")
     else:
-        # mass-reactive carbine: drum magazine, a bronze muzzle
-        m.box((0.15 * r, 1.4, z - 1.8), (1.15 * r + 6.5, 5.0, z + 1.4), "gunmetal", chamfer=0.5)
-        m.cyl((0.55 * r, 6.2, z - 2.6), (0.55 * r, 6.2, z + 0.8), 2.3, "leather_dark")
-        m.box((r + 5.5, 1.0, z - 2.0), (r + 8.1, 5.4, z + 1.6), "trim_metal", chamfer=0.4)
+        # mass-reactive carbine: a chunky receiver, a curved box magazine, a short slotted barrel
+        _receiver(m, 0.15 * r, 0.95 * r, 3.2, z, 3.2, 3.0)
+        m.box((0.45 * r, 4.8, z - 2.6), (0.45 * r + 2.6, 7.4, z + 0.6), "gun_parkerized", chamfer=0.4)
+        m.box((0.95 * r, 2.0, z - 1.2), (r + 4.0, 4.4, z + 1.0), "gunmetal", chamfer=0.4)  # barrel shroud
+        _barrel(m, r + 4.0, r + 8.0, 3.2, z, 0.7)
+        m.cyl((0.95 * r, 3.2, z), (0.95 * r + 0.5, 3.2, z), 1.65, "trim_metal")  # one bronze band
     # shoulder plates: two overlapping domed plates on each shoulder, longer front to back than
     # side to side, close to the body; a dark steel edge, the broken chain painted small on the left
     for s in (-1, 1):
