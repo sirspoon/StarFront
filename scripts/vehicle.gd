@@ -40,6 +40,14 @@ var launch_ammo := {"he": 3, "smoke": 3}
 var launch_cool := 0.0
 var launch_order = null  # the player's: {point, kind, age}: turn to face it if need be, then fire
 var _launch_think := 0.0
+## Baked sprites (tools/sprites/bake.py), if this kind of vehicle has them: the rectangles (in
+## map units, hull space / turret space) each image is drawn over, and the track frames.
+const SPRITES := {
+	"vigil": {"hull": Rect2(-34, -21, 68, 42), "turret": Rect2(-20, -17, 70, 34), "frames": 4,
+		"rings": [19.6, 27.6, 35.7], "emitter": 47.9},
+}
+static var _sprite_cache := {}
+var spr: Dictionary = {}
 
 
 func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
@@ -75,6 +83,9 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 				"modes": [w, GameData.WEAPONS[wd.alt]] if wd.has("alt") else []})
 	weapon = slots[0].weapon
 	launcher = vdata.get("launcher", false)
+	if SPRITES.has(kind_id) and not "--no-sprites" in OS.get_cmdline_user_args() and sprite_tex(kind_id + "_hull") != null:
+		spr = SPRITES[kind_id]
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	engine_sound = m.sfx.make_engine()
 	if engine_sound != null:
 		add_child(engine_sound)
@@ -383,6 +394,9 @@ func tick(dt: float, now: float) -> void:
 	launch_cool = maxf(0.0, launch_cool - dt)
 	if launch_order != null:
 		_carry_out_launch(dt)
+	if role == "tank" and now > 1.0 and "--demo-wreck" in OS.get_cmdline_user_args():
+		_destroy(null)  # test aid: every tank burnt out a second in, to look at the wrecks
+		return
 	if hits.is_empty() and now > 1.0 and "--demo-vdamage" in OS.get_cmdline_user_args():
 		# test aid: knock every vehicle about to about a third of its hull, from all sides
 		var w := {"pen": 9, "vdmg": 1, "dmg": 1}
@@ -613,6 +627,22 @@ func _fire(sl: Dictionary, t: Soldier, now: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 
+## A baked image with its normal map (so the battle's lights shade it as it turns), loaded once.
+static func sprite_tex(name: String) -> CanvasTexture:
+	if _sprite_cache.has(name):
+		return _sprite_cache[name]
+	var t: CanvasTexture = null
+	var path := "res://sprites/%s.png" % name
+	if ResourceLoader.exists(path):
+		t = CanvasTexture.new()
+		t.diffuse_texture = load(path)
+		var npath := "res://sprites/%s_n.png" % name
+		if Settings.on("normals", true) and ResourceLoader.exists(npath):
+			t.normal_texture = load(npath)
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_sprite_cache[name] = t
+	return t
+
 const DARK := Color(0.04, 0.04, 0.035)
 const STEEL := Color(0.24, 0.24, 0.23)
 
@@ -623,17 +653,26 @@ func _draw() -> void:
 	# rocking back when the main gun fires
 	var kick := -Vector2.from_angle(facing) * hull_kick * 2.5
 	draw_set_transform(Vector2(6, 7), facing, Vector2.ONE)
-	draw_rect(Rect2(-L * 0.5 - 1, -Wd * 0.5 - 1, L + 2, Wd + 2), Color(0, 0, 0, 0.4))
+	if spr.is_empty():
+		draw_rect(Rect2(-L * 0.5 - 1, -Wd * 0.5 - 1, L + 2, Wd + 2), Color(0, 0, 0, 0.4))
+	else:
+		_draw_sprite_hull(Color(0, 0, 0, 0.45))  # the shadow: the hull's own outline
 	draw_set_transform(kick, facing, Vector2.ONE)
 	if state == State.DEAD:
-		_draw_wreck(L, Wd)
+		if spr.is_empty():
+			_draw_wreck(L, Wd)
+		else:
+			_draw_sprite_wreck(L)
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 		return
 	if squad.selected:
 		draw_rect(Rect2(-L * 0.5 - 5, -Wd * 0.5 - 5, L + 10, Wd + 10), Color(0.45, 1.0, 0.45, 0.85), false, 1.5)
 	elif team == main.player_team:
 		draw_rect(Rect2(-L * 0.5 - 4, -Wd * 0.5 - 4, L + 8, Wd + 8), Color(1.0, 0.97, 0.88, 0.5 if main.paused else 0.2), false, 1.6 if main.paused else 1.2)
-	if role == "buggy":
+	if not spr.is_empty():
+		_draw_sprite_hull(Color.WHITE)
+		_draw_damage(L, Wd)
+	elif role == "buggy":
 		_draw_buggy(L, Wd)
 		_draw_damage(L, Wd)
 	else:
@@ -646,7 +685,9 @@ func _draw() -> void:
 	for sl in slots:
 		if not sl.turret:
 			_draw_mount(sl)
-	if role == "tank":
+	if not spr.is_empty() and spr.has("turret"):
+		_draw_sprite_turret(kick)
+	elif role == "tank":
 		_draw_turret(Wd)
 	elif role == "buggy":
 		_draw_buggy_gun()
@@ -660,6 +701,54 @@ func _draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.85, 0.7))
 	if shaken > 0.0:
 		draw_circle(Vector2(0, -L * 0.5 - 16), 3.0, Color(1.0, 0.8, 0.2))
+
+
+## The baked hull (in hull space), on the track frame its tracks have rolled to.
+func _draw_sprite_hull(mod: Color) -> void:
+	var tex := sprite_tex(vkind + "_hull")
+	var r: Rect2 = spr.hull
+	var n: int = spr.get("frames", 1)
+	var fw := float(tex.get_width()) / n
+	var f := int(fposmod(track_phase, 4.0) / 4.0 * n) % n
+	draw_texture_rect_region(tex, r, Rect2(f * fw, 0, fw, tex.get_height()), mod)
+
+
+## The baked turret: its shadow across the hull, the turret itself (kicked back when the gun
+## fires) and the lance's glow while it fires.
+func _draw_sprite_turret(kick: Vector2) -> void:
+	var tex := sprite_tex(vkind + "_turret")
+	var r: Rect2 = spr.turret
+	var dir := Vector2.from_angle(turret_angle)
+	var at := kick - dir * recoil * 7.0
+	draw_set_transform(at + Vector2(3, 4), turret_angle, Vector2.ONE)
+	draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.5))
+	draw_set_transform(at, turret_angle, Vector2.ONE)
+	draw_texture_rect(tex, r, false)
+	var firing := false
+	for sl in slots:
+		if sl.turret and (sl.flash > 0.0 or sl.get("beam_t", 0.0) > 0.0):
+			firing = true
+	if firing:
+		var glow := Color(1.0, 0.62, 0.3, 0.95)
+		for x in spr.get("rings", []):
+			draw_line(Vector2(x, -3.9), Vector2(x, 3.9), glow, 1.2)
+		if spr.has("emitter"):
+			var e: float = spr.emitter
+			draw_circle(Vector2(e - 0.4, 0), 3.2, Color(1.0, 0.55, 0.25, 0.55))
+			draw_circle(Vector2(e - 0.4, 0), 1.8, Color(1.0, 0.85, 0.6, 0.9))
+	draw_set_transform(kick, facing, Vector2.ONE)
+
+
+## A burnt-out wreck: the baked burnt hull, its turret knocked askew.
+func _draw_sprite_wreck(L: float) -> void:
+	draw_circle(Vector2.ZERO, L * 0.75, Color(0.03, 0.03, 0.02, 0.35))
+	draw_texture_rect(sprite_tex(vkind + "_wreck"), spr.hull, false)
+	if spr.has("turret"):
+		var tex := sprite_tex(vkind + "_wreck_turret")
+		draw_set_transform(Vector2(-6, 4).rotated(facing), turret_angle + 0.7, Vector2.ONE)
+		draw_texture_rect(tex, spr.turret, false, Color(0, 0, 0, 0.4))
+		draw_set_transform(Vector2(-6, 4).rotated(facing) - Vector2(2, 3), turret_angle + 0.7, Vector2.ONE)
+		draw_texture_rect(tex, spr.turret, false)
 
 
 func _tw(Wd: float) -> float:
@@ -957,6 +1046,14 @@ func _draw_mount(sl: Dictionary) -> void:
 	var dir := Vector2.from_angle(a)
 	var nrm := dir.orthogonal()
 	var rotor: bool = sl.weapon.get("burst", 1) >= 5 and sl.weapon.get("pen", 0) >= 4
+	if not spr.is_empty() and not rotor:
+		# the ball mount is in the baked hull: just the gun, poking out of it
+		draw_line(m + dir * 1.5, m + dir * 12.0, DARK, 2.4)
+		draw_line(m + dir * 2.5, m + dir * 7.5, Color(0.25, 0.25, 0.23), 2.6)  # cooling jacket
+		draw_line(m + dir * 2.5 + nrm * 0.6, m + dir * 11.5 + nrm * 0.6, Color(0.4, 0.4, 0.37), 0.6)
+		if sl.flash > 0.0:
+			draw_circle(m + dir * 14.0, 4.0, Color(1.0, 0.9, 0.5, 0.9))
+		return
 	draw_circle(m, 5.0, DARK)
 	draw_circle(m, 4.2, Color(0.2, 0.19, 0.18))
 	if rotor:

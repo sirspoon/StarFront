@@ -143,6 +143,11 @@ layout and `docs/STYLE_GUIDE.md` for the setting.
 - `--test-orders` (with `--autotest`, headless is fine) runs a line order and a planned route and
   prints where the men ended up (and where the squad's best guns ended up) and whether the squad stayed in contact. `--shot-select` selects the
   player's squads for a screenshot (shows links and facing arrows).
+- Sprites: `python3 tools/sprites/bake.py [name] [--quick]` (needs numpy, scipy, pillow and cc) bakes vehicle models (Python
+  solids, ray traced straight down by `tools/sprites/tracer.c`) into `sprites/` (colour + `_n` normal map; set
+  `mipmaps/generate=true` in a new image's .import). `python3 tools/sprites/preview.py vigil out.png` shows the result;
+  `Vehicle.SPRITES` holds the rectangles each image is drawn over. `--no-sprites` draws the old way; `--demo-wreck`
+  burns out every tank a second in (with `--shot-tank` to look at the wreck).
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).

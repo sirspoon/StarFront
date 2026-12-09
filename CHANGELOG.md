@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.09 (2026-12-09)
+Real vehicle art, first try: the Vigil Tank.
+- A sprite baker (`tools/sprites/`): models built in Python from simple solids (boxes, wedges,
+  prisms, cylinders, capsules, ellipsoids), textures worked out at each point (riveted plates,
+  track links, grilles, the sunburst, dust, chipped paint, burns), ray traced straight down by a
+  small C ray tracer with soft overhead light and ambient occlusion, then a colour grade and dark
+  edges where the surface steps down.
+- One picture serves every heading: the game turns it, and the battle's lights shade it through its
+  normal map. The hull has four frames for the tracks rolling; the turret is its own picture.
+- The Vigil's hull and turret are drawn from these, with the turret's shadow across the hull, the
+  lance's rings and emitter glowing when it fires, and a burnt-out version for the wreck.
+  `--no-sprites` draws it the old way; `--demo-wreck` burns out every tank a second in.
+
 ## v1.08 (2026-11-13)
 A smarter computer commander.
 - Lanes: it splits its infantry between northern, central and southern routes (assault troops always

@@ -1295,7 +1295,7 @@ func _take_shot() -> void:
 		if a.begins_with("--shot-team="):
 			team_only = int(a.trim_prefix("--shot-team="))
 	for s in soldiers:
-		if s.is_alive() and (s.is_vehicle or not vehicles_only) and (team_only < 0 or s.team == team_only) \
+		if (s.is_alive() or "--demo-wreck" in OS.get_cmdline_user_args()) and (s.is_vehicle or not vehicles_only) and (team_only < 0 or s.team == team_only) \
 				and (not "--shot-tank" in OS.get_cmdline_user_args() or (s.is_vehicle and s.role == "tank")):
 			c += s.position
 			n += 1
