@@ -928,12 +928,17 @@ def bake_vehicle(name, pool, q):
 def bake_soldier(kind, pool, q):
     import infantry
     faction, r = infantry.SOLDIERS[kind]
-    m = Model(infantry.soldier_materials(faction, materials(faction)))
-    infantry.build(m, kind)
     gain = 1.3 if faction == "legion" else 1.25  # rounded bodies lose a lot to the slope shading
-    res = bake(m, infantry.rect(r), px=infantry.PX, pool=pool, ao_dist=5.0, **q)
-    save_strip([to_images(*res[:2], gain=gain)], "soldier_" + kind)
-    save_height(res[0], res[1], infantry.rect(r), infantry.PX, "soldier_" + kind)
+    # heavy gunners also come apart for when the gun is set up: the man alone, and the gun alone
+    variants = [(None, "soldier_" + kind)]
+    if kind in infantry.HEAVY:
+        variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind)]
+    for variant, name in variants:
+        m = Model(infantry.soldier_materials(faction, materials(faction)))
+        infantry.build(m, kind, variant)
+        res = bake(m, infantry.rect(r), px=infantry.PX, pool=pool, ao_dist=5.0, **q)
+        save_strip([to_images(*res[:2], gain=gain if variant != "gun" else 1.1)], name)
+        save_height(res[0], res[1], infantry.rect(r), infantry.PX, name)
 
 
 def main():

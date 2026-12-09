@@ -540,9 +540,18 @@ func _gallery() -> void:
 			s.setup_t = 1.0
 		if s.kind == "oathblade":
 			s.in_melee = true
+	# --gallery-pose=prone|crouch: everyone lies down or kneels (to look at those drawings)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--gallery-pose="):
+			for s in soldiers:
+				if seen.has(s.kind) and not s.is_vehicle:
+					s.posture_lock = a.trim_prefix("--gallery-pose=")
+					s.posture = s.posture_lock
 	for s in soldiers:
-		if not seen.has(s.kind) or not s.position.distance_to(Vector2(map.plaza.position * BattleMap.CELL)) < 900:
-			pass
+		if seen.has(s.kind) and not s.is_vehicle:
+			if s.heavy and s.posture_lock == "":
+				s.posture = "crouch"  # (how a set-up gunner kneels)
+			s.queue_redraw()
 	paused = true
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.18 (2026-12-09)
+- Heavy guns set up properly: once a heavy gun team sets up, the gun stands on its own tripod a
+  little in front of the gunner (two legs splayed forward, one back, with foot pads), with the
+  gunner behind it holding its grips, instead of a man holding a huge gun with tiny legs hidden
+  under it. The gun casts its own shadow. (The bake makes `soldier_<gunner>_set` and `hwgun_<gunner>`.)
+- Kneeling and lying Sworn: their legs are dark red armour with steel knee plates instead of bright red.
+- Test aid: `--gallery-pose=prone|crouch` (with `--gallery`) lays everyone down or kneels them.
+
 ## v1.17 (2026-12-09)
 - Infantry weapons rebuilt to look like real guns instead of grey bars with pale tips: dark steel
   and worn gunmetal, with a receiver and sight rail, a barrel ending in a slotted muzzle brake,

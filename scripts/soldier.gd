@@ -112,6 +112,8 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	if body_sprite() != null:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sun_shadow = SunShadow.make(self)
+		if heavy or data.get("loader", false):
+			gun_shadow = SunShadow.make(self)  # the heavy gun's, once it's set up on its tripod
 
 
 static var _sprite_cache := {}
@@ -143,13 +145,24 @@ func body_sprite() -> CanvasTexture:
 
 
 func body_sprite_name() -> String:
-	var k := kind
-	if heavy and data.get("loader", false):
-		k = "hw_gunner_s" if faction == "sworn" else "hw_gunner"
-	return "soldier_" + k
+	if heavy:
+		return "soldier_" + gunner_kind() + ("_set" if setup_t > 0.0 else "")
+	return "soldier_" + kind
+
+
+## The kind whose images a heavy gun's crewman uses (a loader who takes the gun over shows as its gunner).
+func gunner_kind() -> String:
+	return "hw_gunner_s" if faction == "sworn" else "hw_gunner"
+
+
+## How far forward of him a set-up heavy gun stands (tools/sprites/infantry.py DEPLOY_BACK, DEPLOY_FWD).
+func deploy_gap() -> float:
+	return 0.5 * radius + 1.5
 
 
 var sun_shadow: SunShadow = null
+var posture_lock := ""  # test aid (--gallery-pose): holds him in this posture
+var gun_shadow: SunShadow = null
 const SHADOW_HEIGHT := 0.3  # men are drawn far bigger than life beside the vehicles: their shadows aren't
 
 
@@ -315,6 +328,8 @@ func _update_posture(dt: float) -> void:
 		posture = "crouch"
 	else:
 		posture = "stand"
+	if posture_lock != "":
+		posture = posture_lock
 	var firing := burst_left > 0 or flash > 0.0
 	var want := 0.0
 	peek_t = maxf(0.0, peek_t - dt)
@@ -766,6 +781,8 @@ func _draw_body() -> void:
 	if state == State.DEAD:
 		if sun_shadow:
 			sun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)  # lying flat: no shadow to speak of
+		if gun_shadow:
+			gun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 		_draw_corpse()
 		return
 	if squad.selected:
@@ -778,6 +795,8 @@ func _draw_body() -> void:
 	var r := radius
 	var off := lean_offset()  # leaning out round cover
 	var leg: Color = Color(colors.coat).darkened(0.18)
+	if faction == "sworn" and body_sprite() != null:
+		leg = Color(colors.armour).darkened(0.15)  # armoured legs, the dark red of the plate
 	# shadow: long and low when lying flat, small when kneeling
 	if prone:
 		draw_set_transform(off + Vector2(2, 3) - Vector2.from_angle(facing) * r * 0.6, facing, Vector2(1.9, 0.8))
@@ -800,12 +819,15 @@ func _draw_body() -> void:
 			var k: float = c * sgn
 			draw_line(Vector2(-r * 0.6, sgn * r * 0.3), Vector2(-r * 1.9 + k, sgn * r * 0.42), Color(0, 0, 0, 0.35), r * 0.62)
 			draw_line(Vector2(-r * 0.6, sgn * r * 0.3), Vector2(-r * 1.85 + k, sgn * r * 0.4), leg, r * 0.5)
+			if faction == "sworn":  # knee plate and a light along the greave
+				draw_circle(Vector2(-r * 1.15 + k * 0.5, sgn * r * 0.35), r * 0.22, Color(0.17, 0.16, 0.16))
+				draw_line(Vector2(-r * 1.3 + k * 0.5, sgn * r * 0.33), Vector2(-r * 1.75 + k, sgn * r * 0.37), leg.lightened(0.1), r * 0.1)
 			draw_circle(Vector2(-r * 1.95 + k, sgn * r * 0.4), r * 0.26, Color(0.12, 0.11, 0.1))  # boots
 		draw_set_transform(off, fa, Vector2(1.1, 0.82))
 		bscale = Vector2(1.1, 0.82)
 	elif crouch:
 		# kneeling: one knee forward, the other foot tucked behind
-		draw_circle(Vector2(r * 0.55, -r * 0.55), r * 0.36, leg)  # knee forward
+		draw_circle(Vector2(r * 0.55, -r * 0.55), r * 0.36, leg if faction != "sworn" else Color(0.17, 0.16, 0.16))  # knee forward (a steel knee plate on the Sworn)
 		draw_line(Vector2(-r * 0.2, r * 0.45), Vector2(-r * 0.95, r * 0.5), leg.darkened(0.15), r * 0.42)
 		draw_circle(Vector2(-r * 1.05, r * 0.5), r * 0.24, Color(0.12, 0.11, 0.1))  # foot tucked behind
 		draw_set_transform(off, fa, Vector2(0.86, 0.9))
@@ -815,6 +837,7 @@ func _draw_body() -> void:
 		draw_circle(Vector2(sw, -r * 0.38), r * 0.32, leg)
 		draw_circle(Vector2(-sw, r * 0.38), r * 0.32, leg)
 	var bs := body_sprite() if main.camera.zoom.x >= LOD_ZOOM else null
+	set_meta("body_tf", Transform2D(fa, bscale, 0.0, off))
 	if main.camera.zoom.x < LOD_ZOOM:
 		_draw_simple()
 	elif bs != null:
@@ -822,12 +845,19 @@ func _draw_body() -> void:
 		if sun_shadow:
 			var hs := SHADOW_HEIGHT * (0.3 if prone else 0.65 if crouch else 1.0)
 			sun_shadow.place(body_sprite_name(), Rect2(Vector2(-2.3 * r, -1.45 * r), bs.diffuse_texture.get_size() / SPRITE_PX), off, fa, bscale, hs)
+		if gun_shadow:
+			if heavy and setup_t > 0.0:
+				gun_shadow.place("hwgun_" + gunner_kind(), Rect2(Vector2(-2.3 * r + deploy_gap(), -1.45 * r), bs.diffuse_texture.get_size() / SPRITE_PX), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
+			else:
+				gun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 	elif faction == "sworn":
 		_draw_sworn()
 	else:
 		_draw_conscript()
 	if sun_shadow and bs == null:
 		sun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
+		if gun_shadow:
+			gun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 	if mortar:
 		_draw_mortar(r)
 	if flash > 0.0 and not mortar:
@@ -1204,26 +1234,43 @@ func _draw_heavy_gun(body: Color, tip: Color, w: float, length: float, belt := f
 
 
 ## The heavy gun's tripod, its legs splaying out as it's set up: two forward, one back.
-func _draw_tripod(length: float) -> void:
+func _draw_tripod(length: float, x0 := 0.0, sturdy := false) -> void:
 	if setup_t <= 0.0:
 		return
-	var pivot := Vector2(length * 0.62, 2.0)
-	var reach := 12.0 * (0.4 + setup_t * 0.6)
-	for a in [-0.8 - setup_t * 0.35, 0.8 + setup_t * 0.35, PI]:
-		var foot: Vector2 = pivot + Vector2.from_angle(a) * reach
-		draw_line(pivot, foot, Color(0.03, 0.03, 0.03), 3.0)
-		draw_line(pivot, foot, Color(0.55, 0.53, 0.48), 1.5)
-		draw_circle(foot, 1.6, Color(0.03, 0.03, 0.03))
+	var pivot := Vector2(x0 + length * (0.45 if sturdy else 0.62), 2.0)
+	var reach := (11.0 if sturdy else 12.0) * (0.4 + setup_t * 0.6)
+	var dark := Color(0.03, 0.03, 0.03, 0.9)
+	var steel := Color(0.3, 0.3, 0.28)
+	var spread := (0.45 + setup_t * 0.2) if sturdy else (0.8 + setup_t * 0.35)  # front legs splay forward, the third goes back
+	for a in [-spread, spread, PI]:
+		var foot: Vector2 = pivot + Vector2.from_angle(a) * reach * (0.85 if a == PI else 1.0)
+		draw_line(pivot, foot, dark, 3.2 if sturdy else 3.0)
+		draw_line(pivot, foot, steel, 1.6 if sturdy else 1.5)
+		draw_line(pivot + (foot - pivot) * 0.15, pivot + (foot - pivot) * 0.85, steel.lightened(0.25), 0.5)  # light along each leg
+		draw_circle(foot, 1.9 if sturdy else 1.6, dark)  # the foot pads
+		draw_circle(foot, 1.1, steel.darkened(0.2))
+	draw_circle(pivot, 2.4, dark)  # the head the gun swings on
+	draw_circle(pivot, 1.5, steel)
 
 
 ## His baked body (see body_sprite), with what moves drawn over it: the tripod under a
 ## heavy gun, a drawn blade, the pyre warden's pilot flame.
 func _draw_sprite_body(tex: CanvasTexture) -> void:
 	var r := radius
-	if heavy:
-		_draw_tripod(r + (21.0 if faction == "sworn" else 19.0))
 	var sz := tex.diffuse_texture.get_size() / SPRITE_PX
-	draw_texture_rect(tex, Rect2(Vector2(-2.3 * r, -1.45 * r), sz), false)
+	var rect := Rect2(Vector2(-2.3 * r, -1.45 * r), sz)
+	if heavy and setup_t > 0.0:
+		# set up: the gun stands on its own tripod in front of him, his hands on its grips (it
+		# doesn't twist with him or squash when he lies down)
+		var gun := sprite_tex("hwgun_" + gunner_kind())
+		var gx := deploy_gap()
+		var tf := get_meta("body_tf") as Transform2D
+		draw_set_transform(tf.origin, tf.get_rotation(), Vector2.ONE)
+		_draw_tripod(r + (21.0 if faction == "sworn" else 19.0), gx, true)
+		if gun:
+			draw_texture_rect(gun, Rect2(rect.position + Vector2(gx, 0), sz), false)
+		draw_set_transform_matrix(tf)
+	draw_texture_rect(tex, rect, false)
 	if kind == "raider" or kind == "raider_sgt":
 		var sg := kind == "raider_sgt"
 		_draw_blade(Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,

@@ -169,12 +169,15 @@ def legion_soldier(m, kind, r=7.0):
         rear, fore, hz = (0.2 * r, -0.25 * r), (0.7 * r, -0.4 * r), 36.0
     elif raider:
         fore = (0.35 * r, -0.7 * r)
+    elif VARIANT == "set":
+        rear, fore = _deployed_hands(r)
     for (sx, sy), (hx, hy) in (((0.0, 0.6 * r), rear), ((0.0, -0.6 * r), fore)):
         m.capsule((sx, sy, 34.5), (hx, hy, hz), 0.18 * r, "coat_light" if not raider else "coat_raider")
         m.ellipsoid((hx, hy, hz), (0.19 * r, 0.19 * r, 0.17 * r), "leather_dark")
     # the weapon
     if kind == "hw_gunner":
-        _heavy_gun(m, r + 19.0, 5.5, 2.0, 33.0, laser=True, belt=False)
+        if VARIANT != "set":
+            _heavy_gun(m, r + 19.0, 5.5, 2.0, 33.0, laser=True, belt=False)
     elif kind == "mortar_gunner":
         pass  # the mortar is drawn by the game (carried, or set up on its plate)
     elif raider:
@@ -274,6 +277,9 @@ def sworn_soldier(m, kind, r=10.0):
         fore_hand, fore_elbow = (0.25 * r, -0.75 * r), (-0.05 * r, -0.85 * r * b)
     else:
         fore_hand, fore_elbow = (0.85 * r, 0.2 * r), (0.45 * r, -0.62 * r * b)
+    if VARIANT == "set":
+        rear_hand, fore_hand = _deployed_hands(r)
+        rear_elbow, fore_elbow = (0.25 * r, 0.75 * r), (0.35 * r, -0.7 * r)
     for sy, (ex, ey), (hx, hy) in ((0.6, rear_elbow, rear_hand), (-0.6, fore_elbow, fore_hand)):
         sh = (0.0, sy * r * b, 38.0)
         el = (ex, ey, 35.5)
@@ -284,7 +290,8 @@ def sworn_soldier(m, kind, r=10.0):
     # the weapon
     z = 35.0
     if kind == "hw_gunner_s":
-        _heavy_gun(m, r + 21.0, 7.0, 2.0, 34.0, laser=False, belt=True)
+        if VARIANT != "set":
+            _heavy_gun(m, r + 21.0, 7.0, 2.0, 34.0, laser=False, belt=True)
     elif kind == "pyre_warden":
         # the flame projector: a fat fuel body, a hose in, a heat-shrouded nozzle
         m.cyl((0.1 * r, 3.6, z - 0.4), (0.9 * r, 3.6, z - 0.4), 2.6, "gunmetal")
@@ -364,6 +371,27 @@ SOLDIERS = {
 }
 
 
-def build(m, kind):
+# A heavy gun set up on its tripod is drawn apart from its gunner: the gunner pulls back
+# DEPLOY_BACK x radius and the gun moves DEPLOY_FWD forward (scripts/soldier.gd uses the same).
+DEPLOY_BACK = 0.5
+DEPLOY_FWD = 1.5
+HEAVY = {"hw_gunner": (19.0, 5.5, 33.0, True, False), "hw_gunner_s": (21.0, 7.0, 34.0, False, True)}
+VARIANT = None  # None: the man as he carries it; "set": the gunner without it, hands on its grips; "gun": the gun alone
+
+
+def _deployed_hands(r):
+    """Where a gunner's hands go on the grips of his set-up gun, in his own frame."""
+    gx = DEPLOY_BACK * r + DEPLOY_FWD
+    return (gx + 2.0, 2.0 + 2.6), (gx + 3.2, 2.0 - 2.6)
+
+
+def build(m, kind, variant=None):
+    global VARIANT
     faction, r = SOLDIERS[kind]
-    (legion_soldier if faction == "legion" else sworn_soldier)(m, kind, r)
+    VARIANT = variant
+    if variant == "gun":
+        L, w, z, laser, belt = HEAVY[kind]
+        _heavy_gun(m, r + L, w, 2.0, z, laser=laser, belt=belt)
+    else:
+        (legion_soldier if faction == "legion" else sworn_soldier)(m, kind, r)
+    VARIANT = None

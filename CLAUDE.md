@@ -78,7 +78,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting.
   `--demo-flame` (with `--shot-at=x,y`) fires a jet there every second, to look at the drawing. Test results also print men killed by
   their own side and kills by the Pyre Warden / Bastion Brother.
 - `--gallery` (with `--autotest`, `--shot-at=1290,634 --shot-time=0.2 --shot-zoom=4.5 --shot-nohud`) lines up
-  one of each kind of soldier above the chapel and pauses, to look at the soldier drawings.
+  one of each kind of soldier above the chapel and pauses, to look at the soldier drawings (heavy guns set up);
+  `--gallery-pose=prone|crouch` lays them all down or kneels them.
 - `--test-restart` (under xvfb, no `--autotest`) starts a battle, restarts it from the battle menu and
   prints whether the same battlefield and side came back. `--shot-options` saves the title screen with
   the Options panel open. Options are saved in `user://settings.cfg` (the address / command line wins).
@@ -151,7 +152,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting.
   centres a screenshot on the first of that kind (with `--random-armies --seed=1` for an army that has Outriders).
   Infantry: `bake.py infantry` (or one kind, e.g. `bake.py brother`) bakes `sprites/soldier_<kind>.png` from
   `tools/sprites/infantry.py` (upper body only, 7 px per map unit, drawn over `Rect2(-2.3r, -1.45r, ...)` by
-  `Soldier._draw_sprite_body`; legs, blades, tripods, mortars and flashes stay in code).
+  `Soldier._draw_sprite_body`; legs, blades, tripods, mortars and flashes stay in code). Heavy gunners also get
+  `soldier_<kind>_set` (no gun, hands forward on its grips) and `hwgun_<kind>` (the gun alone), drawn apart once set up.
   Sun shadows: the bake also writes `<name>_h.png` (height in red, 0.4 units a pixel, 30 units of padding); `SunShadow`
   (a child drawn behind its owner) casts them with `scripts/sun_shadow.gdshader` (fixed sun direction and slope in both).
   `--no-sun-shadows` (or the Options switch) turns them off.
