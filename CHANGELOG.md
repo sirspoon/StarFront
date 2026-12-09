@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.11 (2026-12-09)
+A less boxy, more solid-looking Pilgrim Carrier.
+- Its armour skirts slope in towards the top, with their outer corners cut away front and back.
+- The hull has sloping sides, with a narrower raised casemate on top (sloped all round, tapered at
+  both ends, gold-railed at its foot), so it steps up in layers; the vision slits sit in the
+  casemate's sides and the bone prow rides higher on the nose.
+- All the baked vehicles: faces tilted away from the light are darker and top edges catch a faint
+  highlight, so slopes and raised parts read better.
+
 ## v1.10 (2026-12-09)
 The rest of the vehicles baked as sprites, like the Vigil.
 - Drudge Carrier: a tall olive box on tracks, two roof hatches, the rear ramp, the engine grille,

@@ -299,13 +299,21 @@ def edges(rgb, alpha, height):
             nb = np.roll(np.roll(h, dy, 0), dx, 1)
             w = 1.0 if max(abs(dx), abs(dy)) == 1 else 0.6
             step = np.maximum(step, np.clip((nb - h - 0.7) / 2.5, 0, 1) * w)
-    shade = 1.0 - 0.5 * step
+    # and a faint highlight along the top edges, where the surface drops away
+    crest = np.zeros_like(h)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0), (0, -2), (0, 2)):
+        nb = np.roll(np.roll(h, dy, 0), dx, 1)
+        crest = np.maximum(crest, np.clip((h - nb - 0.25) / 1.5, 0, 1) * (1.0 if abs(dx) + abs(dy) == 1 else 0.5))
+    shade = (1.0 - 0.5 * step) * (1.0 + 0.22 * crest * (alpha > 0.5))
     return rgb * shade[..., None]
 
 
 def to_images(rgba, nrm):
     alpha = rgba[..., 3]
-    rgb = edges(rgba[..., :3] * 1.1, alpha, nrm[..., 3])
+    # faces tilted away from the overhead light darker, so slopes read as slopes
+    tilt = np.clip(nrm[..., 2], 0, 1)
+    rgb = rgba[..., :3] * (1.1 * (0.55 + 0.45 * tilt ** 2))[..., None]
+    rgb = edges(rgb, alpha, nrm[..., 3])
     rgb = bleed(grade(rgb), alpha)
     col = np.dstack([rgb, alpha])
     n = nrm[..., :3].copy()
@@ -651,14 +659,95 @@ def sworn_hull(m, L, W, wreck=False, h=14.0, carrier=False, emblem_x=0.0):
     return tw, yc, hw
 
 
+def sloped_skirts(m, L, W, h, emblem_x=None, wreck=False):
+    """The Pilgrim's armour skirts: sloping in towards the top, their outer corners cut away at
+    the front and back, crimson on a gold edging, gold studs along the top, the broken chain."""
+    tw = W * 0.24
+    yc = W / 2 - tw / 2
+    x0, x1 = -L * 0.42, L * 0.42
+    for s in (-1, 1):
+        y = s * yc
+        yi, yo = y - s * (tw / 2 + 0.3), y + s * (tw / 2 + 0.3)
+        if wreck and s > 0:
+            x1w = -L * 0.05
+            m.prism_xy([(x0, yi), (x1w, yi), (x1w, yo), (x0 + 3.0, yo), (x0, yo - s * 2.6)], 3.0, h - 0.5, "hull", inset=1.2)
+            continue
+        def outline(e):
+            return [(x0 - e, yi), (x1 + e, yi), (x1 + e, yo - s * 2.8), (x1 - 4.5, yo + s * e), (x0 + 3.5, yo + s * e), (x0 - e, yo - s * 2.6)]
+        m.prism_xy(outline(0.35), 3.0, h - 0.6, "gold", inset=2.0)
+        m.prism_xy(outline(-0.35), 3.0, h, "hull", inset=2.3)
+        n = int(L * 0.84 / 6.0)
+        for k in range(n + 1):
+            xx = x0 + 3.5 + k * (L * 0.84 - 8.5) / max(n, 1)
+            if emblem_x is not None and abs(xx - emblem_x) < 4.5:
+                continue
+            m.ellipsoid((xx, y + s * (tw / 2 - 2.9), h - 0.05), (0.55, 0.55, 0.4), "gold")
+        if emblem_x is not None:
+            with m.group((emblem_x, y - s * 0.4, h)):
+                m.emblem(tw * 0.3, "chain")
+    return tw, yc
+
+
 def pilgrim_hull(m, wreck=False):
-    """The Pilgrim Carrier: deep red with bone trim, a pointed prow, the oath scroll, troop
-    doors and the rotor cannon's mount on the roof."""
+    """The Pilgrim Carrier: deep red with bone trim. Sloped, cut-cornered skirts; a lower hull
+    with sloping sides; on top of it a narrower raised casemate, sloped all round and tapered at
+    both ends; the pointed bone prow, glowing vents, the oath scroll, troop doors and the rotor
+    cannon's mount on the roof."""
     L, W = 52.0, 32.0
-    sworn_hull(m, L, W, wreck=wreck, h=14.0, carrier=True, emblem_x=L * 0.28)
+    h = 14.5          # the casemate's roof
+    hl = h - 3.4      # the lower hull's deck
+    tw, yc = tracks(m, L, W, h=8.5, skirts=True)
+    sloped_skirts(m, L, W, h=hl - 0.4, emblem_x=L * 0.27, wreck=wreck)
+    hw = W / 2 - tw * 0.8
+    lower = [(-L / 2 + 3, -hw), (L * 0.25, -hw), (L * 0.42, -hw * 0.55), (L * 0.42, hw * 0.55), (L * 0.25, hw),
+             (-L / 2 + 3, hw), (-L / 2, hw - 3), (-L / 2, -hw + 3)]
+    m.prism_xy(lower, 2.5, hl, "hull", inset=1.6)
+    # the casemate: narrower, its sides sloping in to the roof
+    uw = hw - 1.4
+    upper = [(-L / 2 + 5.5, -uw), (L * 0.18, -uw), (L * 0.33, -uw * 0.45), (L * 0.33, uw * 0.45), (L * 0.18, uw),
+             (-L / 2 + 5.5, uw), (-L / 2 + 3.5, uw - 2.2), (-L / 2 + 3.5, -uw + 2.2)]
+    m.prism_xy(upper, hl - 0.2, h, "turret", inset=2.4)
+    top = uw - 2.4    # the roof's half width
+    # a gold rail round the foot of the casemate, gold filigree ribs up its sloped sides, a rail along the roof's edges
+    for s in (-1, 1):
+        m.capsule((-L / 2 + 5.5, s * (uw + 0.1), hl), (L * 0.18, s * (uw + 0.1), hl), 0.32, "gold")
+        for k in range(4):
+            x = -L * 0.3 + k * L * 0.13
+            m.capsule((x, s * (uw - 0.1), hl + 0.2), (x + 1.4, s * (top + 0.1), h - 0.1), 0.3, "gold")
+        m.capsule((-L / 2 + 7.0, s * (top - 0.2), h), (L * 0.16, s * (top - 0.2), h), 0.26, "gold")
+        # vision slits glowing red in the casemate's sloped sides
+        if not wreck:
+            m.box((-L * 0.12, s * (uw - 1.1) - 0.3, hl + 1.0), (L * 0.04, s * (uw - 1.1) + 0.3, hl + 1.6), "red_glow")
+    # the bone prow, a ram with a ridge along its top
+    px = L * 0.3
+    m.convex([(px, -hw * 0.6, 3.5), (px, hw * 0.6, 3.5), (px, -hw * 0.55, hl + 0.4), (px, hw * 0.55, hl + 0.4),
+              (px - 1.5, 0, hl + 2.0), (L / 2 + 4.0, 0, 5.5), (L / 2 + 4.0, 0, 8.0), (L / 2 + 1.0, -1.2, 6.5), (L / 2 + 1.0, 1.2, 6.5)], "bone")
+    # glowing vents on the lower deck behind the casemate, and on the roof
+    for k in range(3):
+        y = -hw * 0.55 + k * hw * 0.55
+        m.box((-L / 2 + 0.8, y - 1.3, hl - 0.6), (-L / 2 + 3.2, y + 1.3, hl + 0.3), "soot" if wreck else "hull_dark", chamfer=0.25)
+        if not wreck:
+            m.box((-L / 2 + 1.2, y - 0.8, hl - 0.4), (-L / 2 + 2.8, y + 0.8, hl + 0.37), "vent_glow")
+    for k in range(2):
+        y = -1.8 + k * 3.6
+        m.box((-L / 2 + 7.5, y - 1.2, h - 0.6), (-L / 2 + 12.5, y + 1.2, h + 0.25), "soot" if wreck else "hull_dark", chamfer=0.25)
+        if not wreck:
+            m.box((-L / 2 + 8.1, y - 0.7, h - 0.4), (-L / 2 + 11.9, y + 0.7, h + 0.32), "vent_glow")
     # the rotor cannon's turret base (the barrels are drawn by the game: they traverse)
-    m.cyl((8.0, 0.0, 13.6), (8.0, 0.0, 15.2), 4.9, "gold")
-    m.ellipsoid((8.0, 0.0, 15.2), (4.3, 4.3, 2.6), "hull" if not wreck else "soot")
+    m.cyl((8.0, 0.0, h - 0.4), (8.0, 0.0, h + 1.2), 4.6, "gold")
+    m.ellipsoid((8.0, 0.0, h + 1.2), (4.0, 4.0, 2.5), "hull" if not wreck else "soot")
+    if wreck:
+        return
+    # the troop doors on the roof's left half, the oath scroll on its right
+    m.box((-L * 0.22 - 0.4, -top + 0.3, h - 0.3), (L * 0.05 + 0.4, -0.2, h + 0.5), "gold", chamfer=0.3)
+    m.box((-L * 0.22, -top + 0.7, h - 0.3), (L * 0.05, -0.6, h + 0.75), "hull", chamfer=0.5)
+    m.box((-L * 0.085 - 0.2, -top + 1.0, h + 0.5), (-L * 0.085 + 0.2, -0.9, h + 0.85), "gun_dark")
+    sx0, sx1 = -L * 0.2, L * 0.0
+    sy = top * 0.5 + 0.2
+    m.box((sx0, sy - 1.9, h - 0.2), (sx1, sy + 1.9, h + 0.35), "scroll")
+    for x in (sx0, sx1):
+        m.capsule((x, sy - 2.3, h + 0.6), (x, sy + 2.3, h + 0.6), 0.9, "bone")
+    m.ellipsoid((sx1 - 2.0, sy + 1.2, h + 0.45), (0.8, 0.8, 0.35), "seal")
 
 
 def verdict_hull(m, wreck=False):

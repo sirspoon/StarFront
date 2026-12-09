@@ -2,3 +2,4 @@
 export/
 build/
 tools/sprites/tracer.so
+__pycache__/
