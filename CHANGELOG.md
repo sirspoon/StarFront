@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.12 (2026-12-09)
+- Pilgrim Carrier: the bone prow (the pointed triangle on the nose) is gone; the nose is now a sloped
+  crimson glacis plate edged in gold, with two small red lamps.
+
 ## v1.11 (2026-12-09)
 A less boxy, more solid-looking Pilgrim Carrier.
 - Its armour skirts slope in towards the top, with their outer corners cut away front and back.

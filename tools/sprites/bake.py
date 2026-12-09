@@ -718,10 +718,15 @@ def pilgrim_hull(m, wreck=False):
         # vision slits glowing red in the casemate's sloped sides
         if not wreck:
             m.box((-L * 0.12, s * (uw - 1.1) - 0.3, hl + 1.0), (L * 0.04, s * (uw - 1.1) + 0.3, hl + 1.6), "red_glow")
-    # the bone prow, a ram with a ridge along its top
-    px = L * 0.3
-    m.convex([(px, -hw * 0.6, 3.5), (px, hw * 0.6, 3.5), (px, -hw * 0.55, hl + 0.4), (px, hw * 0.55, hl + 0.4),
-              (px - 1.5, 0, hl + 2.0), (L / 2 + 4.0, 0, 5.5), (L / 2 + 4.0, 0, 8.0), (L / 2 + 1.0, -1.2, 6.5), (L / 2 + 1.0, 1.2, 6.5)], "bone")
+    # the nose: a sloped glacis plate from the deck down to the front, edged in gold
+    gx0, gx1 = L * 0.25, L * 0.42 + 1.2
+    m.convex([(gx0, -hw + 0.6, hl + 0.3), (gx0, hw - 0.6, hl + 0.3), (L * 0.36, -hw * 0.62, 7.0), (L * 0.36, hw * 0.62, 7.0),
+              (gx1, -hw * 0.45, 5.6), (gx1, hw * 0.45, 5.6), (gx1, -hw * 0.45, 3.0), (gx1, hw * 0.45, 3.0),
+              (gx0, -hw + 0.6, 3.0), (gx0, hw - 0.6, 3.0)], "hull")
+    m.capsule((gx1 + 0.1, -hw * 0.45, 5.6), (gx1 + 0.1, hw * 0.45, 5.6), 0.35, "gold")
+    for sy in (-1, 1):
+        m.capsule((L * 0.36, sy * hw * 0.62, 7.0), (gx1 + 0.1, sy * hw * 0.45, 5.6), 0.3, "gold")
+        m.cyl((gx1 - 0.6, sy * hw * 0.25, 5.2), (gx1 + 0.4, sy * hw * 0.25, 5.2), 0.8, "red_glow" if not wreck else "soot")
     # glowing vents on the lower deck behind the casemate, and on the roof
     for k in range(3):
         y = -hw * 0.55 + k * hw * 0.55
