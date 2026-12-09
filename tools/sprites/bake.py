@@ -614,6 +614,19 @@ def drudge_hull(m, wreck=False):
     m.capsule((-12.5, -hw + 2.0, 16.0), (-21.5, -hw - 6.0, 27.0), 0.22, "gun_dark")
 
 
+def glacis_nose(m, L, hw, deck, wreck=False):
+    """The Sworn's nose: a sloped glacis plate from the deck down to the front, edged in gold,
+    with two small red lamps."""
+    gx0, gx1 = L * 0.25, L * 0.42 + 1.2
+    m.convex([(gx0, -hw + 0.6, deck + 0.3), (gx0, hw - 0.6, deck + 0.3), (L * 0.36, -hw * 0.62, 7.0), (L * 0.36, hw * 0.62, 7.0),
+              (gx1, -hw * 0.45, 5.6), (gx1, hw * 0.45, 5.6), (gx1, -hw * 0.45, 3.0), (gx1, hw * 0.45, 3.0),
+              (gx0, -hw + 0.6, 3.0), (gx0, hw - 0.6, 3.0)], "hull")
+    m.capsule((gx1 + 0.1, -hw * 0.45, 5.6), (gx1 + 0.1, hw * 0.45, 5.6), 0.35, "gold")
+    for sy in (-1, 1):
+        m.capsule((L * 0.36, sy * hw * 0.62, 7.0), (gx1 + 0.1, sy * hw * 0.45, 5.6), 0.3, "gold")
+        m.cyl((gx1 - 0.6, sy * hw * 0.25, 5.2), (gx1 + 0.4, sy * hw * 0.25, 5.2), 0.8, "red_glow" if not wreck else "soot")
+
+
 def sworn_hull(m, L, W, wreck=False, h=14.0, carrier=False, emblem_x=0.0):
     """The Sworn's hull: a narrow crimson hull between gold-edged skirts, sloped sides with
     gold filigree ribs, a pointed bone prow, glowing vents at the back and an oath scroll on the
@@ -630,10 +643,7 @@ def sworn_hull(m, L, W, wreck=False, h=14.0, carrier=False, emblem_x=0.0):
             x = -L * 0.3 + k * L * 0.15
             m.capsule((x, s * (hw - 0.2), h - 3.5), (x + 2.2, s * (hw - 1.6), h - 0.2), 0.32, "gold")
         m.capsule((-L / 2 + 3.5, s * (hw - 1.8), h), (L * 0.24, s * (hw - 1.8), h), 0.3, "gold")
-    # the bone prow, a ram with a ridge along its top
-    px = L * 0.36
-    m.convex([(px, -hw * 0.75, 3.5), (px, hw * 0.75, 3.5), (px, -hw * 0.7, h - 0.8), (px, hw * 0.7, h - 0.8),
-              (px - 2.0, 0, h + 0.5), (L / 2 + 4.0, 0, 5.5), (L / 2 + 4.0, 0, 8.0), (L / 2 + 1.0, -1.2, 6.5), (L / 2 + 1.0, 1.2, 6.5)], "bone")
+    glacis_nose(m, L, hw, h, wreck)
     # glowing vents at the back
     for k in range(3):
         y = -hw * 0.6 + k * hw * 0.6
@@ -718,15 +728,7 @@ def pilgrim_hull(m, wreck=False):
         # vision slits glowing red in the casemate's sloped sides
         if not wreck:
             m.box((-L * 0.12, s * (uw - 1.1) - 0.3, hl + 1.0), (L * 0.04, s * (uw - 1.1) + 0.3, hl + 1.6), "red_glow")
-    # the nose: a sloped glacis plate from the deck down to the front, edged in gold
-    gx0, gx1 = L * 0.25, L * 0.42 + 1.2
-    m.convex([(gx0, -hw + 0.6, hl + 0.3), (gx0, hw - 0.6, hl + 0.3), (L * 0.36, -hw * 0.62, 7.0), (L * 0.36, hw * 0.62, 7.0),
-              (gx1, -hw * 0.45, 5.6), (gx1, hw * 0.45, 5.6), (gx1, -hw * 0.45, 3.0), (gx1, hw * 0.45, 3.0),
-              (gx0, -hw + 0.6, 3.0), (gx0, hw - 0.6, 3.0)], "hull")
-    m.capsule((gx1 + 0.1, -hw * 0.45, 5.6), (gx1 + 0.1, hw * 0.45, 5.6), 0.35, "gold")
-    for sy in (-1, 1):
-        m.capsule((L * 0.36, sy * hw * 0.62, 7.0), (gx1 + 0.1, sy * hw * 0.45, 5.6), 0.3, "gold")
-        m.cyl((gx1 - 0.6, sy * hw * 0.25, 5.2), (gx1 + 0.4, sy * hw * 0.25, 5.2), 0.8, "red_glow" if not wreck else "soot")
+    glacis_nose(m, L, hw, hl, wreck)
     # glowing vents on the lower deck behind the casemate, and on the roof
     for k in range(3):
         y = -hw * 0.55 + k * hw * 0.55

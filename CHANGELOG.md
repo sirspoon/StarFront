@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.13 (2026-12-09)
+- Verdict Tank: the same nose as the Pilgrim (a sloped, gold-edged glacis with two red lamps) in
+  place of the bone prow.
+
 ## v1.12 (2026-12-09)
 - Pilgrim Carrier: the bone prow (the pointed triangle on the nose) is gone; the nose is now a sloped
   crimson glacis plate edged in gold, with two small red lamps.
