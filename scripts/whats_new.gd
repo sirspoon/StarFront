@@ -6,7 +6,7 @@ extends RefCounted
 
 const TEXT := """PROTOTYPE (before 1.0)
 - Mortars and heavy guns carried on the shoulder; mortars shown properly set up on base plate and bipod
-- Lying-down men tightened up: proper legs, arms out to the weapon
+- Lying-down men tightened up: proper legs, arms out to the weapon held well forward
 - Men lie properly flat when they go down, weapon out in front; dimmer flamer pilot light
 - Heavy guns stand on their own tripods once set up, the gunner behind them on the grips
 - More realistic guns and swords: dark steel, muzzle brakes, magazines; tapered blades with hilts

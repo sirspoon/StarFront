@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.21 (2026-12-09)
+- Lying-down soldiers hold their weapons further forward, out past their heads, instead of lying
+  on top of them (`PRONE_REACH` in tools/sprites/infantry.py; lying images reach further forward).
+- A lying mortar gunner's base plate lies flat on his back instead of sitting on his head.
+
 ## v1.20 (2026-12-09)
 - Lying-down soldiers tightened up: their legs, hips and boots are now part of the baked image
   (they used to be drawn separately and looked different, with a gap at the waist), their elbows are

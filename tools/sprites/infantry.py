@@ -18,7 +18,7 @@ PRONE_X0 = -3.7  # lying-down pictures reach further back, for the legs (scripts
 
 def rect(r, prone=False):
     """What each soldier's picture covers (x0, y0, x1, y1); the game works it out the same way."""
-    return ((PRONE_X0 if prone else -2.3) * r, -1.45 * r, r + 27.0, 1.45 * r)
+    return ((PRONE_X0 if prone else -2.3) * r, -1.45 * r, r + (40.0 if prone else 27.0), 1.45 * r)
 
 
 def soldier_materials(faction, base):
@@ -151,7 +151,7 @@ def legion_soldier(m, kind, r=7.0):
     elif kind == "mortar_gunner" and VARIANT is None:
         # the mortar's base plate slung on his back, tilted, over a small pack
         m.box((-1.1 * r, -0.4 * r, 27.0), (-0.65 * r, 0.4 * r, 33.0), "pack", chamfer=0.6)
-        with m.group((-1.05 * r, 0.0, 33.5), ry=-35):
+        with (m.group((-1.0 * r, 0.0, 29.5), ry=90) if PRONE else m.group((-1.05 * r, 0.0, 33.5), ry=-35)):  # lying: flat on his back
             m.cyl((0.0, 0.0, -0.6), (0.0, 0.0, 0.6), 0.62 * r, "gun_parkerized")
             for k in (-1, 0, 1):  # the ribs under the plate
                 m.box((-0.55 * r, k * 0.25 * r - 0.3, 0.5), (0.55 * r, k * 0.25 * r + 0.3, 1.1), "gunmetal")
@@ -458,6 +458,7 @@ def _mark(m, name):
 # Lying down: the standing body tipped forward onto its front (the pack on his back now on top),
 # his hips PRONE_HIP x radius behind his centre; arms and weapon rebuilt flat in front of him.
 PRONE_HIP = -0.5
+PRONE_REACH = 0.65  # how far ahead of his shoulders a lying man's weapon is pushed (x radius)
 PRONE_Z = 5.0      # how high his weapon and hands are off the ground
 HIP_HEIGHT = 24.0  # the standing hip height the body tips about
 SHOULDER = {"legion": 34.5, "sworn": 38.0}
@@ -490,7 +491,7 @@ def _prone(m, kind, r, deployed):
         dx = 0.0
     else:
         # the weapon, laid flat in front of him with its butt at his shoulder
-        dx = sh_x - standing_shoulder_x + 0.25 * r
+        dx = sh_x - standing_shoulder_x + PRONE_REACH * r
         n1 = len(m.prims)
         with m.group((dx, 0, PRONE_Z - (33.0 if faction == "legion" else 35.0))):
             m.marks = {}

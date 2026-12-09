@@ -1309,7 +1309,7 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		_draw_blade(Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
 				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
 	elif kind == "pyre_warden":
-		_draw_pilot_light(Vector2(r + (22.5 if prone_sprite() else 11.3), 3.6))
+		_draw_pilot_light(Vector2(r + (26.8 if prone_sprite() else 11.3), 3.6))
 
 
 ## The flame projector's pilot light: a small, dim flicker at the nozzle.
