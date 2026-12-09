@@ -933,12 +933,15 @@ def bake_soldier(kind, pool, q):
     variants = [(None, "soldier_" + kind), ("prone", "soldier_%s_prone" % kind)]
     if kind in infantry.HEAVY:
         variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind), ("prone_set", "soldier_%s_prone_set" % kind)]
+    if kind == "mortar_gunner":  # and the mortar set up on its own, with him back from it
+        variants += [("set", "soldier_%s_set" % kind), ("mortar", "mortar_tube")]
     for variant, name in variants:
         m = Model(infantry.soldier_materials(faction, materials(faction)))
         infantry.build(m, kind, variant)
-        res = bake(m, infantry.rect(r), px=infantry.PX, pool=pool, ao_dist=5.0, **q)
-        save_strip([to_images(*res[:2], gain=gain if variant != "gun" else 1.1)], name)
-        save_height(res[0], res[1], infantry.rect(r), infantry.PX, name)
+        rc = infantry.rect(r, prone=(variant or "").startswith("prone"))
+        res = bake(m, rc, px=infantry.PX, pool=pool, ao_dist=5.0, **q)
+        save_strip([to_images(*res[:2], gain=gain if variant not in ("gun", "mortar") else 1.1)], name)
+        save_height(res[0], res[1], rc, infantry.PX, name)
 
 
 def main():

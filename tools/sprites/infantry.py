@@ -13,9 +13,12 @@ import math
 PX = 1.0 / 7.0  # map units a pixel (the game uses the same: Soldier.SPRITE_PX)
 
 
-def rect(r):
+PRONE_X0 = -3.7  # lying-down pictures reach further back, for the legs (scripts/soldier.gd uses the same)
+
+
+def rect(r, prone=False):
     """What each soldier's picture covers (x0, y0, x1, y1); the game works it out the same way."""
-    return (-2.3 * r, -1.45 * r, r + 27.0, 1.45 * r)
+    return ((PRONE_X0 if prone else -2.3) * r, -1.45 * r, r + 27.0, 1.45 * r)
 
 
 def soldier_materials(faction, base):
@@ -103,7 +106,7 @@ def _receiver(m, x0, x1, y, z, w, h, mat="gunmetal"):
     m.box((x0 + 0.3, y - 0.3, z + h / 2), (x1 - 0.3, y + 0.3, z + h / 2 + 0.35), "gun_steel")
 
 
-def _heavy_gun(m, L, w, y, z, laser, belt):
+def _heavy_gun(m, L, w, y, z, laser, belt, carry=False):
     """A heavy gun along x: receiver, perforated cooling jacket, barrel, carry handle, muzzle
     brake; a glowing lens (laser) or an ammo box and belt."""
     m.box((0.0, y - w / 2 - 1.0, z - w / 2), (L * 0.38, y + w / 2 + 1.0, z + w / 2), "heavy_body", chamfer=0.6)
@@ -115,8 +118,9 @@ def _heavy_gun(m, L, w, y, z, laser, belt):
     m.box((L * 0.12, y - 0.6, z + w / 2), (L * 0.28, y + 0.6, z + w / 2 + 1.8), "gunmetal", chamfer=0.3)
     if laser:
         m.cyl((L + 1.5, y, z), (L + 1.9, y, z), w * 0.36, "lens_dim")
-        m.capsule((L * 0.2, y + w / 2, z - 1.0), (-3.0, y + w, z - 2.0), 0.7, "rubber")
-    if belt:
+        if not carry:
+            m.capsule((L * 0.2, y + w / 2, z - 1.0), (-3.0, y + w, z - 2.0), 0.7, "rubber")
+    if belt and not carry:
         m.box((L * 0.18, y + w / 2, z - w / 2 - 1), (L * 0.18 + w * 1.2, y + w / 2 + w, z + w / 2 - 1), "ammo_box", chamfer=0.4)
         m.box((L * 0.18, y + w / 2 - 1.0, z + w / 2 - 1.5), (L * 0.18 + 6.4, y + w / 2 + 0.4, z + w / 2 - 0.6), "belt_brass")
 
@@ -130,8 +134,9 @@ def legion_soldier(m, kind, r=7.0):
     coat = "coat_raider" if raider else "coat"
     # the greatcoat's skirts behind him, and the body in its coat
     skirt = [(0, -0.72), (-0.9, -0.85), (-1.3, -0.4), (-1.35, 0.4), (-0.9, 0.85), (0, 0.72)]
-    m.prism_xy([(x * r, y * r) for x, y in skirt], 19.0, 26.0, "coat_dark" if not raider else "coat_raider", inset=0.6)
-    tc = (0.0, 0.0, 30.0, 0.66 * r, 0.9 * r, 7.0)
+    if not PRONE:  # (lying down, the coat tails go along his legs instead)
+        m.prism_xy([(x * r, y * r) for x, y in skirt], 19.0, 26.0, "coat_dark" if not raider else "coat_raider", inset=0.6)
+    tc = (0.0, 0.0, 30.0, 0.66 * r, (0.78 if PRONE else 0.9) * r, 7.0)
     m.ellipsoid(tc[:3], tc[3:], coat)
     surf = lambda x, y: _surf(*tc, x, y)
     # what he carries on his back
@@ -143,9 +148,17 @@ def legion_soldier(m, kind, r=7.0):
     elif kind == "hw_gunner":
         m.box((-1.3 * r, -0.5 * r, 27.0), (-0.7 * r, 0.5 * r, 36.0), "olive", chamfer=0.6)
         m.cyl((-r, 0, 36.0), (-r, 0, 36.6), 0.15 * r, "glow")
+    elif kind == "mortar_gunner" and VARIANT is None:
+        # the mortar's base plate slung on his back, tilted, over a small pack
+        m.box((-1.1 * r, -0.4 * r, 27.0), (-0.65 * r, 0.4 * r, 33.0), "pack", chamfer=0.6)
+        with m.group((-1.05 * r, 0.0, 33.5), ry=-35):
+            m.cyl((0.0, 0.0, -0.6), (0.0, 0.0, 0.6), 0.62 * r, "gun_parkerized")
+            for k in (-1, 0, 1):  # the ribs under the plate
+                m.box((-0.55 * r, k * 0.25 * r - 0.3, 0.5), (0.55 * r, k * 0.25 * r + 0.3, 1.1), "gunmetal")
     elif not raider:
-        m.box((-1.25 * r, -0.5 * r, 27.0), (-0.65 * r, 0.5 * r, 35.5), "pack", chamfer=0.7)
-        m.capsule((-1.3 * r, -0.62 * r, 36.6), (-1.3 * r, 0.62 * r, 36.6), 0.24 * r, "blanket")
+        m.box((-1.25 * r, -0.45 * r, 27.0), (-0.65 * r, 0.45 * r, 35.5), "pack", chamfer=0.7)
+        if not PRONE:
+            m.capsule((-1.3 * r, -0.62 * r, 36.6), (-1.3 * r, 0.62 * r, 36.6), 0.24 * r, "blanket")
     # webbing: shoulder straps and pouches on the belt
     for s in (-1, 1):
         _strap(m, [(-0.45 * r, s * 0.55 * r), (0.0, s * 0.56 * r), (0.4 * r, s * 0.52 * r)], 0.45, "leather", surf, 0.0)
@@ -172,17 +185,32 @@ def legion_soldier(m, kind, r=7.0):
         fore = (0.35 * r, -0.7 * r)
     elif VARIANT == "set":
         rear, fore = _deployed_hands(r)
+    hzs = (hz, hz)
+    if kind == "hw_gunner" and VARIANT is None and CARRY:
+        (rx_, ry_, rz_), (fx_, fy_, fz_) = _carry(r, "legion")[3]
+        rear, fore, hzs = (rx_, ry_), (fx_, fy_), (rz_, fz_)
     m.hands = (rear, fore)
-    for (sx, sy), (hx, hy) in (((0.0, 0.6 * r), rear), ((0.0, -0.6 * r), fore)):
+    for (sx, sy), (hx, hy), hz in (((0.0, 0.6 * r), rear, hzs[0]), ((0.0, -0.6 * r), fore, hzs[1])):
         m.capsule((sx, sy, 34.5), (hx, hy, hz), 0.18 * r, "coat_light" if not raider else "coat_raider")
         m.ellipsoid((hx, hy, hz), (0.19 * r, 0.19 * r, 0.17 * r), "leather_dark")
     # the weapon
     _mark(m, "weapon")
     if kind == "hw_gunner":
-        if VARIANT != "set":
+        if VARIANT is None and CARRY:
+            _carried_gun(m, kind, r, "legion")
+        elif VARIANT != "set":
             _heavy_gun(m, r + 19.0, 5.5, 2.0, 33.0, laser=True, belt=False)
     elif kind == "mortar_gunner":
-        pass  # the mortar is drawn by the game (carried, or set up on its plate)
+        if VARIANT is None and CARRY:
+            # the tube over his right shoulder, its folded bipod alongside (set up, it's a picture of its own)
+            y, z, x0 = 0.72 * r, 37.6, -0.95 * r
+            m.cyl((x0, y, z), (x0 + 24.0, y, z), 1.35, "gun_steel")
+            m.cyl((x0 - 1.0, y, z), (x0, y, z), 1.6, "gunmetal")  # the breech cap
+            m.cyl((x0 + 23.0, y, z), (x0 + 24.5, y, z), 1.65, "gunmetal")  # the muzzle ring
+            for k in (6.0, 13.0):
+                m.cyl((x0 + k, y, z), (x0 + k + 0.8, y, z), 1.6, "gun_parkerized")  # bands
+            for dy in (-0.5, 0.5):  # the folded bipod
+                m.capsule((x0 + 4.0, y + 1.9 + dy, z - 0.6), (x0 + 17.0, y + 1.9 + dy, z - 0.6), 0.35, "gunmetal")
     elif raider:
         # ripper gun: short and stubby, a folding stock, a drum magazine under it
         y = 0.3 * r + 1.3
@@ -267,7 +295,7 @@ def sworn_soldier(m, kind, r=10.0):
             m.capsule((-0.8 * r, -0.2 * r, 43.0), (0.1 * r, 0.5 * r, 37.0), 0.6, "belt_brass")
     # the undersuit, then the breastplate (swelling either side of a ridge down the middle)
     m.ellipsoid((0.0, 0.0, 32.0), (0.55 * r * b, 0.74 * r * b, 7.0), "bodysuit")
-    m.ellipsoid((0.04 * r, 0.0, 33.0), (0.56 * r * b, 0.74 * r * b, 7.5), "plate")
+    m.ellipsoid((0.0, 0.0, 33.0), (0.6 * r * b, 0.77 * r * b, 7.8), "plate")  # front and back plates
     for sy in (-1, 1):
         m.ellipsoid((0.16 * r, sy * 0.26 * r * b, 34.0), (0.36 * r * b, 0.3 * r * b, 6.4), "plate")
     m.capsule((-0.25 * r, 0.0, 40.0), (0.42 * r * b, 0.0, 38.4), 0.5, "plate_light")
@@ -285,19 +313,26 @@ def sworn_soldier(m, kind, r=10.0):
     if VARIANT == "set":
         rear_hand, fore_hand = _deployed_hands(r)
         rear_elbow, fore_elbow = (0.25 * r, 0.75 * r), (0.35 * r, -0.7 * r)
+    hzs = (35.0, 35.0)
+    if kind == "hw_gunner_s" and VARIANT is None and CARRY:
+        (rx_, ry_, rz_), (fx_, fy_, fz_) = _carry(r, "sworn")[3]
+        rear_hand, fore_hand, hzs = (rx_, ry_), (fx_, fy_), (rz_, fz_)
+        rear_elbow, fore_elbow = (0.3 * r, 0.95 * r), (0.55 * r, -0.4 * r)
     m.hands = (rear_hand, fore_hand)
-    for sy, (ex, ey), (hx, hy) in ((0.6, rear_elbow, rear_hand), (-0.6, fore_elbow, fore_hand)):
+    for sy, (ex, ey), (hx, hy), hz in ((0.6, rear_elbow, rear_hand, hzs[0]), (-0.6, fore_elbow, fore_hand, hzs[1])):
         sh = (0.0, sy * r * b, 38.0)
         el = (ex, ey, 35.5)
         m.capsule(sh, el, 0.17 * r * b, "armour")
         m.ellipsoid(el, (0.16 * r * b, 0.16 * r * b, 0.15 * r * b), "steel")
-        m.capsule(el, (hx, hy, 35.0), 0.15 * r * b, "armour")
-        m.ellipsoid((hx, hy, 35.0), (0.17 * r * b, 0.15 * r * b, 0.14 * r * b), "gauntlet")
+        m.capsule(el, (hx, hy, hz), 0.15 * r * b, "armour")
+        m.ellipsoid((hx, hy, hz), (0.17 * r * b, 0.15 * r * b, 0.14 * r * b), "gauntlet")
     # the weapon
     _mark(m, "weapon")
     z = 35.0
     if kind == "hw_gunner_s":
-        if VARIANT != "set":
+        if VARIANT is None and CARRY:
+            _carried_gun(m, kind, r, "sworn")
+        elif VARIANT != "set":
             _heavy_gun(m, r + 21.0, 7.0, 2.0, 34.0, laser=False, belt=True)
     elif kind == "pyre_warden":
         # the flame projector: a fat fuel body, a hose in, a heat-shrouded nozzle
@@ -385,6 +420,26 @@ DEPLOY_BACK = 0.5
 DEPLOY_FWD = 1.5
 HEAVY = {"hw_gunner": (19.0, 5.5, 33.0, True, False), "hw_gunner_s": (21.0, 7.0, 34.0, False, True)}
 VARIANT = None  # None: the man as he carries it; "set": the gunner without it, hands on its grips; "gun": the gun alone
+PRONE = False   # building a lying-down picture
+CARRY = True    # an unset heavy gun rides on his right shoulder (lying down, it lies in front of him)
+
+
+def _carry(r, faction):
+    """A heavy gun on his shoulder: where it lies (y, z, how far back its butt is) and his hands
+    (the right one under its front, the left across his chest on its side)."""
+    L, w = HEAVY["hw_gunner" if faction == "legion" else "hw_gunner_s"][:2]
+    y = 0.75 * r
+    z = (35.0 if faction == "legion" else 42.0) + w / 2
+    back = 0.85 * r
+    hands = ((0.75 * r, y + 0.2 * w, z - w / 2 - 0.6), (0.95 * r, y - w / 2 - 0.4, z - 1.0))
+    return y, z, back, hands
+
+
+def _carried_gun(m, kind, r, faction):
+    L, w, _, laser, belt = HEAVY[kind]
+    y, z, back, _ = _carry(r, faction)
+    with m.group((-back, y, z)):
+        _heavy_gun(m, r + L, w, 0.0, 0.0, laser=laser, belt=belt, carry=True)
 
 
 def _deployed_hands(r):
@@ -444,21 +499,77 @@ def _prone(m, kind, r, deployed):
         del m.prims[n1:]
         m.prims.extend(keep)
         rear, fore = hands
-    sleeve = "coat_light" if faction == "legion" else "armour"
-    glove = "leather_dark" if faction == "legion" else "gauntlet"
-    for sy, (hx, hy) in ((0.55, rear), (-0.55, fore)):
+    legion = faction == "legion"
+    sleeve = "coat_light" if legion else "armour"
+    glove = "leather_dark" if legion else "gauntlet"
+    # arms: elbows planted out to the sides and forward, forearms in to the weapon
+    for sy, (hx, hy) in ((1.0, rear), (-1.0, fore)):
         hand = (hx + dx, hy, PRONE_Z)
-        m.capsule((sh_x - 1.0, sy * r, PRONE_Z + 2.5), hand, 0.17 * r, sleeve)
-        m.ellipsoid(hand, (0.18 * r, 0.17 * r, 0.15 * r), glove)
+        sh = (sh_x - 0.8, sy * 0.58 * r, PRONE_Z + 3.0)
+        ex = max(sh_x + 0.3 * r, (sh_x + hand[0]) / 2.0)
+        el = (ex, sy * max(0.92 * r, abs(hy) + 0.45 * r), 2.6)
+        m.capsule(sh, el, 0.19 * r, sleeve)
+        if not legion:
+            m.ellipsoid(el, (0.16 * r, 0.16 * r, 0.15 * r), "steel")  # elbow cop
+        m.capsule(el, hand, 0.16 * r, sleeve)
+        m.ellipsoid(hand, (0.19 * r, 0.17 * r, 0.15 * r), glove)
+    # hips and legs stretched out behind, a little apart, boots heel-up
+    leg_len = (2.2 if legion else 2.0) * r
+    m.ellipsoid((hip - 0.1 * r, 0.0, 5.5), (0.45 * r, 0.62 * r, 3.6), "coat_dark" if legion else "bodysuit")
+    if legion:
+        m.box((hip - 0.05 * r - 1.0, -0.62 * r, 6.0), (hip - 0.05 * r + 1.0, 0.62 * r, 9.4), "leather", chamfer=0.4)  # belt
+    else:
+        m.ellipsoid((hip - 0.05 * r, 0.0, 6.8), (0.42 * r, 0.6 * r, 3.0), "plate_dark")  # tassets
+    for sy in (-1.0, 1.0):
+        top = (hip - 0.2 * r, sy * 0.27 * r, 5.0)
+        knee = (hip - 0.2 * r - leg_len * 0.48, sy * 0.36 * r, 3.6)
+        ankle = (hip - 0.2 * r - leg_len * 0.9, sy * 0.43 * r, 3.2)
+        if legion:
+            m.capsule(top, (top[0] - leg_len * 0.3, top[1] * 1.15, 4.6), 0.3 * r, "coat")  # coat tails over the thighs
+            m.capsule(top, knee, 0.25 * r, "coat_dark")
+            m.capsule(knee, ankle, 0.21 * r, "coat_dark")
+            m.ellipsoid((ankle[0] - 0.1 * r, ankle[1], 3.6), (0.3 * r, 0.21 * r, 0.24 * r), "leather_dark")  # boot heel up
+        else:
+            m.capsule(top, knee, 0.24 * r, "armour")
+            m.ellipsoid((knee[0], knee[1], 4.6), (0.2 * r, 0.18 * r, 0.14 * r), "steel")  # knee plate
+            m.capsule(knee, ankle, 0.2 * r, "armour")
+            m.capsule((knee[0] - 0.2 * r, knee[1], 5.2), (ankle[0] + 0.2 * r, ankle[1], 5.0), 0.06 * r, "steel")  # greave ridge
+            m.ellipsoid((ankle[0] - 0.1 * r, ankle[1], 3.6), (0.3 * r, 0.21 * r, 0.24 * r), "plate_dark")  # sabaton
+
+
+def mortar_piece(m, r):
+    """A set-up mortar on its own, in the gunner's frame: the base plate MORTAR_PLATE ahead of
+    him, the tube leaning forward up to its muzzle 9 units further on (scripts/soldier.gd
+    draws the flash there), on a bipod with a sight."""
+    px = r + 5.0
+    m.cyl((px, 0.0, 0.0), (px, 0.0, 1.0), 4.3, "gun_parkerized")
+    for k in (-1, 0, 1):
+        m.box((px - 4.0, k * 1.8 - 0.35, 1.0), (px + 4.0, k * 1.8 + 0.35, 1.6), "gunmetal")
+    m.ellipsoid((px, 0.0, 1.8), (1.6, 1.6, 1.0), "gun_steel")  # the ball socket
+    a, b = (px, 0.0, 1.8), (px + 9.0, 0.0, 17.0)
+    m.cyl(a, b, 1.35, "gun_steel")
+    m.cyl((px + 8.6, 0.0, 16.3), b, 1.65, "gunmetal")  # the muzzle ring
+    col = (px + 6.2, 0.0, 12.2)
+    m.cyl((col[0] - 0.4, 0.0, col[2] - 0.7), (col[0] + 0.4, 0.0, col[2] + 0.7), 1.9, "gunmetal")  # the collar
+    for sy in (-1.0, 1.0):
+        m.capsule((col[0], sy * 0.8, col[2] - 1.0), (px + 11.5, sy * 4.6, 0.4), 0.45, "gunmetal")  # bipod legs
+        m.ellipsoid((px + 11.5, sy * 4.6, 0.3), (0.9, 0.9, 0.3), "rubber")
+    m.capsule((px + 10.0, -3.0, 4.6), (px + 10.0, 3.0, 4.6), 0.35, "gun_parkerized")  # the cross brace
+    m.box((col[0] - 1.0, -3.6, col[2] - 0.6), (col[0] + 1.2, -1.8, col[2] + 1.4), "gunmetal", chamfer=0.3)  # the sight
+    m.cyl((col[0] + 1.2, -2.7, col[2] + 0.9), (col[0] + 1.6, -2.7, col[2] + 0.9), 0.5, "lens_dim")
 
 
 def build(m, kind, variant=None):
-    global VARIANT
+    global VARIANT, CARRY, PRONE
     faction, r = SOLDIERS[kind]
     VARIANT = variant
     if variant in ("prone", "prone_set"):
         VARIANT = "set" if variant == "prone_set" else None
+        CARRY, PRONE = False, True
         _prone(m, kind, r, variant == "prone_set")
+        CARRY, PRONE = True, False
+    elif variant == "mortar":
+        mortar_piece(m, r)
     elif variant == "gun":
         L, w, z, laser, belt = HEAVY[kind]
         _heavy_gun(m, r + L, w, 2.0, z, laser=laser, belt=belt)

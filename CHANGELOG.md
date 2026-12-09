@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.20 (2026-12-09)
+- Lying-down soldiers tightened up: their legs, hips and boots are now part of the baked image
+  (they used to be drawn separately and looked different, with a gap at the waist), their elbows are
+  planted out and forward with the forearms in to the weapon, the Legion lie slimmer (no flared
+  coat skirt or blanket roll) and the Sworn's backs are armour plate instead of a dark undersuit.
+  Dead men use the lying-down image too, so corpses have legs.
+- Heavy gunners carry their gun on the right shoulder, one hand steadying it, until they set it
+  up (it was held out in front, which looked wrong for a gun that size).
+- Mortars are baked models now: the gunner carries the tube on his shoulder with the base plate
+  slung on his back; set up, the tube stands on its base plate and bipod with a sight, the gunner
+  kneeling behind it. (The bake makes `mortar_tube` and `soldier_mortar_gunner_set`.)
+- Test aid: `--gallery-packed` lines the gallery up with heavy guns and mortars packed (carried).
+
 ## v1.19 (2026-12-09)
 - Proper lying-down images for every kind of soldier: when a man goes prone he now lies flat on
   his front (head forward, pack on his back, weapon pushed out in front with his arms along it)

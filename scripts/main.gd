@@ -536,8 +536,11 @@ func _gallery() -> void:
 		s.facing = 0.0
 		s.halt()
 		s.visible = true
-		if s.heavy:
-			s.setup_t = 1.0
+		if not "--gallery-packed" in OS.get_cmdline_user_args():
+			if s.heavy:
+				s.setup_t = 1.0
+			if s.mortar:
+				s.mortar_set = 1.0
 		if s.kind == "oathblade":
 			s.in_melee = true
 	# --gallery-pose=prone|crouch: everyone lies down or kneels (to look at those drawings)
@@ -549,7 +552,7 @@ func _gallery() -> void:
 					s.posture = s.posture_lock
 	for s in soldiers:
 		if seen.has(s.kind) and not s.is_vehicle:
-			if s.heavy and s.posture_lock == "":
+			if (s.heavy and s.setup_t > 0.0 or s.mortar and s.mortar_set > 0.0) and s.posture_lock == "":
 				s.posture = "crouch"  # (how a set-up gunner kneels)
 			s.queue_redraw()
 	paused = true

@@ -112,8 +112,8 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	if body_sprite() != null:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sun_shadow = SunShadow.make(self)
-		if heavy or data.get("loader", false):
-			gun_shadow = SunShadow.make(self)  # the heavy gun's, once it's set up on its tripod
+		if heavy or mortar or data.get("loader", false):
+			gun_shadow = SunShadow.make(self)  # the heavy gun's (or mortar's), once it's set up
 
 
 static var _sprite_cache := {}
@@ -146,6 +146,8 @@ func body_sprite() -> CanvasTexture:
 
 func body_sprite_name() -> String:
 	var n := "soldier_" + (gunner_kind() if heavy else kind)
+	if mortar and mortar_set >= 0.5 and sprite_tex(n + "_set") != null:
+		return n + "_set"  # back from his set-up mortar (it's drawn on its own)
 	if posture == "prone" and sprite_tex(n + "_prone") != null:
 		return n + ("_prone_set" if heavy and setup_t > 0.0 else "_prone")
 	return n + ("_set" if heavy and setup_t > 0.0 else "")
@@ -156,12 +158,10 @@ func prone_sprite() -> bool:
 	return posture == "prone" and body_sprite_name().contains("_prone")
 
 
-## How far back a lying gunner's legs go to keep his hands on a set-up gun's grips
-## (tools/sprites/infantry.py prone_shift).
-func prone_shift() -> float:
-	if not (heavy and setup_t > 0.0 and prone_sprite()):
-		return 0.0
-	return 0.55 * radius + 1.5 - (14.0 if faction == "sworn" else 10.5)
+## Where a body image is drawn: lying-down images reach further back, for their legs
+## (tools/sprites/infantry.py rect, PRONE_X0).
+func sprite_rect(tex: CanvasTexture, prone_img := false) -> Rect2:
+	return Rect2(Vector2((-3.7 if prone_img else -2.3) * radius, -1.45 * radius), tex.diffuse_texture.get_size() / SPRITE_PX)
 
 
 ## The kind whose images a heavy gun's crewman uses (a loader who takes the gun over shows as its gunner).
@@ -829,10 +829,8 @@ func _draw_body() -> void:
 	if prone:
 		# legs stretched out behind him, shuffling when he crawls
 		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0
-		var own := prone_sprite()
-		if own:  # his own lying-down image: legs start at its hips
-			draw_set_transform(off + Vector2(prone_shift(), 0).rotated(fa), fa, Vector2.ONE)
-		for sgn in [-1.0, 1.0]:
+		var own: bool = prone_sprite() and main.camera.zoom.x >= LOD_ZOOM
+		for sgn in ([] if own else [-1.0, 1.0]):  # (his own lying-down image has its legs baked in)
 			var k: float = c * sgn
 			draw_line(Vector2(-r * 0.6, sgn * r * 0.3), Vector2(-r * 1.9 + k, sgn * r * 0.42), Color(0, 0, 0, 0.35), r * 0.62)
 			draw_line(Vector2(-r * 0.6, sgn * r * 0.3), Vector2(-r * 1.85 + k, sgn * r * 0.4), leg, r * 0.5)
@@ -861,10 +859,13 @@ func _draw_body() -> void:
 		_draw_sprite_body(bs)
 		if sun_shadow:
 			var hs := SHADOW_HEIGHT * ((1.0 if prone_sprite() else 0.3) if prone else 0.65 if crouch else 1.0)
-			sun_shadow.place(body_sprite_name(), Rect2(Vector2(-2.3 * r, -1.45 * r), bs.diffuse_texture.get_size() / SPRITE_PX), off, fa, bscale, hs)
+			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs)
 		if gun_shadow:
 			if heavy and setup_t > 0.0:
-				gun_shadow.place("hwgun_" + gunner_kind(), Rect2(Vector2(-2.3 * r + deploy_gap(), -1.45 * r), bs.diffuse_texture.get_size() / SPRITE_PX), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
+				gun_shadow.place("hwgun_" + gunner_kind(), Rect2(Vector2(-2.3 * r + deploy_gap(), -1.45 * r), sprite_tex("hwgun_" + gunner_kind()).diffuse_texture.get_size() / SPRITE_PX), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
+			elif mortar and mortar_set >= 0.5 and sprite_tex("mortar_tube") != null:
+				var mt := sprite_tex("mortar_tube")
+				gun_shadow.place("mortar_tube", sprite_rect(mt), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
 			else:
 				gun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 	elif faction == "sworn":
@@ -1199,6 +1200,19 @@ func _draw_sworn() -> void:
 ## on the move, the tube carried over his shoulder.
 func _draw_mortar(r: float) -> void:
 	var metal := Color(0.22, 0.23, 0.21)
+	var piece := sprite_tex("mortar_tube") if body_sprite() != null and main.camera.zoom.x >= LOD_ZOOM else null
+	if piece:
+		# baked: carried on his shoulder (in his own image), or set up on its plate in front of him
+		if mortar_set >= 0.5:
+			var tf := get_meta("body_tf") as Transform2D
+			draw_set_transform(tf.origin, tf.get_rotation(), Vector2.ONE)
+			draw_texture_rect(piece, sprite_rect(piece), false)
+			if flash > 0.0:
+				var muzzle := Vector2(r + 14.0, 0.0)
+				draw_circle(muzzle, 5.0, Color(1.0, 0.85, 0.5, 0.9))
+				draw_circle(muzzle + Vector2(4, 0), 6.0, Color(0.7, 0.68, 0.64, 0.6))
+			draw_set_transform_matrix(tf)
+		return
 	if mortar_set >= 0.5:
 		var plate := Vector2(r + 5.0, 0.0)
 		draw_circle(plate + Vector2(1.5, 2), 4.6, Color(0, 0, 0, 0.3))
@@ -1273,8 +1287,7 @@ func _draw_tripod(length: float, x0 := 0.0, sturdy := false) -> void:
 ## heavy gun, a drawn blade, the pyre warden's pilot flame.
 func _draw_sprite_body(tex: CanvasTexture) -> void:
 	var r := radius
-	var sz := tex.diffuse_texture.get_size() / SPRITE_PX
-	var rect := Rect2(Vector2(-2.3 * r, -1.45 * r), sz)
+	var rect := sprite_rect(tex, prone_sprite())
 	if heavy and setup_t > 0.0:
 		# set up: the gun stands on its own tripod in front of him, his hands on its grips (it
 		# doesn't twist with him or squash when he lies down)
@@ -1284,7 +1297,7 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		draw_set_transform(tf.origin, tf.get_rotation(), Vector2.ONE)
 		_draw_tripod(r + (21.0 if faction == "sworn" else 19.0), gx, true)
 		if gun:
-			draw_texture_rect(gun, Rect2(rect.position + Vector2(gx, 0), sz), false)
+			draw_texture_rect(gun, Rect2(sprite_rect(gun).position + Vector2(gx, 0), gun.diffuse_texture.get_size() / SPRITE_PX), false)
 		draw_set_transform_matrix(tf)
 	draw_texture_rect(tex, rect, false)
 	if kind == "raider" or kind == "raider_sgt":
@@ -1385,9 +1398,10 @@ func _draw_corpse() -> void:
 		draw_circle(Vector2.from_angle(rng.randf() * TAU) * size * rng.randf_range(1.2, 2.2), rng.randf_range(0.5, 1.2), Color(blood, 0.6))
 	var bs := body_sprite() if main.camera.zoom.x >= LOD_ZOOM else null
 	if bs != null:
-		draw_set_transform(Vector2.ZERO, facing + 2.2, Vector2(1.0, 0.85))  # slumped where he fell
-		var sz := bs.diffuse_texture.get_size() / SPRITE_PX
-		draw_texture_rect(bs, Rect2(Vector2(-2.3 * radius, -1.45 * radius), sz), false, Color(0.5, 0.46, 0.43))
+		# face down where he fell, sprawled (his lying-down image, legs and all, when there is one)
+		var flat := sprite_tex("soldier_" + (gunner_kind() if heavy else kind) + "_prone")
+		draw_set_transform(Vector2.ZERO, facing + 2.2, Vector2.ONE if flat else Vector2(1.0, 0.85))
+		draw_texture_rect(flat if flat else bs, sprite_rect(flat, true) if flat else sprite_rect(bs), false, Color(0.5, 0.46, 0.43))
 		return
 	draw_set_transform(Vector2.ZERO, facing + 2.2, Vector2(1.3, 0.75))
 	var coat: Color = colors.coat
