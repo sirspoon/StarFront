@@ -308,11 +308,11 @@ def edges(rgb, alpha, height):
     return rgb * shade[..., None]
 
 
-def to_images(rgba, nrm):
+def to_images(rgba, nrm, gain=1.0):
     alpha = rgba[..., 3]
     # faces tilted away from the overhead light darker, so slopes read as slopes
     tilt = np.clip(nrm[..., 2], 0, 1)
-    rgb = rgba[..., :3] * (1.1 * (0.55 + 0.45 * tilt ** 2))[..., None]
+    rgb = rgba[..., :3] * (gain * 1.1 * (0.55 + 0.45 * tilt ** 2))[..., None]
     rgb = edges(rgb, alpha, nrm[..., 3])
     rgb = bleed(grade(rgb), alpha)
     col = np.dstack([rgb, alpha])
@@ -896,14 +896,33 @@ def bake_vehicle(name, pool, q):
         save_strip([to_images(*bake(m, v["turret_rect"], pool=pool, **q)[:2])], name + "_wreck_turret")
 
 
+def bake_soldier(kind, pool, q):
+    import infantry
+    faction, r = infantry.SOLDIERS[kind]
+    m = Model(infantry.soldier_materials(faction, materials(faction)))
+    infantry.build(m, kind)
+    gain = 1.3 if faction == "legion" else 1.12  # rounded bodies lose a lot to the slope shading
+    save_strip([to_images(*bake(m, infantry.rect(r), px=infantry.PX, pool=pool, ao_dist=5.0, **q)[:2], gain=gain)], "soldier_" + kind)
+
+
 def main():
     build_lib()
+    sys.path.insert(0, HERE)
+    import infantry
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     quick = "--quick" in sys.argv
     q = {"ss": 2, "ao": 6} if quick else {"ss": 3, "ao": 16}
+    if not args:
+        args = list(VEHICLES) + ["infantry"]
     with Pool(os.cpu_count()) as pool:
-        for name in (args or VEHICLES):
-            bake_vehicle(name, pool, q)
+        for name in args:
+            if name == "infantry":
+                for kind in infantry.SOLDIERS:
+                    bake_soldier(kind, pool, q)
+            elif name in infantry.SOLDIERS:
+                bake_soldier(name, pool, q)
+            else:
+                bake_vehicle(name, pool, q)
 
 
 if __name__ == "__main__":

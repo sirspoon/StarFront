@@ -149,6 +149,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting.
   `Vehicle.SPRITES` holds the rectangles each image is drawn over. `--no-sprites` draws the old way; `--demo-wreck`
   burns out every tank a second in (with `--shot-tank` to look at the wreck). `--shot-kind=outrider` (any vehicle kind)
   centres a screenshot on the first of that kind (with `--random-armies --seed=1` for an army that has Outriders).
+  Infantry: `bake.py infantry` (or one kind, e.g. `bake.py brother`) bakes `sprites/soldier_<kind>.png` from
+  `tools/sprites/infantry.py` (upper body only, 7 px per map unit, drawn over `Rect2(-2.3r, -1.45r, ...)` by
+  `Soldier._draw_sprite_body`; legs, blades, tripods, mortars and flashes stay in code).
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).

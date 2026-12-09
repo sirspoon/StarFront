@@ -52,7 +52,6 @@ const SPRITES := {
 	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-7, -6, 23, 12), "frames": 4,
 		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false},
 }
-static var _sprite_cache := {}
 var spr: Dictionary = {}
 
 
@@ -633,21 +632,6 @@ func _fire(sl: Dictionary, t: Soldier, now: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 
-## A baked image with its normal map (so the battle's lights shade it as it turns), loaded once.
-static func sprite_tex(name: String) -> CanvasTexture:
-	if _sprite_cache.has(name):
-		return _sprite_cache[name]
-	var t: CanvasTexture = null
-	var path := "res://sprites/%s.png" % name
-	if ResourceLoader.exists(path):
-		t = CanvasTexture.new()
-		t.diffuse_texture = load(path)
-		var npath := "res://sprites/%s_n.png" % name
-		if Settings.on("normals", true) and ResourceLoader.exists(npath):
-			t.normal_texture = load(npath)
-		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_sprite_cache[name] = t
-	return t
 
 const DARK := Color(0.04, 0.04, 0.035)
 const STEEL := Color(0.24, 0.24, 0.23)

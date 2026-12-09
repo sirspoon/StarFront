@@ -109,6 +109,39 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	max_morale = data.morale
 	morale = max_morale * randf_range(0.85, 1.0)
 	cooldown = randf_range(0.0, 1.5)
+	if body_sprite() != null:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+static var _sprite_cache := {}
+const SPRITE_PX := 7.0  # baked soldier images have 7 pixels to a map unit
+
+## A baked image with its normal map (so the battle's lights shade it as it turns), loaded once.
+static func sprite_tex(name: String) -> CanvasTexture:
+	if _sprite_cache.has(name):
+		return _sprite_cache[name]
+	var t: CanvasTexture = null
+	var path := "res://sprites/%s.png" % name
+	if ResourceLoader.exists(path):
+		t = CanvasTexture.new()
+		t.diffuse_texture = load(path)
+		var npath := "res://sprites/%s_n.png" % name
+		if Settings.on("normals", true) and ResourceLoader.exists(npath):
+			t.normal_texture = load(npath)
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_sprite_cache[name] = t
+	return t
+
+
+## His baked body image (tools/sprites/infantry.py): a loader who has taken over the heavy gun
+## shows as its gunner. Null when there is none (or --no-sprites).
+func body_sprite() -> CanvasTexture:
+	if "--no-sprites" in OS.get_cmdline_user_args():
+		return null
+	var k := kind
+	if heavy and data.get("loader", false):
+		k = "hw_gunner_s" if faction == "sworn" else "hw_gunner"
+	return sprite_tex("soldier_" + k)
 
 
 func is_alive() -> bool:
@@ -767,8 +800,11 @@ func _draw_body() -> void:
 		var sw := sin(walk) * r * 0.45
 		draw_circle(Vector2(sw, -r * 0.38), r * 0.32, leg)
 		draw_circle(Vector2(-sw, r * 0.38), r * 0.32, leg)
+	var bs := body_sprite() if main.camera.zoom.x >= LOD_ZOOM else null
 	if main.camera.zoom.x < LOD_ZOOM:
 		_draw_simple()
+	elif bs != null:
+		_draw_sprite_body(bs)
 	elif faction == "sworn":
 		_draw_sworn()
 	else:
@@ -1124,15 +1160,7 @@ func _draw_heavy_gun(body: Color, tip: Color, w: float, length: float, belt := f
 	var y := 2.0
 	# a shadow on the ground under the gun, so it stands out from the man
 	draw_rect(Rect2(2.0, y - w * 0.5 + 2.5, length, w), Color(0, 0, 0, 0.35))
-	if setup_t > 0.0:
-		# tripod legs splaying out: two forward, one back
-		var pivot := Vector2(length * 0.62, y)
-		var reach := 12.0 * (0.4 + setup_t * 0.6)
-		for a in [-0.8 - setup_t * 0.35, 0.8 + setup_t * 0.35, PI]:
-			var foot: Vector2 = pivot + Vector2.from_angle(a) * reach
-			draw_line(pivot, foot, Color(0.03, 0.03, 0.03), 3.0)
-			draw_line(pivot, foot, Color(0.55, 0.53, 0.48), 1.5)
-			draw_circle(foot, 1.6, Color(0.03, 0.03, 0.03))
+	_draw_tripod(length)
 	# outline, then the body: receiver at the back, a perforated cooling jacket, the barrel
 	draw_rect(Rect2(-0.8, y - w * 0.5 - 0.8, length + 1.6, w + 1.6), Color(0.02, 0.02, 0.02))
 	draw_rect(Rect2(0, y - w * 0.5, length, w), body)
@@ -1154,6 +1182,40 @@ func _draw_heavy_gun(body: Color, tip: Color, w: float, length: float, belt := f
 		draw_circle(Vector2(length + 1.5, y), w * 0.5, tip)  # the focusing lens
 		draw_circle(Vector2(length + 1.5, y), w * 0.95, Color(tip, 0.3))
 		draw_line(Vector2(length * 0.2, y + w * 0.5 + 0.5), Vector2(-3, y + w), Color(0.15, 0.13, 0.1), 1.4)  # power cable
+
+
+## The heavy gun's tripod, its legs splaying out as it's set up: two forward, one back.
+func _draw_tripod(length: float) -> void:
+	if setup_t <= 0.0:
+		return
+	var pivot := Vector2(length * 0.62, 2.0)
+	var reach := 12.0 * (0.4 + setup_t * 0.6)
+	for a in [-0.8 - setup_t * 0.35, 0.8 + setup_t * 0.35, PI]:
+		var foot: Vector2 = pivot + Vector2.from_angle(a) * reach
+		draw_line(pivot, foot, Color(0.03, 0.03, 0.03), 3.0)
+		draw_line(pivot, foot, Color(0.55, 0.53, 0.48), 1.5)
+		draw_circle(foot, 1.6, Color(0.03, 0.03, 0.03))
+
+
+## His baked body (see body_sprite), with what moves drawn over it: the tripod under a
+## heavy gun, a drawn blade, the pyre warden's pilot flame.
+func _draw_sprite_body(tex: CanvasTexture) -> void:
+	var r := radius
+	if heavy:
+		_draw_tripod(r + (21.0 if faction == "sworn" else 19.0))
+	var sz := tex.diffuse_texture.get_size() / SPRITE_PX
+	draw_texture_rect(tex, Rect2(Vector2(-2.3 * r, -1.45 * r), sz), false)
+	if kind == "raider" or kind == "raider_sgt":
+		var sg := kind == "raider_sgt"
+		_draw_blade(Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.4 if sg else 1.1,
+				Color(0.68, 0.68, 0.66), Color(0.3, 0.22, 0.14), sg)
+	elif kind == "oathblade" or kind == "blade_champion":
+		var great := kind == "blade_champion"
+		_draw_blade(Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.6 if great else 2.0,
+				Color(0.8, 0.82, 0.86), colors.trim, true, Color(0.55, 0.8, 1.0, 0.8))
+	elif kind == "pyre_warden":
+		draw_circle(Vector2(r + 12.5, 3.6), 3.0, Color(0.4, 0.7, 1.0, 0.25))
+		draw_circle(Vector2(r + 12.5, 3.6), 1.6 + sin(walk * 3.0 + float(pool_seed % 7)) * 0.3, Color(0.6, 0.85, 1.0, 0.95))  # pilot flame
 
 
 ## A blade in his off hand: held point-forward ready, swept across in a blow, and
@@ -1213,6 +1275,12 @@ func _draw_corpse() -> void:
 		draw_line(centre, centre + Vector2.from_angle(a) * size * rng.randf_range(1.5, 2.5), Color(blood.darkened(0.2), 0.5), size * 0.4)
 	for i in rng.randi_range(0, 5):  # spatter
 		draw_circle(Vector2.from_angle(rng.randf() * TAU) * size * rng.randf_range(1.2, 2.2), rng.randf_range(0.5, 1.2), Color(blood, 0.6))
+	var bs := body_sprite() if main.camera.zoom.x >= LOD_ZOOM else null
+	if bs != null:
+		draw_set_transform(Vector2.ZERO, facing + 2.2, Vector2(1.0, 0.85))  # slumped where he fell
+		var sz := bs.diffuse_texture.get_size() / SPRITE_PX
+		draw_texture_rect(bs, Rect2(Vector2(-2.3 * radius, -1.45 * radius), sz), false, Color(0.5, 0.46, 0.43))
+		return
 	draw_set_transform(Vector2.ZERO, facing + 2.2, Vector2(1.3, 0.75))
 	var coat: Color = colors.coat
 	draw_circle(Vector2.ZERO, radius * 0.85, coat.darkened(0.45))

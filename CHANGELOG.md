@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.14 (2026-12-09)
+- Infantry are now ray-traced sprites too, like the vehicles: each kind of soldier (21 of them) is a
+  3D model built in code (`tools/sprites/infantry.py`) and baked into an image with a normal map, so
+  the battle's lights shade them as they turn. Legion: greatcoats, packs and rolled blankets,
+  webbing, helmets and rebreathers; Sworn: great gold-rimmed pauldrons (broken chain on the left,
+  sunburst on the right), power packs, helmets with red eye lenses, capes and crests for leaders.
+- Legs, leaning out, blows, drawn blades, heavy gun tripods, mortars and muzzle flashes are still
+  drawn in code over the image. Dead men lie as a darkened copy of their image. Zoomed far out they
+  are still drawn simply. `--no-sprites` draws the old way.
+
 ## v1.13 (2026-12-09)
 - Verdict Tank: the same nose as the Pilgrim (a sloped, gold-edged glacis with two red lamps) in
   place of the bone prow.
