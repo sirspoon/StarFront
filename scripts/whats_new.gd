@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Sworn infantry look like armoured soldiers: layered shoulder plates, breastplate, visored helmets
 - Soft sun shadows under every soldier and vehicle, cast from their real shape (Options can turn them off)
 - Every vehicle and soldier is now a ray-traced 3D-rendered sprite, lit by the battle's fires and flashes as it turns; the Sworn's carry the broken chain
 - Smarter enemy: it spreads its squads across several lanes, moves under cover of its other squads and swings wide round your flanks

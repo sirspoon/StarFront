@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.16 (2026-12-09)
+- Sworn infantry redrawn as armoured soldiers: the big round gold-rimmed shoulder pads (which made
+  them look like flies) are now two smaller overlapping plates hugging each shoulder, with a dark
+  steel edge and the broken chain painted small on the left. A breastplate with a ridge down the
+  middle over a dark undersuit, jointed arms with elbow plates and dark gauntlets, a lower power
+  pack, and a close helmet with a beaked visor and a narrow glowing slit in place of the round eyes.
+  Darker, worn red plate and less gold.
+
 ## v1.15 (2026-12-09)
 - Sun shadows: every soldier and vehicle casts a soft shadow on the ground from a low, late-day sun
   that stays fixed in the world, so the shadow keeps falling the same way (down and to the right)

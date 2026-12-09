@@ -42,8 +42,10 @@ def soldier_materials(faction, base):
         "olive": {"pattern": "plain", "col": (0.30, 0.32, 0.23), "wear": 0.3},
         "crate": {"pattern": "plain", "col": (0.32, 0.30, 0.19), "wear": 0.3},
         "warhead": {"pattern": "plain", "col": (0.5, 0.38, 0.2), "shine": 0.2},
-        "plate": {"pattern": "plain", "col": coat, "shine": 0.35 if sworn else 0.1},
-        "plate_light": {"pattern": "plain", "col": tuple(min(1, c * 1.12) for c in coat), "shine": 0.4},
+        "plate": {"pattern": "metal", "col": tuple(c * 0.8 for c in coat), "wear": 0.4, "dirt": 0.25, "shine": 0.15} if sworn
+                 else {"pattern": "plain", "col": coat, "shine": 0.1},
+        "plate_light": {"pattern": "metal", "col": coat, "wear": 0.5, "shine": 0.15},
+        "plate_dark": {"pattern": "metal", "col": tuple(c * 0.6 for c in coat), "wear": 0.4, "dirt": 0.3},
         "armour_dark": {"pattern": "plain", "col": tuple(c * 0.6 for c in base["armour"]["col"]), "shine": 0.2},
         "tank_brass": {"pattern": "metal", "col": (0.42, 0.36, 0.24), "shine": 0.3},
         "plume": {"pattern": "cloth", "cols": [(0.72, 0.12, 0.08)], "scale": 1.0},
@@ -53,10 +55,17 @@ def soldier_materials(faction, base):
         "jacket": {"pattern": "grille", "cols": [(0.40, 0.38, 0.37) if sworn else (0.42, 0.44, 0.36), (0.08, 0.08, 0.07)], "scale": 1.6},
         "belt_brass": {"pattern": "grille", "cols": [(0.75, 0.6, 0.3), (0.3, 0.24, 0.12)], "scale": 0.9, "shine": 0.3},
         "eye": {"pattern": "plain", "col": (1.0, 0.3, 0.14)},
+        "visor": {"pattern": "plain", "col": (0.85, 0.22, 0.1)},
+        "bodysuit": {"pattern": "cloth", "cols": [(0.12, 0.115, 0.11)], "scale": 9.0},
+        "pack_metal": {"pattern": "metal", "col": (0.2, 0.19, 0.19), "wear": 0.3, "dirt": 0.3},
+        "gauntlet": {"pattern": "metal", "col": (0.17, 0.16, 0.16), "wear": 0.3},
+        "helm": {"pattern": "metal", "col": tuple(c * 0.68 for c in coat), "wear": 0.4, "dirt": 0.2, "shine": 0.15},
+        "vent_dim": {"pattern": "plain", "col": (0.55, 0.22, 0.08)},
+        "chain_dull": dict(base["chain"], cols=[tuple(c * 0.9 for c in coat), tuple(c * 0.7 for c in trim)]),
         "trim_metal": {"pattern": "metal", "col": tuple(c * 0.85 for c in trim), "shine": 0.25},
     })
     for k, v in m.items():  # small, flat parts facing up would turn white with a strong sheen
-        m[k] = dict(v, shine=min(v.get("shine", 0.0), 0.08))
+        m[k] = dict(v, shine=min(v.get("shine", 0.0), 0.15 if k in ("plate", "plate_light", "helm") else 0.08))
     return m
 
 
@@ -181,54 +190,61 @@ def legion_soldier(m, kind, r=7.0):
 
 
 def sworn_soldier(m, kind, r=10.0):
-    """A Sworn warrior: the armour's power plant on his back with glowing exhausts (fuel tanks
-    for the Pyre Warden), a sculpted breastplate, great pauldrons rimmed in gold (the broken
-    chain on the left), armoured arms on his weapon, a helmet with a grilled faceplate and
-    glowing eye lenses. Leaders: a cape with a gold hem and a red horsehair crest."""
-    heavy_armour = kind in ("pyre_warden", "bastion")
+    """A Sworn warrior in heavy plate: a breastplate over a dark undersuit, two overlapping
+    shoulder plates hugging each shoulder (the broken chain painted small on the left), jointed
+    arms with elbow cops and gauntlets, the armour's power plant on his back (fuel tanks for the
+    Pyre Warden), and a close helmet with a beaked visor and a narrow glowing slit. Leaders: a
+    cape and a red horsehair crest."""
     b = 1.2 if kind == "bastion" else 1.0
     leader = kind in ("champion", "blade_champion")
     bladed = kind in ("oathblade", "blade_champion")
     loader = kind == "hw_loader_s"
     if leader:
-        cape = [(-2, -0.82 * r), (-1.6 * r, -0.72 * r), (-2.0 * r, -0.2 * r), (-2.05 * r, 0.25 * r), (-1.6 * r, 0.72 * r), (-2, 0.82 * r)]
-        m.prism_xy([(x - 0.35, y * 1.03) for x, y in cape], 24.0, 26.5, "gold", inset=0.2)
+        cape = [(-2, -0.78 * r), (-1.5 * r, -0.7 * r), (-1.9 * r, -0.2 * r), (-1.95 * r, 0.25 * r), (-1.5 * r, 0.7 * r), (-2, 0.78 * r)]
+        m.prism_xy([(x - 0.35, y * 1.03) for x, y in cape], 24.0, 26.5, "trim_metal", inset=0.2)
         m.prism_xy(cape, 24.0, 27.5, "cape", inset=0.8)
     # on his back
     if kind == "pyre_warden":
         for s in (-1, 1):
-            m.capsule((-1.25 * r, s * 0.38 * r, 37.0), (-0.65 * r, s * 0.38 * r, 37.0), 0.34 * r, "tank_brass")
-            m.cyl((-1.1 * r, s * 0.38 * r, 37.0), (-1.0 * r, s * 0.38 * r, 37.0), 0.36 * r, "leather_dark")
-        m.capsule((-0.7 * r, 0.0, 39.0), (0.3 * r, 0.45 * r, 35.0), 0.9, "rubber")
+            m.capsule((-1.2 * r, s * 0.36 * r, 36.0), (-0.65 * r, s * 0.36 * r, 36.0), 0.3 * r, "tank_brass")
+            m.cyl((-1.05 * r, s * 0.36 * r, 36.0), (-0.95 * r, s * 0.36 * r, 36.0), 0.32 * r, "leather_dark")
+        m.capsule((-0.7 * r, 0.0, 38.0), (0.3 * r, 0.45 * r, 35.0), 0.9, "rubber")
     else:
-        pack = [(-0.4 * r, -0.6 * r), (-1.05 * r, -0.55 * r), (-1.15 * r, 0.0), (-1.05 * r, 0.55 * r), (-0.4 * r, 0.6 * r)]
-        m.prism_xy(pack, 30.0, 43.0, "armour", inset=1.0)
-        for k in range(3):
-            x = -(0.55 + k * 0.15) * r
-            m.box((x - 0.3, -0.35 * r, 42.6), (x + 0.3, 0.35 * r, 43.4), "armour_dark")
+        pack = [(-0.35 * r, -0.55 * r), (-0.95 * r, -0.5 * r), (-1.05 * r, 0.0), (-0.95 * r, 0.5 * r), (-0.35 * r, 0.55 * r)]
+        m.prism_xy(pack, 30.0, 40.5, "pack_metal", inset=1.2)
+        for k in range(3):  # cooling fins
+            x = -(0.5 + k * 0.14) * r
+            m.box((x - 0.3, -0.32 * r, 40.2), (x + 0.3, 0.32 * r, 40.9), "steel")
         for s in (-1, 1):
-            ex, ey = -1.0 * r, s * 0.33 * r
-            m.cyl((ex, ey, 38.0), (ex, ey, 46.0), 0.17 * r, "steel")
-            m.cyl((ex, ey, 46.0), (ex, ey, 46.2), 0.1 * r, "vent_glow")
+            ex, ey = -0.92 * r, s * 0.32 * r
+            m.cyl((ex, ey, 37.0), (ex, ey, 42.5), 0.13 * r, "steel")
+            m.cyl((ex, ey, 42.5), (ex, ey, 42.7), 0.08 * r, "vent_dim")
         if loader:
-            m.box((-1.25 * r, -0.45 * r, 43.0), (-0.75 * r, 0.45 * r, 47.0), "crate", chamfer=0.5)
-            m.capsule((-0.8 * r, -0.2 * r, 46.0), (0.1 * r, 0.5 * r, 37.0), 0.6, "belt_brass")
-    # the torso: a sculpted breastplate, its gold edge
-    tc = (0.0, 0.0, 33.0, 0.6 * r * b, 0.8 * r * b, 9.0)
-    m.ellipsoid(tc[:3], tc[3:], "plate")
-    m.ellipsoid((0.18 * r, 0.0, 34.0), (0.3 * r * b, 0.5 * r * b, 7.6), "plate_light")
-    surf = lambda x, y: _surf(*tc, x, y)
-    _strap(m, [(0.05 * r, -0.55 * r * b), (0.12 * r, 0.0), (0.05 * r, 0.55 * r * b)], 0.4, "trim_metal", surf, -0.1)
+            m.box((-1.2 * r, -0.42 * r, 40.5), (-0.72 * r, 0.42 * r, 44.0), "crate", chamfer=0.5)
+            m.capsule((-0.8 * r, -0.2 * r, 43.0), (0.1 * r, 0.5 * r, 37.0), 0.6, "belt_brass")
+    # the undersuit, then the breastplate (swelling either side of a ridge down the middle)
+    m.ellipsoid((0.0, 0.0, 32.0), (0.55 * r * b, 0.74 * r * b, 7.0), "bodysuit")
+    m.ellipsoid((0.04 * r, 0.0, 33.0), (0.56 * r * b, 0.74 * r * b, 7.5), "plate")
+    for sy in (-1, 1):
+        m.ellipsoid((0.16 * r, sy * 0.26 * r * b, 34.0), (0.36 * r * b, 0.3 * r * b, 6.4), "plate")
+    m.capsule((-0.25 * r, 0.0, 40.0), (0.42 * r * b, 0.0, 38.4), 0.5, "plate_light")
     if kind == "bastion":
-        for k in range(2):
-            rr = (0.45 + k * 0.15) * r
-            _strap(m, [(-0.1 * r + rr * math.cos(a), rr * math.sin(a)) for a in (-1.2, -0.6, 0.0, 0.6, 1.2)], 0.45, "armour_dark", surf, -0.2)
-    # arms: shoulders to gauntlets on the weapon
-    rear = (0.3 * r, 0.3 * r)
-    fore = (0.85 * r, 0.2 * r) if not bladed else (0.25 * r, -0.75 * r)
-    for (sx, sy), (hx, hy) in (((0.0, 0.62 * r * b), rear), ((0.0, -0.62 * r * b), fore)):
-        m.capsule((sx, sy, 39.0), (hx, hy, 35.0), 0.18 * r * b, "armour")
-        m.ellipsoid((hx, hy, 35.0), (0.21 * r * b, 0.21 * r * b, 0.18 * r * b), "armour")
+        for k in range(2):  # extra plates over the chest
+            m.ellipsoid((0.28 * r, 0.0, 37.5 + k), (0.26 * r, (0.5 - 0.12 * k) * r, 3.2), "plate")
+    m.cyl((0.08 * r, 0.0, 38.5), (0.08 * r, 0.0, 41.8), 0.3 * r, "steel")  # gorget
+    # arms: upper arm, elbow cop, forearm, gauntlet on the weapon
+    rear_hand, rear_elbow = (0.3 * r, 0.3 * r), (0.12 * r, 0.78 * r * b)
+    if bladed:
+        fore_hand, fore_elbow = (0.25 * r, -0.75 * r), (-0.05 * r, -0.85 * r * b)
+    else:
+        fore_hand, fore_elbow = (0.85 * r, 0.2 * r), (0.45 * r, -0.62 * r * b)
+    for sy, (ex, ey), (hx, hy) in ((0.6, rear_elbow, rear_hand), (-0.6, fore_elbow, fore_hand)):
+        sh = (0.0, sy * r * b, 38.0)
+        el = (ex, ey, 35.5)
+        m.capsule(sh, el, 0.17 * r * b, "armour")
+        m.ellipsoid(el, (0.16 * r * b, 0.16 * r * b, 0.15 * r * b), "steel")
+        m.capsule(el, (hx, hy, 35.0), 0.15 * r * b, "armour")
+        m.ellipsoid((hx, hy, 35.0), (0.17 * r * b, 0.15 * r * b, 0.14 * r * b), "gauntlet")
     # the weapon
     z = 35.0
     if kind == "hw_gunner_s":
@@ -259,38 +275,34 @@ def sworn_soldier(m, kind, r=10.0):
             m.box((x, 0.6, z - 2.3), (x + 1.2, 6.0, z + 2.2), "blue_glow")
         m.cyl((1.2 * r + 6.0, 3.3, z), (1.2 * r + 7.6, 3.3, z), 2.0, "blue_glow")
     else:
-        # mass-reactive carbine: drum magazine, top rail, gilded muzzle
+        # mass-reactive carbine: drum magazine, a bronze muzzle
         m.box((0.15 * r, 1.4, z - 1.8), (1.15 * r + 6.5, 5.0, z + 1.4), "gunmetal", chamfer=0.5)
         m.cyl((0.55 * r, 6.2, z - 2.6), (0.55 * r, 6.2, z + 0.8), 2.3, "leather_dark")
         m.box((r + 5.5, 1.0, z - 2.0), (r + 8.1, 5.4, z + 1.6), "trim_metal", chamfer=0.4)
-    # pauldrons: great rounded shoulder plates rimmed in gold, the broken chain on the left
+    # shoulder plates: two overlapping domed plates on each shoulder, longer front to back than
+    # side to side, close to the body; a dark steel edge, the broken chain painted small on the left
     for s in (-1, 1):
-        pc = (-0.05 * r, s * 0.72 * r * b)
-        prx, pry = 0.36 * r * b, 0.4 * r * b
-        m.ellipsoid((pc[0], pc[1], 40.8), (prx * 1.16, pry * 1.16, 0.13 * r), "gold")
-        m.ellipsoid((pc[0], pc[1], 41.0), (prx, pry, 0.16 * r), "plate")
-        top = 41.0 + 0.16 * r
-        if s < 0 or not leader:
-            with m.group((pc[0], pc[1], top - 0.15)):
-                m.emblem(pry * 0.5, "chain" if s < 0 else "sunburst", thick=0.5)
-        else:
-            m.capsule((pc[0] - prx * 0.5, pc[1], top - 0.3), (pc[0] + prx * 0.5, pc[1], top - 0.3), 0.6, "bone_strip")
-    # the helmet: a smooth dome, a grilled faceplate, glowing eye lenses
-    hx = 0.12 * r
-    hr = (0.32 if kind == "bastion" else 0.38) * r
+        for k in (1, 0):
+            c = (-0.04 * r, s * (0.6 + 0.1 * k) * r * b, 40.6 - 1.6 * k)
+            rad = ((0.31 - 0.04 * k) * r * b, 0.21 * r * b, 0.15 * r)
+            m.ellipsoid((c[0], c[1] + s * 0.35, c[2] - 0.6), (rad[0] + 0.5, rad[1] + 0.7, rad[2]), "steel")  # the dark edge
+            m.ellipsoid(c, rad, "plate" if k == 0 else "plate_dark")
+        if s < 0:
+            with m.group((-0.04 * r, s * 0.6 * r * b, 40.6 + 0.15 * r - 0.25)):
+                m.emblem(0.09 * r, "chain_dull", thick=0.4)
+    # the helmet: a close helm with a beaked visor, a narrow slit glowing faintly, a ridge or a crest
+    hx = 0.1 * r
+    hr = (0.27 if kind == "bastion" else 0.31) * r
     hz = 45.0
-    if kind == "bastion":
-        m.ellipsoid((hx - 0.08 * r, 0, hz - 2.5), (1.35 * hr, 1.55 * hr, 2.5), "plate")
-    m.ellipsoid((hx, 0, hz), (hr, 0.92 * hr, 0.95 * hr), "armour")
-    m.convex([(hx + 0.35 * hr, -0.6 * hr, hz - 1.5), (hx + 0.35 * hr, 0.6 * hr, hz - 1.5), (hx + 1.1 * hr, -0.3 * hr, hz - 1.5),
-              (hx + 1.1 * hr, 0.3 * hr, hz - 1.5), (hx + 1.15 * hr, 0, hz - 1.0), (hx + 0.35 * hr, -0.6 * hr, hz + 0.9),
-              (hx + 0.35 * hr, 0.6 * hr, hz + 0.9), (hx + 1.0 * hr, -0.3 * hr, hz + 0.4), (hx + 1.0 * hr, 0.3 * hr, hz + 0.4)], "armour_dark")
-    for s in (-1, 1):
-        m.ellipsoid((hx + 0.9 * hr, s * 0.3 * hr, hz + 0.9), (0.24 * hr, 0.19 * hr, 0.2 * hr), "eye")
+    m.ellipsoid((hx, 0, hz), (1.08 * hr, 0.88 * hr, 0.85 * hr), "helm")
+    m.convex([(hx + 0.5 * hr, -0.62 * hr, hz - 2.6), (hx + 0.5 * hr, 0.62 * hr, hz - 2.6), (hx + 1.25 * hr, -0.25 * hr, hz - 2.6),
+              (hx + 1.25 * hr, 0.25 * hr, hz - 2.6), (hx + 0.5 * hr, -0.62 * hr, hz + 2.3), (hx + 0.5 * hr, 0.62 * hr, hz + 2.3),
+              (hx + 1.15 * hr, -0.22 * hr, hz + 1.2), (hx + 1.15 * hr, 0.22 * hr, hz + 1.2)], "armour_dark")  # the visor's beak
+    m.box((hx + 0.7 * hr, -0.5 * hr, hz + 1.2), (hx + 0.84 * hr, 0.5 * hr, hz + 2.15), "visor")
     if leader:
-        m.capsule((hx - 0.1 * hr, 0, hz + 0.95 * hr), (hx - 1.7 * hr, 0, hz + 0.3 * hr), 1.0, "plume")
+        m.capsule((hx - 0.1 * hr, 0, hz + 0.85 * hr), (hx - 1.8 * hr, 0, hz + 0.25 * hr), 1.0, "plume")
     else:
-        m.capsule((hx - 0.8 * hr, 0, hz + 0.92 * hr), (hx + 0.3 * hr, 0, hz + 0.92 * hr), 0.45, "trim_metal")
+        m.capsule((hx - 0.75 * hr, 0, hz + 0.75 * hr), (hx + 0.35 * hr, 0, hz + 0.85 * hr), 0.4, "steel")
 
 
 # kind: (faction, radius)
