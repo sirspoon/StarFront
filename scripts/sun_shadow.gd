@@ -9,6 +9,8 @@ const PAD := 30.0   # map units of clear space round each height image (bake.py 
 const UPP := 0.4    # map units a pixel (bake.py SHADOW_UPP)
 const SUN := Vector2(0.65, 0.76)
 const SLOPE := 1.1
+const STEP := 1.5   # units of height between the shader's samples
+const MAX_TALL := 27.0  # the tallest shadow the shader casts (18 samples)
 
 static var _mat: ShaderMaterial
 static var _cache := {}
@@ -18,6 +20,7 @@ var tex: Texture2D
 var rect := Rect2()   # where the sprite itself is drawn, in this node's frame
 var hscale := 1.0     # height multiplier (men are drawn bigger than life next to the vehicles)
 var _drawn_key := ""
+var _tall := MAX_TALL  # how tall the tallest part of this image stands, as drawn
 
 
 static func height_tex(name: String) -> Texture2D:
@@ -51,6 +54,7 @@ func place(name: String, r: Rect2, pos: Vector2, angle: float, scl := Vector2.ON
 	var dir := SUN.rotated(-angle)
 	var key := "%s|%s|%d%d|%s|%.2f" % [name, r, int(dir.x > 0), int(dir.y > 0), scl, hs]
 	tex = t
+	_tall = minf(MAX_TALL, SpriteHeights.TALLEST.get(name, MAX_TALL) * hs) if t != null else 0.0
 	rect = r
 	hscale = hs
 	if key != _drawn_key:
@@ -61,7 +65,7 @@ func place(name: String, r: Rect2, pos: Vector2, angle: float, scl := Vector2.ON
 func _draw() -> void:
 	if tex == null:
 		return
-	var reach := minf(26.0 * SLOPE + 1.0, PAD)  # the longest shadow the shader looks for (20 samples x 1.3 units of height)
+	var reach := minf(_tall * SLOPE + 1.0, PAD)  # the longest shadow there can be
 	var dir := SUN.rotated(-rotation)  # (owners are never turned themselves: they turn what they draw)
 	var r := rect.grow(1.5)
 	if dir.x > 0.0:
@@ -75,4 +79,4 @@ func _draw() -> void:
 	# the matching part of the padded image
 	var origin := rect.position - Vector2(PAD, PAD)
 	var src := Rect2((r.position - origin) / UPP, r.size / UPP)
-	draw_texture_rect_region(tex, r, src, Color(hscale, 1, 1, 1))
+	draw_texture_rect_region(tex, r, src, Color(hscale, _tall / 32.0, 1, 1))

@@ -787,8 +787,11 @@ func take_hit(dmg: int, from: Soldier) -> void:
 func _draw() -> void:
 	var t0 := Time.get_ticks_usec()
 	_draw_body()
-	main.draw_us += Time.get_ticks_usec() - t0
+	var us := Time.get_ticks_usec() - t0
+	main.draw_us += us
 	main.draw_n += 1
+	main.draw_hud_us += us
+	main.draw_hud_n += 1
 
 
 func _draw_body() -> void:

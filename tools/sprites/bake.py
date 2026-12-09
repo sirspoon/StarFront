@@ -362,6 +362,25 @@ def save_height(rgba, nrm, rect, px, name):
     hv = np.where(av > 0, np.minimum(hv * 255.0 / np.maximum(av, 1), 255), 0)
     img = np.dstack([hv, np.zeros_like(hv), np.zeros_like(hv), av]).astype(np.uint8)
     Image.fromarray(img, "RGBA").save(os.path.join(OUT, name + "_h.png"), optimize=True)
+    write_heights({name: float(hv.max()) / 255.0 * HEIGHT_MAX})
+
+
+HEIGHTS_GD = os.path.join(os.path.dirname(OUT), "scripts", "sprite_heights.gd")
+
+
+def write_heights(new):
+    """Keeps scripts/sprite_heights.gd up to date: the tallest point of each height image (map
+    units), so the game's sun shadows only look as far as anything can cast."""
+    import re
+    old = {}
+    if os.path.exists(HEIGHTS_GD):
+        old = {k: float(v) for k, v in re.findall(r'"([^"]+)": ([0-9.]+)', open(HEIGHTS_GD).read())}
+    old.update(new)
+    body = ",\n".join('\t"%s": %.1f' % (k, old[k]) for k in sorted(old))
+    with open(HEIGHTS_GD, "w") as f:
+        f.write("class_name SpriteHeights\nextends RefCounted\n## Written by tools/sprites/bake.py: the tallest point of each sprite's height image\n"
+                "## (sprites/<name>_h.png), in map units before scaling. SunShadow looks no further than this.\n\n"
+                "const TALLEST := {\n" + body + "\n}\n")
 
 
 # ---------------------------------------------------------------- the models

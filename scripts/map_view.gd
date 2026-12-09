@@ -285,6 +285,7 @@ func _bake_patch(k: Vector2i) -> void:
 		spr.position = Vector2(rect.position * BattleMap.CELL)
 		add_child(spr)
 		patches[k] = spr
+		spr.visible = not "--hide-patches" in OS.get_cmdline_user_args()  # test aid
 	spr.texture = tex
 	if "--debug-normals" in OS.get_cmdline_user_args() and nvp != null:
 		spr.texture = tex.normal_texture

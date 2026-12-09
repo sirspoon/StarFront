@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.22 (2026-12-09)
+- Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about
+  3,600 of the 4,300 draw calls with the whole town in view); each roof is now painted once into an
+  image when the map is ready, in one reused off-screen viewport, and shown as one picture, repainted
+  only when it's damaged. Whole-map view: about 730 draw calls and 34k triangles instead of 4,600 and 210k.
+  The roof shapes' grit is also drawn in one pass, for when roofs are drawn directly (no screen / plain map).
+- Sun shadows only look as far as the thing casting them is tall (men about half as far as tanks), with
+  slightly wider steps, so men's shadows cost about half as much; their quads are smaller too.
+  `scripts/sprite_heights.gd` (written by the sprite bake) holds each image's tallest point.
+- Keeping men apart uses a grid (each man checks only his neighbours) and runs every other frame.
+- Options: "Performance readout" shows frame times and where they go (game logic by part, drawing men,
+  draw calls, triangles, lights, sun shadows, ground marks), to measure phones. `--perf-hud` / `?perfhud=1`.
+- Test aids: `--log-draws` (whole map in view, prints draw calls, lights and what's in the scene every 2 s),
+  `--live-roofs` (roofs drawn as shapes, the old way), `--hide-patches`, `--hide-particles`.
+
 ## v1.21 (2026-12-09)
 - Lying-down soldiers hold their weapons further forward, out past their heads, instead of lying
   on top of them (`PRONE_REACH` in tools/sprites/infantry.py; lying images reach further forward).

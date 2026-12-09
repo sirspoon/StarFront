@@ -3,12 +3,23 @@ extends Node2D
 ## The buildings' roofs, drawn over everything inside them. A building's roof fades
 ## away while any of the player's soldiers is inside it or just outside it, so the
 ## player can see in. Roofs are repainted when shells break them or walls fall.
+## Each roof is a lot of small shapes (thousands of draw calls over a whole town), so
+## once the map is ready each is painted into an image of its own in one off-screen
+## viewport (made then and reused, see MapView's patch kit) and shown as one picture;
+## until then, and with no screen or the plain map, the shapes are drawn directly.
 
 const C := BattleMap.CELL
 
 var main: Node
 var map: BattleMap
-var nodes: Array = []      # one RoofPiece per building
+var nodes: Array = []      # one Node2D per building: its RoofPiece until baked, then a Sprite2D
+var pieces: Array = []     # the live RoofPiece of each building (null once baked)
+var bake_queue: Array = [] # buildings waiting to be painted into images
+var baking := false
+var kit: SubViewport       # the one viewport roofs are painted in
+var kit_holder: Node2D
+const MARGIN_LT := 32.0    # px of room round a roof for what overhangs it: signs, and the
+const MARGIN_RB := 120.0   # long shadows of the spire and smokestacks (thrown down-right)
 var alpha: Array = []      # current opacity of each roof
 var check_timer := 0.0
 
@@ -18,14 +29,18 @@ func setup(m: Node) -> void:
 	map = m.map
 	z_index = 3  # above soldiers and wrecks, below smoke, fire and shots
 	for i in map.buildings.size():
+		var view := Node2D.new()
+		view.light_mask = 2
+		add_child(view)
 		var piece := RoofPiece.new()
 		piece.roofs = self
 		piece.index = i
 		piece.light_mask = 2  # only the moon lights roofs: no wall shadows or fire glow cut into blocks
-		add_child(piece)
-		nodes.append(piece)
+		view.add_child(piece)
+		nodes.append(view)
+		pieces.append(piece)
 		alpha.append(1.0)
-	map.roof_changed.connect(func(b): nodes[b].queue_redraw())
+	map.roof_changed.connect(_on_roof_changed)
 	if not Settings.is_phone():
 		# smoke from working chimneys: the works and taverns, and now and then a home
 		for i in map.buildings.size():
@@ -87,11 +102,87 @@ func player_near(i: int) -> bool:
 var textured := false
 
 
+func _on_roof_changed(b: int) -> void:
+	if pieces[b] != null:
+		pieces[b].queue_redraw()
+	elif not bake_queue.has(b):
+		bake_queue.append(b)
+
+
+## Whether roofs get painted into images (not without a screen, or with the plain map).
+func _can_bake() -> bool:
+	return main.map_view.enabled and Settings.on("bake", true) and not "--live-roofs" in OS.get_cmdline_user_args()
+
+
+func _make_kit() -> void:
+	var biggest := Vector2.ZERO
+	for r: Rect2i in map.buildings:
+		biggest = biggest.max(Vector2(r.size * C) + Vector2(MARGIN_LT + MARGIN_RB, MARGIN_LT + MARGIN_RB))
+	var sc: float = main.map_view.SCALE
+	kit = SubViewport.new()
+	kit.size = Vector2i((biggest * sc).ceil())
+	kit.transparent_bg = true
+	kit.disable_3d = true
+	kit.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	kit.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+	add_child(kit)
+	kit_holder = Node2D.new()
+	kit_holder.scale = Vector2(sc, sc)
+	kit.add_child(kit_holder)
+
+
+func _bake_next() -> void:
+	baking = true
+	await _bake(bake_queue.pop_front())
+	baking = false
+
+
+## Paints building b's roof into an image and shows that instead of the shapes.
+func _bake(b: int) -> void:
+	var r: Rect2i = map.buildings[b]
+	var sc: float = main.map_view.SCALE
+	var origin := Vector2(r.position * C) - Vector2(MARGIN_LT, MARGIN_LT)
+	var painter := RoofPiece.new()
+	painter.roofs = self
+	painter.index = b
+	kit_holder.position = -origin * sc
+	kit_holder.add_child(painter)
+	kit.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(kit):
+		return  # the battle was left mid-bake
+	var img := kit.get_texture().get_image()
+	painter.queue_free()
+	var used := img.get_used_rect()  # trimmed to what was drawn
+	var view: Node2D = nodes[b]
+	for ch in view.get_children():
+		ch.queue_free()
+	pieces[b] = null
+	if used.size.x <= 0 or used.size.y <= 0:
+		return  # nothing left of this roof
+	img = img.get_region(used)
+	img.generate_mipmaps()
+	var spr := Sprite2D.new()
+	spr.centered = false
+	spr.texture = ImageTexture.create_from_image(img)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	spr.light_mask = 2
+	spr.scale = Vector2(1.0 / sc, 1.0 / sc)
+	spr.position = origin + Vector2(used.position) / sc
+	view.add_child(spr)
+
+
 func _process(dt: float) -> void:
 	if not textured and main.map_view.ready_drawn:
-		textured = true  # the ground textures are ready: repaint with them
-		for n in nodes:
-			n.queue_redraw()
+		textured = true  # the ground textures are ready: repaint with them (into images, where we can)
+		if _can_bake():
+			_make_kit()
+			bake_queue = range(nodes.size())
+		else:
+			for pc in pieces:
+				pc.queue_redraw()
+	if not baking and not bake_queue.is_empty() and kit != null:
+		_bake_next()
 	check_timer -= dt
 	if check_timer <= 0.0:
 		check_timer = 0.2
@@ -197,7 +288,10 @@ class RoofPiece:
 			for y in range(r.position.y, r.end.y):
 				if has.call(Vector2i(x, y)):
 					draw_rect(Rect2(Vector2(x, y) * C + Vector2(5, 6), Vector2(C, C)), Color(0, 0, 0, 0.3))
-		for pass_no in 3:  # slates, then damage, then edges: nothing gets cut off at a cell border
+		# slates, then damage, then edges: nothing gets cut off at a cell border. The slates' base
+		# colour and grit go first, each in a pass of its own, so the whole roof's grit is one
+		# batch for the graphics card instead of alternating with the lines cell by cell.
+		for pass_no in [-2, -1, 0, 1, 2]:
 			for x in range(r.position.x, r.end.x):
 				for y in range(r.position.y, r.end.y):
 					var c := Vector2i(x, y)
@@ -208,14 +302,16 @@ class RoofPiece:
 					# a pitched roof: the side facing the top-left catches the light
 					var lit: bool = (centre.y < ridge) if horiz else (centre.x < ridge)
 					var col := slate if flat else (slate.lightened(0.06) if lit else slate.darkened(0.12))
-					if pass_no == 0:
+					if pass_no == -2:
 						draw_rect(Rect2(o, Vector2(C, C)).grow(0.3), col)
+					elif pass_no == -1:
 						var mv = roofs.main.map_view
 						if mv.ground_grit != null:  # weathering: the same grit as the ground and walls
 							var g: Texture2D = mv.ground_grit
 							var gs := Vector2(g.get_width(), g.get_height())
 							var src := Rect2(Vector2(fposmod(o.x * 2.0, gs.x - 32.0), fposmod(o.y * 2.0, gs.y - 32.0)), Vector2(32, 32))
 							draw_texture_rect_region(g, Rect2(o, Vector2(C, C)), src, Color(1, 1, 1, 0.9))
+					elif pass_no == 0:
 						if metal:
 							# corrugated iron: ridges running down the slope, rust blooming through
 							var k2 := 0.0

@@ -33,6 +33,12 @@ var backdrop: ColorRect      # hides the battlefield until it is fully drawn
 var load_bar: ProgressBar
 var load_text: Label
 var pending_faction := ""    # a side picked before loading finished
+var perf_label: Label        # the Options' performance readout (perfhud)
+var perf_t := 0.0
+var perf_frames := 0
+var perf_worst := 0.0
+var perf_draw0 := 0
+var perf_redraw0 := 0
 
 
 func setup(m: Node) -> void:
@@ -51,6 +57,8 @@ func setup(m: Node) -> void:
 	top_panel = top
 	top_label = Label.new()
 	top.add_child(top_label)
+	if Settings.on("perfhud", false) or "--perf-hud" in OS.get_cmdline_user_args():
+		_make_perf_readout()
 
 	var sp := PanelContainer.new()
 	sp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -504,6 +512,8 @@ func build_squad_cards() -> void:
 
 
 func _process(dt: float) -> void:
+	if perf_label:
+		_update_perf_readout(dt)
 	refresh_timer -= dt
 	if refresh_timer > 0.0:
 		return
@@ -697,7 +707,8 @@ func show_options() -> void:
 			["normals", "Raised, lit surfaces (normal maps)", true],
 			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
-			["sound", "Sound", true]]:
+			["sound", "Sound", true],
+			["perfhud", "Performance readout (frame times, for testing)", false]]:
 		var c := CheckButton.new()
 		c.text = o[1]
 		c.button_pressed = Settings.on(o[0], o[2])
@@ -1298,3 +1309,51 @@ func _tick_breadcrumbs() -> void:
 			return
 		if main.map_view.ready_drawn:
 			Settings.stage("menu up %d s, map ready (%s)" % [(i + 1) * 2, Settings.summary()])
+
+
+## The performance readout (Options, or --perf-hud / ?perfhud=1): frame times and where they go,
+## averaged over half a second, to see what a device struggles with.
+func _make_perf_readout() -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.position += Vector2(-10, 64)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.modulate = Color(1, 1, 1, 0.85)
+	root.add_child(p)
+	perf_label = Label.new()
+	perf_label.add_theme_font_size_override("font_size", 12)
+	perf_label.text = "measuring..."
+	p.add_child(perf_label)
+
+
+func _update_perf_readout(dt: float) -> void:
+	perf_t += dt
+	perf_frames += 1
+	perf_worst = maxf(perf_worst, dt)
+	if perf_t < 0.5:
+		return
+	var n := float(perf_frames)
+	var parts: Array = main.hud_parts if main.hud_parts.size() == 5 else [0.0, 0.0, 0.0, 0.0, 1]
+	var pn: float = maxf(1.0, parts[4])
+	var logic: float = (parts[0] + parts[1] + parts[2] + parts[3]) / pn / 1000.0
+	var shadows := 0
+	for s in main.soldiers:
+		if s.sun_shadow and s.sun_shadow.tex != null:
+			shadows += 1
+	var lines := [
+		"FPS %d   frame %.1f ms (worst %.0f)" % [roundi(n / perf_t), perf_t / n * 1000.0, perf_worst * 1000.0],
+		"game logic %.1f ms: men %.1f, spacing %.1f, spotting %.1f, squads %.1f" % [logic, parts[0] / pn / 1000.0, parts[1] / pn / 1000.0, parts[2] / pn / 1000.0, parts[3] / pn / 1000.0],
+		"drawing men %.1f ms (%d redraws a second)" % [(main.draw_hud_us - perf_draw0) / n / 1000.0, int((main.draw_hud_n - perf_redraw0) / perf_t)],
+		"engine process %.1f ms   draw calls %d   triangles %dk" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)],
+		"lights %d   sun shadows %d   ground marks %d   men %d" % [main.light_fx.active.size(), shadows,
+				main.decals.small.size() + main.decals.tracks.size() + main.decals.marks.size(), main.soldiers.size()],
+	]
+	perf_label.text = "\n".join(lines)
+	perf_t = 0.0
+	perf_frames = 0
+	perf_worst = 0.0
+	perf_draw0 = main.draw_hud_us
+	perf_redraw0 = main.draw_hud_n
+	main.hud_parts = []

@@ -31,6 +31,8 @@ var free_when_done := false
 
 
 func _ready() -> void:
+	if "--hide-particles" in OS.get_cmdline_user_args():
+		visible = false  # test aid
 	var t := 0.0
 	while t < preprocess:
 		_step(0.1)

@@ -105,6 +105,10 @@ var perf_last := 0
 var perf_parts: Array = []
 var draw_us := 0  # test aid: time spent building soldier drawings
 var draw_n := 0
+var draw_hud_us := 0  # the same, never reset (the performance readout takes differences)
+var draw_hud_n := 0
+var log_draws := "--log-draws" in OS.get_cmdline_user_args()
+var hud_parts: Array = []  # [men, spacing, spotting, squads] microseconds and frames, for the performance readout
 var always_draw := Settings._q().contains("alwaysdraw")  # test aid: redraw every soldier every frame (the old way)  # test aid: time spent in each part of the simulation
 var perf_worst := 0.0
 var perf_frames := 0
@@ -1185,6 +1189,26 @@ func _process(dt: float) -> void:
 		return
 	time += dt
 	var crumb := 5.0 if phone else 20.0
+	if log_draws:
+		camera.position = Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5  # the whole map in view, for comparable counts
+		camera.zoom = Vector2(0.5, 0.5)
+	if log_draws and int(time / 2.0) != int((time - dt) / 2.0):
+		# test aid: draw calls against the lights lit, every 2 s
+		print("DRAWS %.0f s: %d draw calls, %dk triangles, %d lights lit, %d map patches, %d mark chunks, %d tracers, %d alive" % [time, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), light_fx.active.size(), map_view.patches_done,
+				decals.chunks.size(), effects.tracers.size(), soldiers.filter(func(x): return x.is_alive()).size()])
+		if int(time) % 20 == 0:
+			var kinds := {}
+			var stack: Array = [get_tree().root]
+			while not stack.is_empty():
+				var nd: Node = stack.pop_back()
+				stack.append_array(nd.get_children())
+				if nd is CanvasItem and nd.is_visible_in_tree():
+					var nm: String = nd.get_script().get_global_name() if nd.get_script() != null and nd.get_script().get_global_name() != "" else nd.get_class()
+					kinds[nm] = kinds.get(nm, 0) + 1
+			var ks := kinds.keys()
+			ks.sort_custom(func(a, b): return kinds[a] > kinds[b])
+			print("  NODES " + ", ".join(ks.slice(0, 10).map(func(k): return "%s %d" % [k, kinds[k]])))
 	if "--log-mem" in OS.get_cmdline_user_args() and int(time / 30.0) != int((time - dt) / 30.0):
 		# test aid: what grows over a long battle
 		print("MEM %d:%02d video %d MB  static %d MB  objects %d  nodes %d  resources %d  orphans %d  patches %d  canvas items %d" % [
@@ -1206,7 +1230,10 @@ func _process(dt: float) -> void:
 	for s in soldiers:
 		s.tick(dt, time)
 	var _p1 := Time.get_ticks_usec()
-	_separate(dt)
+	sep_dt += dt
+	if Engine.get_process_frames() % 2 == 0:  # every other frame is plenty to keep men apart
+		_separate(sep_dt)
+		sep_dt = 0.0
 	var _p2 := Time.get_ticks_usec()
 	spot_timer -= dt
 	if spot_timer <= 0.0:
@@ -1224,6 +1251,13 @@ func _process(dt: float) -> void:
 	perf_parts[2] += _p3 - _p2
 	perf_parts[3] += _p4 - _p3
 	perf_parts[4] += 1
+	if hud_parts.size() == 0:
+		hud_parts = [0.0, 0.0, 0.0, 0.0, 0]
+	hud_parts[0] += _p1 - _p0
+	hud_parts[1] += _p2 - _p1
+	hud_parts[2] += _p3 - _p2
+	hud_parts[3] += _p4 - _p3
+	hud_parts[4] += 1
 	for s in soldiers:
 		if s.is_alive() and not s.is_vehicle:
 			field_time[s.team] += dt
@@ -1377,38 +1411,68 @@ func _take_shot() -> void:
 	get_tree().quit()
 
 
+var sep_dt := 0.0
+const SEP_CELL := 32.0  # grid squares for keeping men apart: wider than any two men's reach
+
+## Keeps everyone from standing inside each other. Men only check the men in the grid squares
+## round them (vehicles, being few and big, check everyone).
 func _separate(dt: float) -> void:
 	var k := minf(1.0, dt * 8.0)
+	var grid := {}
+	var vehicles: Array = []
 	for i in soldiers.size():
-		var a := soldiers[i]
-		if not a.is_alive():
+		var s := soldiers[i]
+		if not s.is_alive():
 			continue
-		for j in range(i + 1, soldiers.size()):
-			var b := soldiers[j]
-			if not b.is_alive():
+		if s.is_vehicle:
+			vehicles.append(i)
+			continue
+		var c := Vector2i(floori(s.position.x / SEP_CELL), floori(s.position.y / SEP_CELL))
+		if grid.has(c):
+			grid[c].append(i)
+		else:
+			grid[c] = [i]
+	for c: Vector2i in grid:
+		var here: Array = grid[c]
+		for n in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]:
+			var other: Array = here if n == Vector2i.ZERO else grid.get(c + n, [])
+			if other.is_empty():
 				continue
-			var d := b.position - a.position
-			var min_d := a.radius + b.radius + 2.0
-			var l2 := d.length_squared()
-			if l2 >= min_d * min_d or l2 < 0.0001:
+			for ia in here.size():
+				var a := soldiers[here[ia]]
+				for ib in (range(ia + 1, other.size()) if n == Vector2i.ZERO else other.size()):
+					_push_apart(a, soldiers[other[ib]], k)
+	for vi in vehicles.size():
+		var v := soldiers[vehicles[vi]]
+		for o in soldiers:
+			if o == v or not o.is_alive() or (o.is_vehicle and vehicles.find(soldiers.find(o)) < vi):
 				continue
-			if (a.squeeze > 0.0 or b.squeeze > 0.0) and not a.is_vehicle and not b.is_vehicle:
-				continue  # one of them is squeezing past
-			var l := sqrt(l2)
-			var push := d / l * (min_d - l) * 0.5 * k
-			var wa := 0.0 if a.is_vehicle and not b.is_vehicle else (2.0 if b.is_vehicle else 1.0)
-			var wb := 0.0 if b.is_vehicle and not a.is_vehicle else (2.0 if a.is_vehicle else 1.0)
-			if a.is_vehicle and b.is_vehicle:
-				wa = 1.0
-				wb = 1.0
-			elif not a.is_vehicle and not b.is_vehicle and a.moving != b.moving:
-				# a man standing still steps aside for one who is walking
-				wa = 0.2 if a.moving else 1.8
-				wb = 0.2 if b.moving else 1.8
-			if map.walkable(map.cell_of(a.position - push * wa)):
-				a.position -= push * wa
-			if map.walkable(map.cell_of(b.position + push * wb)):
-				b.position += push * wb
+			_push_apart(v, o, k)
+
+
+func _push_apart(a: Soldier, b: Soldier, k: float) -> void:
+	var d := b.position - a.position
+	var min_d := a.radius + b.radius + 2.0
+	var l2 := d.length_squared()
+	if l2 >= min_d * min_d or l2 < 0.0001:
+		return
+	if (a.squeeze > 0.0 or b.squeeze > 0.0) and not a.is_vehicle and not b.is_vehicle:
+		return  # one of them is squeezing past
+	var l := sqrt(l2)
+	var push := d / l * (min_d - l) * 0.5 * k
+	var wa := 0.0 if a.is_vehicle and not b.is_vehicle else (2.0 if b.is_vehicle else 1.0)
+	var wb := 0.0 if b.is_vehicle and not a.is_vehicle else (2.0 if a.is_vehicle else 1.0)
+	if a.is_vehicle and b.is_vehicle:
+		wa = 1.0
+		wb = 1.0
+	elif not a.is_vehicle and not b.is_vehicle and a.moving != b.moving:
+		# a man standing still steps aside for one who is walking
+		wa = 0.2 if a.moving else 1.8
+		wb = 0.2 if b.moving else 1.8
+	if map.walkable(map.cell_of(a.position - push * wa)):
+		a.position -= push * wa
+	if map.walkable(map.cell_of(b.position + push * wb)):
+		b.position += push * wb
 
 
 func _update_spotting() -> void:

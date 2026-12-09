@@ -103,6 +103,12 @@ layout and `docs/STYLE_GUIDE.md` for the setting.
   to find what grows over a long battle (try with `--phonetest`).
 - `--log-mem` also prints FRAME lines: draw calls, triangles, process time and the number of ground marks. `--hide-decals`,
   `--decals-unlit`, `--hide-roofs` switch parts off to see what they cost (use `--shot-zoom=0.5` to have the whole map in view).
+- Draw calls: `--log-draws` puts the whole map in view and prints draw calls, triangles, lights lit, map patches and
+  ground-mark chunks every 2 s (and the most common visible node kinds every 20 s). Roofs are baked into one image each
+  (`Roofs._bake`, one reused viewport); `--live-roofs` draws them as shapes for comparison. `--hide-roofs`, `--hide-decals`,
+  `--hide-patches`, `--hide-particles` switch parts off. In GL Compatibility only rectangles batch: every circle, thick
+  line and polygon is its own draw call, so detailed static drawing should be baked into images.
+  `--perf-hud` (or the Options switch "perfhud") shows the performance readout on screen.
 - `--log-guns` prints each change of a tank's main gun setting (beam / pulse, AP / HE), each carrier launcher
   salvo (LAUNCH) and each barricade or sandbag cell a vehicle crashes through (BASH).
 - `--log-slots` prints, for each squad order, how good the best gun's firing spot is against the squad's average
