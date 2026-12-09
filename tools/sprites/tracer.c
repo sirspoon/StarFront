@@ -16,10 +16,10 @@
 #include <string.h>
 #include <stdint.h>
 
-#define MAXPL 24
+#define MAXPL 40
 enum { CONVEX = 0, ELLIPSOID = 1, CAPSULE = 2, CYLINDER = 3 };
 enum { PAT_PLAIN = 0, PAT_PLATES = 1, PAT_CAMO = 2, PAT_TRACK = 3, PAT_GRILLE = 4, PAT_METAL = 5,
-       PAT_SUNBURST = 6, PAT_LENS = 7, PAT_GLOW = 8, PAT_CLOTH = 9, PAT_TREAD = 10 };
+       PAT_SUNBURST = 6, PAT_LENS = 7, PAT_GLOW = 8, PAT_CLOTH = 9, PAT_TREAD = 10, PAT_CHAIN = 11, PAT_SCROLL = 12 };
 
 typedef struct {
     int type, mat, np, pad;
@@ -294,7 +294,7 @@ static float shade_material(const Mat *m, const float *x, float *n, float *col) 
     case PAT_TRACK: {
         // track links running along x: a pitch of `scale`, shifted by p0[0] (the animation phase)
         float f = fractf((x[0] + m->p0[0]) / s);
-        float yy = x[1] - m->p0[1];   // distance from the track's centre line
+        float yy = fabsf(x[1]) - m->p0[1];   // distance from the track's centre line (tracks either side)
         float w = m->p0[2];           // the track's half width
         int gap = f < 0.16f;
         int pin = f > 0.42f && f < 0.58f;
@@ -337,9 +337,33 @@ static float shade_material(const Mat *m, const float *x, float *n, float *col) 
         if (strap < 0.12f && m->ncol > 1) for (int i = 0; i < 3; i++) col[i] = m->col[1][i];
     } break;
     case PAT_TREAD: {
-        // a tyre's chunky tread, along x
-        float f = fractf(x[0] / s + (x[1] > m->p0[1] ? 0.5f : 0.0f));
-        if (f < 0.4f) for (int i = 0; i < 3; i++) col[i] *= 0.55f;
+        // a tyre's chunky tread blocks along x, staggered across it, shifted by p0[0] (the roll)
+        float f = fractf((x[0] + m->p0[0]) / s + (fractf(x[1] / 1.6f) < 0.5f ? 0.5f : 0.0f));
+        if (f < 0.42f) { for (int i = 0; i < 3; i++) col[i] *= 0.5f; }
+        else if (n[2] > 0.5f) { n[0] += (f < 0.55f ? 0.4f : (f > 0.88f ? -0.4f : 0.0f)); norm3(n); }
+    } break;
+    case PAT_CHAIN: {
+        // the Sworn's broken chain inside a circle, flat round p0, radius `scale`
+        float dx = (x[0] - m->p0[0]) / s, dy = (x[1] - m->p0[1]) / s;
+        float ca = cosf(m->p1[0]), sa = sinf(m->p1[0]);
+        float rx = dx * ca + dy * sa, ry = -dx * sa + dy * ca;
+        float rr = sqrtf(rx * rx + ry * ry);
+        int ink = rr > 0.74f && rr < 0.92f;
+        for (int k = -1; k <= 1; k += 2) {
+            float lx = (rx - k * 0.3f) / 0.24f, ly = ry / 0.14f;
+            float e = sqrtf(lx * lx + ly * ly);
+            if (e > 0.62f && e < 1.0f) ink = 1;
+        }
+        if (fabsf(ry) < 0.035f && fabsf(rx) > 0.52f && rr < 0.74f) ink = 1;  // the chain's ends running to the ring
+        if (ink) lerp3(col, c0, m->col[1], 1.0f);
+    } break;
+    case PAT_SCROLL: {
+        // parchment with lines of close writing along x
+        float f = fbm(x[0] * 1.2f, x[1] * 1.2f, x[2], 3);
+        for (int i = 0; i < 3; i++) col[i] *= 0.85f + f * 0.25f;
+        float line = fractf(x[1] / 0.8f);
+        float word = fbm(x[0] * 3.0f, floorf(x[1] / 0.8f) * 7.0f, 1.0f, 2);
+        if (line > 0.35f && line < 0.65f && word > 0.45f && m->ncol > 1) lerp3(col, col, m->col[1], 0.8f);
     } break;
     default: break;
     }

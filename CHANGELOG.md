@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.10 (2026-12-09)
+The rest of the vehicles baked as sprites, like the Vigil.
+- Drudge Carrier: a tall olive box on tracks, two roof hatches, the rear ramp, the engine grille,
+  the stubber's ring mount, grenade launcher tubes on the front corners, jerrycans, a tarp roll and
+  an aerial, the sunburst on the nose.
+- Pilgrim Carrier and Verdict Tank: a narrow crimson hull between gold-edged armour skirts studded
+  in gold, gold filigree ribs, the pointed bone prow, glowing vents, the oath scroll with its seal,
+  and the broken chain inside a circle (the Sworn's own emblem, from the style guide) on the skirts.
+  The Verdict's faceted dome sits on a gold rim, with red sensor lenses and the fusion cannon's fins
+  and coils (which glow blue when it fires); its rotor cannon sits in a sponson on the left skirt.
+- Outrider: a crimson wedge on four big treaded wheels (the treads turn), an open cab with the
+  driver's helm, a roll cage, and the gunner at his stubber as a turret that swings round.
+- Hull guns (stubbers, rotor cannons) are drawn as just their barrels on top of the baked mounts.
+- `--shot-kind=outrider` (or any vehicle kind) centres a screenshot on the first one of that kind.
+
 ## v1.09 (2026-12-09)
 Real vehicle art, first try: the Vigil Tank.
 - A sprite baker (`tools/sprites/`): models built in Python from simple solids (boxes, wedges,

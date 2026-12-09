@@ -44,7 +44,13 @@ var _launch_think := 0.0
 ## map units, hull space / turret space) each image is drawn over, and the track frames.
 const SPRITES := {
 	"vigil": {"hull": Rect2(-34, -21, 68, 42), "turret": Rect2(-20, -17, 70, 34), "frames": 4,
-		"rings": [19.6, 27.6, 35.7], "emitter": 47.9},
+		"rings": [19.6, 27.6, 35.7], "emitter": 47.9, "glow": Color(1.0, 0.62, 0.3)},
+	"drudge": {"hull": Rect2(-28, -19, 58, 38), "frames": 4},
+	"pilgrim": {"hull": Rect2(-29, -18, 60, 36), "frames": 4},
+	"verdict": {"hull": Rect2(-35, -22, 72, 44), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
+		"rings": [17.95, 27.7, 37.5], "ring_w": 3.7, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
+	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-7, -6, 23, 12), "frames": 4,
+		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false},
 }
 static var _sprite_cache := {}
 var spr: Dictionary = {}
@@ -672,6 +678,8 @@ func _draw() -> void:
 	if not spr.is_empty():
 		_draw_sprite_hull(Color.WHITE)
 		_draw_damage(L, Wd)
+		if role == "buggy":
+			_draw_pennant(L, Wd)
 	elif role == "buggy":
 		_draw_buggy(L, Wd)
 		_draw_damage(L, Wd)
@@ -719,7 +727,7 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 	var tex := sprite_tex(vkind + "_turret")
 	var r: Rect2 = spr.turret
 	var dir := Vector2.from_angle(turret_angle)
-	var at := kick - dir * recoil * 7.0
+	var at := kick + (spr.get("turret_at", Vector2.ZERO) as Vector2).rotated(facing) - dir * recoil * 7.0
 	draw_set_transform(at + Vector2(3, 4), turret_angle, Vector2.ONE)
 	draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.5))
 	draw_set_transform(at, turret_angle, Vector2.ONE)
@@ -728,14 +736,17 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 	for sl in slots:
 		if sl.turret and (sl.flash > 0.0 or sl.get("beam_t", 0.0) > 0.0):
 			firing = true
-	if firing:
-		var glow := Color(1.0, 0.62, 0.3, 0.95)
+	if firing and spr.has("glow"):
+		var glow: Color = spr.glow
+		var rw: float = spr.get("ring_w", 3.9)
 		for x in spr.get("rings", []):
-			draw_line(Vector2(x, -3.9), Vector2(x, 3.9), glow, 1.2)
+			draw_line(Vector2(x, -rw), Vector2(x, rw), Color(glow, 0.95), 1.2)
 		if spr.has("emitter"):
 			var e: float = spr.emitter
-			draw_circle(Vector2(e - 0.4, 0), 3.2, Color(1.0, 0.55, 0.25, 0.55))
-			draw_circle(Vector2(e - 0.4, 0), 1.8, Color(1.0, 0.85, 0.6, 0.9))
+			draw_circle(Vector2(e - 0.4, 0), 3.2, Color(glow, 0.55))
+			draw_circle(Vector2(e - 0.4, 0), 1.8, Color(glow.lightened(0.5), 0.9))
+	if spr.has("muzzle") and slots[0].flash > 0.0:
+		draw_circle(Vector2(spr.muzzle, 0), 3.0, Color(0.7, 0.9, 1.0, 0.9))
 	draw_set_transform(kick, facing, Vector2.ONE)
 
 
@@ -743,7 +754,7 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 func _draw_sprite_wreck(L: float) -> void:
 	draw_circle(Vector2.ZERO, L * 0.75, Color(0.03, 0.03, 0.02, 0.35))
 	draw_texture_rect(sprite_tex(vkind + "_wreck"), spr.hull, false)
-	if spr.has("turret"):
+	if spr.has("turret") and spr.get("wreck_turret", true):
 		var tex := sprite_tex(vkind + "_wreck_turret")
 		draw_set_transform(Vector2(-6, 4).rotated(facing), turret_angle + 0.7, Vector2.ONE)
 		draw_texture_rect(tex, spr.turret, false, Color(0, 0, 0, 0.4))
@@ -1009,6 +1020,11 @@ func _draw_buggy(L: float, Wd: float) -> void:
 	draw_line(Vector2(cage.position.x, cage.end.y), Vector2(cage.end.x, cage.position.y), STEEL.darkened(0.3), 1.0)
 	# gilt trim and an oath-scroll pennant streaming from the cage
 	draw_line(Vector2(-L * 0.45, Wd * 0.36), Vector2(L * 0.18, Wd * 0.36), trim.darkened(0.2), 1.0)
+	_draw_pennant(L, Wd)
+
+
+## An oath-scroll pennant streaming from the buggy's roll cage.
+func _draw_pennant(L: float, Wd: float) -> void:
 	var pole := Vector2(-L * 0.42, -Wd * 0.3)
 	var flutter := sin(main.time * 9.0 + get_instance_id()) * 1.5
 	draw_colored_polygon(PackedVector2Array([pole, pole + Vector2(-9, -2 + flutter), pole + Vector2(-7, 2 + flutter)]), Color(0.86, 0.8, 0.62))
@@ -1046,6 +1062,16 @@ func _draw_mount(sl: Dictionary) -> void:
 	var dir := Vector2.from_angle(a)
 	var nrm := dir.orthogonal()
 	var rotor: bool = sl.weapon.get("burst", 1) >= 5 and sl.weapon.get("pen", 0) >= 4
+	if not spr.is_empty() and rotor:
+		# the turret base is in the baked hull: just the three barrels and their clamp
+		for k in 3:
+			var o: Vector2 = nrm * (k - 1) * 1.6
+			draw_line(m + o + dir * 2.0, m + o + dir * 15.0, Color(0.1, 0.1, 0.1), 1.5)
+		draw_line(m + dir * 13.0 - nrm * 2.6, m + dir * 13.0 + nrm * 2.6, Color(0.32, 0.3, 0.28), 1.3)
+		draw_line(m + dir * 4.0 - nrm * 2.8, m + dir * 4.0 + nrm * 2.8, Color(0.2, 0.19, 0.18), 2.2)
+		if sl.flash > 0.0:
+			draw_circle(m + dir * 17.0, 4.5, Color(1.0, 0.9, 0.5, 0.9))
+		return
 	if not spr.is_empty() and not rotor:
 		# the ball mount is in the baked hull: just the gun, poking out of it
 		draw_line(m + dir * 1.5, m + dir * 12.0, DARK, 2.4)

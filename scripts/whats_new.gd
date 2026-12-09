@@ -5,7 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
-- The Vigil Tank is now a ray-traced 3D-rendered sprite, lit by the battle's fires and flashes as it turns (the first of the real vehicle art)
+- Every vehicle is now a ray-traced 3D-rendered sprite, lit by the battle's fires and flashes as it turns; the Sworn's carry the broken chain
 - Smarter enemy: it spreads its squads across several lanes, moves under cover of its other squads and swings wide round your flanks
 - Watch a battle: the computer commands both sides, at up to four times speed
 - Legion vehicle crews answer orders over the intercom

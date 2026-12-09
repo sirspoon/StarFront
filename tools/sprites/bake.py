@@ -32,10 +32,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "sprites")
 LIB = os.path.join(HERE, "tracer.so")
 
-MAXPL = 24
+MAXPL = 40
 CONVEX, ELLIPSOID, CAPSULE, CYLINDER = 0, 1, 2, 3
 PATTERNS = {"plain": 0, "plates": 1, "camo": 2, "track": 3, "grille": 4, "metal": 5, "sunburst": 6,
-            "lens": 7, "glow": 8, "cloth": 9, "tread": 10}
+            "lens": 7, "glow": 8, "cloth": 9, "tread": 10, "chain": 11, "scroll": 12}
 
 
 class CPrim(ctypes.Structure):
@@ -186,6 +186,15 @@ class Model:
                            "lo": cw - ext, "hi": cw + ext})
 
 
+    def emblem(self, r, mat, thick=0.36, turn=0.0):
+        """A painted disc (radius r) lying flat in the group's frame at its origin, with a
+        pattern centred on it (the sunburst, the broken chain)."""
+        c = self._w((0, 0, 0))
+        name = "%s#%d" % (mat, len(self.prims))
+        self.materials[name] = dict(self.materials[mat], p0=(float(c[0]), float(c[1]), float(c[2])), p1=(turn, 0, 0), scale=r)
+        self.cyl((0, 0, -thick), (0, 0, 0.06), r, name)
+
+
 # ---------------------------------------------------------------- the bake
 
 def _to_c(prims, materials):
@@ -324,42 +333,114 @@ def save_strip(frames, name):
 
 # ---------------------------------------------------------------- the models
 
-def legion_materials(phase=0.0, burn=0.0, track_y=14.44, track_hw=4.56):
-    coat = (0.37, 0.39, 0.28)
-    dark = tuple(c * 0.72 for c in coat)
-    trim = (0.75, 0.62, 0.32)
-    b = burn
+FACTION_COLOURS = {
+    "legion": {"coat": (0.37, 0.39, 0.28), "armour": (0.25, 0.26, 0.21), "trim": (0.75, 0.62, 0.32)},
+    "sworn": {"coat": (0.45, 0.11, 0.10), "armour": (0.30, 0.07, 0.07), "trim": (0.86, 0.72, 0.42)},
+}
+
+
+def materials(faction="legion", phase=0.0, burn=0.0, track_y=14.44, track_hw=4.56):
+    fc = FACTION_COLOURS[faction]
+    coat, trim = fc["coat"], fc["trim"]
+    dark = tuple(c * 0.72 for c in coat) if faction == "legion" else fc["armour"]
+    sworn = faction == "sworn"
     mats = {
-        "hull": {"pattern": "plates", "col": coat, "scale": 9.0, "wear": 0.55, "dirt": 0.45},
+        "hull": {"pattern": "plates", "col": coat, "scale": 7.0 if sworn else 9.0, "wear": 0.4 if sworn else 0.55,
+                 "dirt": 0.4 if sworn else 0.45, "shine": 0.12 if sworn else 0.0},
         "hull_dark": {"pattern": "plates", "col": dark, "scale": 7.0, "wear": 0.5, "dirt": 0.55},
-        "turret": {"pattern": "plates", "col": tuple(c * 1.1 for c in coat), "scale": 7.5, "wear": 0.5, "dirt": 0.15},
+        "turret": {"pattern": "plates", "col": tuple(min(1.0, c * 1.1) for c in coat), "scale": 7.5, "wear": 0.45, "dirt": 0.15,
+                   "shine": 0.12 if sworn else 0.0},
         "grille": {"pattern": "grille", "cols": [tuple(c * 0.75 for c in coat), (0.05, 0.05, 0.04)], "scale": 1.1, "wear": 0.3},
         "track": {"pattern": "track", "cols": [(0.17, 0.16, 0.15), (0.31, 0.30, 0.28), (0.05, 0.05, 0.045)],
                   "scale": 4.0, "p0": (phase, track_y, track_hw), "dirt": 0.75},
+        "tyre": {"pattern": "tread", "col": (0.15, 0.14, 0.13), "scale": 2.0, "p0": (phase, 0, 0), "dirt": 0.7},
         "wheel": {"pattern": "metal", "col": (0.2, 0.2, 0.19), "wear": 0.3, "dirt": 0.6},
         "steel": {"pattern": "metal", "col": (0.23, 0.23, 0.22), "wear": 0.3, "dirt": 0.2},
         "gun": {"pattern": "metal", "col": (0.36, 0.37, 0.33), "wear": 0.2, "shine": 0.35},
         "gun_dark": {"pattern": "metal", "col": (0.11, 0.11, 0.105), "shine": 0.15},
+        "fin": {"pattern": "metal", "col": (0.16, 0.15, 0.15), "shine": 0.2},
         "lens": {"pattern": "lens", "col": (0.2, 0.3, 0.32), "shine": 0.3},
         "lamp": {"pattern": "lens", "col": (0.95, 0.92, 0.72), "emit": 0.2, "shine": 1.0},
         "glow": {"pattern": "glow", "col": (1.0, 0.5, 0.2), "emit": 0.45},
         "exhaust_glow": {"pattern": "glow", "col": (0.75, 0.3, 0.1), "emit": 0.35},
+        "vent_glow": {"pattern": "glow", "col": (0.85, 0.32, 0.08), "emit": 0.4},
+        "red_glow": {"pattern": "glow", "col": (1.0, 0.22, 0.1), "emit": 0.6},
+        "blue_glow": {"pattern": "glow", "col": (0.55, 0.85, 1.0), "emit": 0.5},
         "soot": {"pattern": "plain", "col": (0.07, 0.065, 0.06)},
         "jerry": {"pattern": "plain", "col": (0.30, 0.32, 0.22), "wear": 0.5},
         "wood": {"pattern": "metal", "col": (0.30, 0.22, 0.14), "wear": 0.2},
         "tarp": {"pattern": "cloth", "cols": [(0.34, 0.32, 0.23), (0.17, 0.13, 0.09)], "scale": 4.0},
-        "brass": {"pattern": "metal", "col": trim, "shine": 0.5},
+        "brass": {"pattern": "metal", "col": trim, "shine": 0.15},
+        "gold": {"pattern": "metal", "col": tuple(c * 0.85 for c in trim), "shine": 0.12, "wear": 0.15},
+        "bone": {"pattern": "plain", "col": (0.82, 0.78, 0.66), "shine": 0.2, "wear": 0.25, "dirt": 0.3},
+        "scroll": {"pattern": "scroll", "cols": [(0.88, 0.82, 0.66), (0.25, 0.15, 0.1)]},
+        "seal": {"pattern": "plain", "col": (0.5, 0.05, 0.04), "shine": 0.4},
+        "armour": {"pattern": "plain", "col": fc["armour"], "shine": 0.25},
         "sunburst": {"pattern": "sunburst", "cols": [coat, trim], "scale": 3.4},
+        "chain": {"pattern": "chain", "cols": [coat, trim], "scale": 3.0},
     }
-    if b > 0:
+    if burn > 0:
         for m in mats.values():
-            m["burn"] = b
+            m["burn"] = burn
             m["emit"] = 0.0
+            m["shine"] = 0.0
             m["wear"] = max(m.get("wear", 0), 0.8)
     return mats
 
 
-def vigil_hull(m, phase=0.0, wreck=False):
+def tracks(m, L, W, h=9.2, wreck=False, skirts=False):
+    """Both tracks (links running round an oval) with the drive sprocket at the front and the
+    idler at the back. Without skirts: fenders over the inner part (one torn off on a wreck)."""
+    tw = W * 0.24
+    yc = W / 2 - tw / 2
+    x = L / 2
+    k = h / 9.2
+    for s in (-1, 1):
+        y = s * yc
+        m.prism_xz([(-x, 3.8 * k), (-x + 1.4, 1.2 * k), (-x + 4, 0), (x - 4, 0), (x - 1.4, 1.2 * k), (x, 4.2 * k),
+                    (x - 1.2, h - 1.6 * k), (x - 3.8, h), (-x + 3.8, h), (-x + 1.2, h - 1.8 * k)], y - tw / 2, y + tw / 2, "track")
+        for wx in (x - 4.0, -x + 4.0):
+            m.cyl((wx, y - tw / 2 - 0.4, 4.6 * k), (wx, y + tw / 2 + 0.4, 4.6 * k), 4.3 * k, "wheel")
+            m.cyl((wx, y + s * (tw / 2 + 0.4), 4.6 * k), (wx, y + s * (tw / 2 + 1.1), 4.6 * k), 1.8 * k, "steel")
+        if skirts:
+            continue
+        fz = h + 0.5
+        if not (wreck and s > 0):
+            fy0, fy1 = (y - tw / 2 - 0.6, y + tw * 0.12) if s > 0 else (y - tw * 0.12, y + tw / 2 + 0.6)
+            m.box((-x + 4.5, fy0, fz), (x - 6.5, fy1, fz + 0.7), "hull_dark")
+            m.convex([(xx, yy, z) for yy in (fy0, fy1) for xx, z in ((x - 6.5, fz), (x - 6.5, fz + 0.7), (x - 1.5, fz - 2.1), (x - 1.5, fz - 2.8))], "hull_dark")
+            m.convex([(xx, yy, z) for yy in (fy0, fy1) for xx, z in ((-x + 4.5, fz), (-x + 4.5, fz + 0.7), (-x + 1.0, fz - 1.1), (-x + 1.0, fz - 1.8))], "hull_dark")
+        else:
+            m.convex([(xx, yy, z) for yy in (y - tw / 2 - 0.6, y - tw * 0.1) for xx, z in ((-8, fz), (-8, fz + 0.7), (2, fz + 0.7), (6, fz))], "hull_dark")
+    return tw, yc
+
+
+def sworn_skirts(m, L, W, h=11.3, studs=True, emblem_x=None, wreck=False):
+    """Armoured skirts over the Sworn's tracks: crimson plates on a gold edging, gold studs along
+    them, the broken chain on each."""
+    tw = W * 0.24
+    yc = W / 2 - tw / 2
+    for s in (-1, 1):
+        y = s * yc
+        if wreck and s > 0:
+            m.box((-L * 0.42, y - tw / 2 - 0.3, 3.0), (-L * 0.05, y + tw / 2 + 0.3, h - 0.5), "hull", chamfer=0.8)
+            continue
+        m.box((-L * 0.42, y - tw / 2 - 0.3, 3.0), (L * 0.42, y + tw / 2 + 0.3, h - 0.5), "gold", chamfer=0.6)
+        m.box((-L * 0.42 + 0.7, y - tw / 2 + 0.4, 3.0), (L * 0.42 - 0.7, y + tw / 2 - 0.4, h), "hull", chamfer=0.9)
+        if studs:
+            n = int(L * 0.84 / 6.0)
+            for k in range(n + 1):
+                xx = -L * 0.42 + 2.5 + k * (L * 0.84 - 5.0) / max(n, 1)
+                if emblem_x is not None and abs(xx - emblem_x) < 4.5:
+                    continue
+                m.ellipsoid((xx, y + s * (tw / 2 - 1.1), h), (0.55, 0.55, 0.4), "gold")
+        if emblem_x is not None:
+            with m.group((emblem_x, y, h)):
+                m.emblem(tw * 0.36, "chain")
+    return tw, yc
+
+
+def vigil_hull(m, wreck=False):
     """The Vigil Tank's hull: slab sides, a sloped glacis, riveted plates, an engine deck with
     its grille and twin exhaust stacks, fenders over the tracks with stowage strapped on,
     caged headlamps, spare track links and the sunburst on the glacis."""
@@ -367,24 +448,7 @@ def vigil_hull(m, phase=0.0, wreck=False):
     tw = W * 0.24
     yc = W / 2 - tw / 2
     hw = W / 2 - tw * 0.55
-    for s in (-1, 1):
-        y = s * yc
-        # the track: links running round an oval
-        m.prism_xz([(-31, 3.8), (-29.6, 1.2), (-27, 0), (27, 0), (29.6, 1.2), (31, 4.2), (29.8, 7.6), (27.2, 9.2),
-                    (-27.2, 9.2), (-29.8, 7.4)], y - tw / 2, y + tw / 2, "track")
-        # drive sprocket (front) and idler (back), showing beyond the fenders
-        for x in (27.0, -27.0):
-            m.cyl((x, y - tw / 2 - 0.4, 4.6), (x, y + tw / 2 + 0.4, 4.6), 4.3, "wheel")
-            m.cyl((x, y + s * (tw / 2 + 0.4), 4.6), (x, y + s * (tw / 2 + 1.1), 4.6), 1.8, "steel")
-        # the fender over the inner part of the track, bent down at the front and back
-        if not (wreck and s > 0):
-            fy0, fy1 = (y - tw / 2 - 0.6, y + tw * 0.12) if s > 0 else (y - tw * 0.12, y + tw / 2 + 0.6)
-            m.box((-26.5, fy0, 9.7), (24.5, fy1, 10.4), "hull_dark")
-            m.convex([(x, yy, z) for yy in (fy0, fy1) for x, z in ((24.5, 9.7), (24.5, 10.4), (29.5, 7.6), (29.5, 6.9))], "hull_dark")
-            m.convex([(x, yy, z) for yy in (fy0, fy1) for x, z in ((-26.5, 9.7), (-26.5, 10.4), (-30.0, 8.6), (-30.0, 7.9))], "hull_dark")
-        else:
-            # a torn stub where the fender was
-            m.convex([(x, yy, z) for yy in (y - tw / 2 - 0.6, y - tw * 0.1) for x, z in ((-8, 9.7), (-8, 10.4), (2, 10.4), (6, 9.7))], "hull_dark")
+    tracks(m, L, W, wreck=wreck)
     # the hull: one slab with the glacis sloping down to the nose
     m.prism_xz([(-29.0, 3.0), (-30.5, 12.5), (17.0, 14.0), (30.5, 7.5), (30.5, 4.0), (27.0, 2.5), (-27.0, 2.5)], -hw, hw, "hull")
     # the side armour: a thick plate along each side above the fenders, a lit top edge
@@ -428,7 +492,7 @@ def vigil_hull(m, phase=0.0, wreck=False):
             m.box((-1.25, -3.0, 0.0), (1.25, 3.0, 0.9), "track")
     # the sunburst of the Dominion, painted on the glacis
     with m.group((24.5, 6.0, 14.0 - (24.5 - 17.0) * 6.5 / 13.5), ry=slope):
-        m.cyl((0, 0, -0.3), (0, 0, 0.06), 3.4, "sunburst")
+        m.emblem(3.4, "sunburst")
     if wreck:
         return
     # stowage on the fenders: jerrycans, a toolbox, a rolled tarpaulin, a tow cable
@@ -486,32 +550,254 @@ def vigil_turret(m, wreck=False):
     m.cyl((-11.0, -5.5, 21.0), (-11.0, -5.5, 22.8), 0.8, "steel")
 
 
-# name -> (materials, part builders, rects). Rects are what the game draws each image over.
-VIGIL_HULL_RECT = (-34.0, -21.0, 34.0, 21.0)
-VIGIL_TURRET_RECT = (-20.0, -17.0, 50.0, 17.0)
+def drudge_hull(m, wreck=False):
+    """The Drudge Carrier: a tall olive box on tracks, two big roof hatches over the troop
+    compartment, a ramp at the back, the engine grille and the stubber's ring mount up front,
+    grenade launchers on the front corners and the sunburst on the nose."""
+    L, W = 50.0, 30.0
+    tw, yc = tracks(m, L, W, h=8.5, wreck=wreck)
+    hw = W / 2 - tw * 0.55
+    m.prism_xz([(-23.5, 2.5), (-25.0, 15.4), (14.0, 16.0), (25.0, 9.0), (25.0, 4.0), (22.0, 2.3), (-22.0, 2.3)], -hw, hw, "hull")
+    for s in (-1, 1):  # thick side plates with lit top edges
+        y0, y1 = (hw - 0.9, hw + 0.2) if s > 0 else (-hw - 0.2, -hw + 0.9)
+        m.box((-23.8, y0, 9.5), (13.5, y1, 16.0), "hull", chamfer=0.4)
+    # the troop compartment's roof hatches, each with a handle
+    for s in (-1, 1):
+        m.box((-20.0, s * 5.2 - 3.6, 15.4), (-4.0, s * 5.2 + 3.6, 16.6), "hull" if not wreck else "soot", chamfer=0.6)
+        if not wreck:
+            m.capsule((-14.5, s * 5.2, 16.8), (-9.5, s * 5.2, 16.8), 0.35, "steel")
+            for hx in (-18.5, -5.5):
+                m.box((hx - 0.6, s * 5.2 - s * 3.9 - 0.6, 15.8), (hx + 0.6, s * 5.2 - s * 3.9 + 0.6, 16.4), "steel")
+    # the ramp at the back, hinged at the bottom
+    m.box((-25.9, -hw + 1.0, 3.0), (-24.7, hw - 1.0, 14.6), "hull_dark", chamfer=0.3)
+    m.capsule((-25.6, -hw + 1.5, 3.2), (-25.6, hw - 1.5, 3.2), 0.9, "steel")
+    # engine grille (front right), driver's hatch and vision blocks, the stubber's ring mount
+    m.box((3.5, 2.5, 15.2), (12.5, 10.0, 16.5), "grille")
+    m.cyl((3.0, -6.0, 15.4), (3.0, -6.0, 16.6), 3.0, "hull")
+    m.box((14.0, -9.0, 15.0), (15.2, -3.0, 16.4), "lens")
+    m.cyl((10.0, -7.0, 15.4), (10.0, -7.0, 17.0), 3.3, "steel")
+    m.cyl((10.0, -7.0, 17.0), (10.0, -7.0, 17.3), 2.4, "gun_dark")
+    # grenade launchers: three tubes on each front corner, angled forward and up
+    for s in (-1, 1):
+        for k in range(3):
+            y = s * (hw - 1.4 - k * 1.5)
+            m.cyl((12.0, y, 15.6), (14.6, y, 17.4), 0.7, "steel")
+            m.cyl((14.6, y, 17.4), (14.75, y, 17.5), 0.45, "soot")
+    # headlamps in cages, tow hooks, the sunburst on the nose
+    slope = math.degrees(math.atan2(7.0, 11.0))
+    for s in (-1, 1):
+        y = s * 9.0
+        m.cyl((24.4, y, 8.2), (26.0, y, 8.2), 1.5, "steel")
+        if not wreck:
+            m.cyl((26.0, y, 8.2), (26.3, y, 8.2), 1.25, "lamp")
+        m.capsule((24.6, y - 1.8, 10.2), (26.6, y, 10.2), 0.25, "steel")
+        m.capsule((24.6, y + 1.8, 10.2), (26.6, y, 10.2), 0.25, "steel")
+        m.box((25.0, s * 4.5 - 1.0, 3.5), (27.0, s * 4.5 + 1.0, 5.5), "steel", chamfer=0.4)
+    with m.group((19.5, 0.0, 16.0 - (19.5 - 14.0) * 7.0 / 11.0), ry=slope):
+        m.emblem(3.6, "sunburst")
+    if wreck:
+        return
+    # stowage: jerrycans and a tarp roll on the fenders, a silencer, the aerial
+    for k in range(2):
+        x = -18.0 + k * 4.6
+        m.box((x - 1.9, yc - 2.2, 9.0), (x + 1.9, yc + 0.9, 13.0), "jerry", chamfer=0.5)
+    m.capsule((-19.0, -yc + 0.5, 10.6), (-6.0, -yc + 0.5, 10.6), 1.6, "tarp")
+    m.capsule((-2.0, yc - 0.6, 10.4), (10.0, yc - 0.6, 10.4), 1.3, "steel")
+    m.capsule((-12.5, -hw + 2.0, 16.0), (-21.5, -hw - 6.0, 27.0), 0.22, "gun_dark")
 
 
-def bake_vigil(pool, q):
-    print("vigil:")
+def sworn_hull(m, L, W, wreck=False, h=14.0, carrier=False, emblem_x=0.0):
+    """The Sworn's hull: a narrow crimson hull between gold-edged skirts, sloped sides with
+    gold filigree ribs, a pointed bone prow, glowing vents at the back and an oath scroll on the
+    deck."""
+    tw, yc = tracks(m, L, W, h=8.5, skirts=True)
+    sworn_skirts(m, L, W, h=h - 2.7, emblem_x=emblem_x, wreck=wreck)
+    hw = W / 2 - tw * 0.8
+    outline = [(-L / 2 + 3, -hw), (L * 0.25, -hw), (L * 0.42, -hw * 0.55), (L * 0.42, hw * 0.55), (L * 0.25, hw),
+               (-L / 2 + 3, hw), (-L / 2, hw - 3), (-L / 2, -hw + 3)]
+    m.prism_xy(outline, 2.5, h, "hull", inset=1.8)
+    # gold filigree ribs down the sloped sides, a gold rail along the top edges
+    for s in (-1, 1):
+        for k in range(4):
+            x = -L * 0.3 + k * L * 0.15
+            m.capsule((x, s * (hw - 0.2), h - 3.5), (x + 2.2, s * (hw - 1.6), h - 0.2), 0.32, "gold")
+        m.capsule((-L / 2 + 3.5, s * (hw - 1.8), h), (L * 0.24, s * (hw - 1.8), h), 0.3, "gold")
+    # the bone prow, a ram with a ridge along its top
+    px = L * 0.36
+    m.convex([(px, -hw * 0.75, 3.5), (px, hw * 0.75, 3.5), (px, -hw * 0.7, h - 0.8), (px, hw * 0.7, h - 0.8),
+              (px - 2.0, 0, h + 0.5), (L / 2 + 4.0, 0, 5.5), (L / 2 + 4.0, 0, 8.0), (L / 2 + 1.0, -1.2, 6.5), (L / 2 + 1.0, 1.2, 6.5)], "bone")
+    # glowing vents at the back
+    for k in range(3):
+        y = -hw * 0.6 + k * hw * 0.6
+        m.box((-L / 2 + 2.6, y - 1.7, h - 0.8), (-L / 2 + 10.0, y + 1.7, h + 0.25), "soot" if wreck else "hull_dark", chamfer=0.25)
+        if not wreck:
+            m.box((-L / 2 + 3.4, y - 1.0, h - 0.6), (-L / 2 + 9.2, y + 1.0, h + 0.32), "vent_glow")
+    if wreck:
+        return tw, yc, hw
+    # the oath scroll on the deck: parchment between two rollers, a wax seal
+    sx0, sx1 = -L * 0.2, L * 0.02
+    sy = hw * 0.1 + 2.6
+    m.box((sx0, sy - 2.3, h - 0.2), (sx1, sy + 2.3, h + 0.35), "scroll")
+    for x in (sx0, sx1):
+        m.capsule((x, sy - 2.8, h + 0.6), (x, sy + 2.8, h + 0.6), 1.0, "bone")
+    m.ellipsoid((sx1 - 2.0, sy + 1.6, h + 0.45), (0.9, 0.9, 0.35), "seal")
+    if carrier:
+        # the troop doors on the roof, the vision slits glowing red along the sides
+        m.box((-L * 0.24 - 0.5, -hw * 0.75 - 0.5, h - 0.3), (L * 0.06 + 0.5, -0.1, h + 0.5), "gold", chamfer=0.3)
+        m.box((-L * 0.24, -hw * 0.75, h - 0.3), (L * 0.06, -0.6, h + 0.75), "turret", chamfer=0.5)
+        m.box((-L * 0.09 - 0.2, -hw * 0.75 + 0.3, h + 0.5), (-L * 0.09 + 0.2, -0.9, h + 0.85), "gun_dark")
+        for s in (-1, 1):
+            m.box((-L * 0.1, s * (hw - 1.2) - 0.35, h - 1.6), (L * 0.05, s * (hw - 1.2) + 0.35, h - 0.9), "red_glow")
+    return tw, yc, hw
+
+
+def pilgrim_hull(m, wreck=False):
+    """The Pilgrim Carrier: deep red with bone trim, a pointed prow, the oath scroll, troop
+    doors and the rotor cannon's mount on the roof."""
+    L, W = 52.0, 32.0
+    sworn_hull(m, L, W, wreck=wreck, h=14.0, carrier=True, emblem_x=L * 0.28)
+    # the rotor cannon's turret base (the barrels are drawn by the game: they traverse)
+    m.cyl((8.0, 0.0, 13.6), (8.0, 0.0, 15.2), 4.9, "gold")
+    m.ellipsoid((8.0, 0.0, 15.2), (4.3, 4.3, 2.6), "hull" if not wreck else "soot")
+
+
+def verdict_hull(m, wreck=False):
+    """The Verdict Tank's hull: low and broad, gold-edged skirts, the bone prow, vents, the
+    oath scroll, and a rotor cannon in a sponson on the left skirt."""
+    L, W = 64.0, 40.0
+    sworn_hull(m, L, W, wreck=wreck, h=13.5, emblem_x=-L * 0.1)
+    m.cyl((18.0, -13.0, 10.4), (18.0, -13.0, 12.0), 4.4, "gold")
+    m.ellipsoid((18.0, -13.0, 12.0), (3.9, 3.9, 2.4), "hull" if not wreck else "soot")
+
+
+def verdict_turret(m, wreck=False):
+    """The Verdict's turret: a faceted gothic dome on a gold rim, red sensor lenses, and the
+    fusion cannon with heat-sink fins and glowing coils."""
+    r = 40.0 * 0.36
+    rim = [((r + 0.7) * math.cos(math.pi / 8 + i * math.tau / 8), (r + 0.7) * math.sin(math.pi / 8 + i * math.tau / 8)) for i in range(8)]
+    m.prism_xy(rim, 12.8, 14.4, "gold")
+    pts = []
+    for i in range(8):
+        a = math.pi / 8 + i * math.tau / 8
+        pts.append((r * math.cos(a), r * math.sin(a), 14.0))
+        b = i * math.tau / 8
+        pts.append((r * 0.8 * math.cos(b), r * 0.8 * math.sin(b), 18.6))
+        pts.append((r * 0.36 * math.cos(a), r * 0.36 * math.sin(a), 21.4))
+    m.convex(pts, "turret")
+    m.cyl((0, 0, 21.0), (0, 0, 21.9), r * 0.25, "gold")
+    for s in (-1, 1):
+        m.ellipsoid((r * 0.6, s * r * 0.3, 19.1), (1.3, 1.3, 0.9), "soot" if wreck else "red_glow")
+    # the fusion cannon
+    m.box((10.5, -5.6, 14.4), (16.5, 5.6, 19.6), "turret", chamfer=1.2)
+    b0, b1 = 5.76, 46.4
+    m.cyl((12.0, 0, 17.0), (45.0, 0, 17.0), 3.0, "gun_dark")
+    for k in range(5):
+        x = b0 + (b1 - b0) * (0.25 + k * 0.12)
+        m.box((x - 0.45, -5.0, 13.8), (x + 0.45, 5.0, 20.2), "fin")
+    for f in (0.3, 0.54, 0.78):
+        x = b0 + (b1 - b0) * f
+        m.cyl((x - 0.5, 0, 17.0), (x + 0.5, 0, 17.0), 3.7, "fin" if wreck else "blue_glow")
+    m.cyl((44.5, 0, 17.0), (47.2, 0, 17.0), 4.1, "fin")
+    m.cyl((47.2, 0, 17.0), (47.5, 0, 17.0), 2.5, "fin" if wreck else "blue_glow")
+    # a reliquary box on the back of the dome
+    m.box((-r - 2.6, -5.0, 14.4), (-r + 2.0, 5.0, 18.0), "hull_dark", chamfer=0.6)
+    if not wreck:
+        m.capsule((-r - 0.5, -4.2, 18.4), (-r - 0.5, 4.2, 18.4), 0.9, "bone")
+
+
+def outrider_hull(m, wreck=False):
+    """The Outrider: a low crimson wedge on four big treaded wheels, an open cab with the
+    driver's helm, a nose cowl, bull bar and lamps, and a roll cage over the back."""
+    L, W = 34.0, 22.0
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            if wreck and sx < 0 and sy > 0:
+                m.cyl((sx * L * 0.3, sy * 7.2, 5.0), (sx * L * 0.3, sy * 8.6, 5.0), 1.5, "steel")  # the bare hub
+                continue
+            y = sy * (W / 2 - 1.0)
+            m.cyl((sx * L * 0.3, y - 3.2, 5.5), (sx * L * 0.3, y + 3.2, 5.5), 5.5, "tyre")
+            m.cyl((sx * L * 0.3, y + sy * 3.2, 5.5), (sx * L * 0.3, y + sy * 3.45, 5.5), 2.2, "steel")
+    body = [(L * 0.5, -W * 0.22), (L * 0.5, W * 0.22), (L * 0.18, W * 0.36), (-L * 0.45, W * 0.36), (-L * 0.5, W * 0.25),
+            (-L * 0.5, -W * 0.25), (-L * 0.45, -W * 0.36), (L * 0.18, -W * 0.36)]
+    m.prism_xy(body, 3.2, 8.4, "hull", inset=1.0)
+    # the nose cowl, sloping down to the bull bar, the cab and the driver
+    m.convex([(x, y, z) for x, z in ((7.5, 8.2), (7.5, 9.8), (16.6, 7.6), (16.6, 8.2)) for y in (-4.8, 4.8)], "hull")
+    m.box((0.6, -4.4, 8.2), (7.4, 4.4, 8.55), "soot")
+    m.ellipsoid((3.1, 0.0, 9.6), (2.4, 2.8, 2.0), "armour" if not wreck else "soot")
+    if not wreck:
+        m.box((4.9, -1.3, 9.9), (5.5, 1.3, 10.35), "red_glow")
+    m.capsule((17.8, -5.6, 6.0), (17.8, 5.6, 6.0), 0.55, "steel")
+    for s in (-1, 1):
+        m.capsule((16.4, s * 4.6, 6.0), (17.8, s * 4.6, 6.0), 0.45, "steel")
+        m.cyl((15.8, s * 3.6, 7.6), (17.0, s * 3.6, 7.6), 1.15, "steel")
+        if not wreck:
+            m.cyl((17.0, s * 3.6, 7.6), (17.25, s * 3.6, 7.6), 0.95, "lamp")
+        m.capsule((-L * 0.45, s * (W * 0.36 - 0.5), 8.4), (L * 0.18, s * (W * 0.36 - 0.5), 8.4), 0.32, "gold")
+    # engine grille at the back, the roll cage over it
+    m.box((-16.2, -4.0, 8.0), (-10.5, 4.0, 8.9), "grille")
+    if wreck:
+        m.capsule((-14.3, -6.6, 8.4), (-6.0, 6.6, 11.0), 0.45, "steel")
+        return
+    x0, x1, y0 = -14.3, -1.4, 6.6
+    for x in (x0, x1):
+        for y in (-y0, y0):
+            m.capsule((x, y, 8.4), (x, y, 13.4), 0.45, "steel")
+    for a, b in (((x0, -y0), (x1, -y0)), ((x0, y0), (x1, y0)), ((x0, -y0), (x0, y0)), ((x1, -y0), (x1, y0)), ((x0, -y0), (x1, y0)), ((x0, y0), (x1, -y0))):
+        m.capsule((a[0], a[1], 13.4), (b[0], b[1], 13.4), 0.45, "steel")
+
+
+def outrider_turret(m, wreck=False):
+    """The Outrider's gunner at his pintle-mounted stubber, centred on the pintle."""
+    m.cyl((0, 0, 8.6), (0, 0, 9.5), 4.6, "gun_dark")
+    m.box((-4.9, -2.4, 9.6), (-3.1, 2.4, 13.0), "hull", chamfer=0.4)            # his power pack
+    m.ellipsoid((-2.0, 0.0, 11.2), (2.4, 3.6, 2.0), "hull")                       # shoulders
+    for s in (-1, 1):
+        m.capsule((-1.2, s * 2.7, 11.6), (2.4, s * 1.2, 12.3), 0.8, "hull")       # arms to the grips
+    m.ellipsoid((-1.4, 0.0, 13.6), (2.1, 1.9, 1.9), "armour")                    # his helm
+    m.box((0.45, -1.0, 13.5), (0.75, 1.0, 13.9), "red_glow")                     # the eye-lenses
+    m.box((1.5, -1.1, 11.4), (6.0, 1.1, 13.0), "steel", chamfer=0.3)               # the receiver
+    m.cyl((5.5, 0.0, 12.3), (14.0, 0.0, 12.3), 0.85, "gun")
+    m.cyl((13.0, 0.0, 12.3), (14.6, 0.0, 12.3), 1.15, "gun_dark")                  # the muzzle brake
+    m.box((3.0, 1.2, 10.8), (5.6, 3.6, 12.8), "wood", chamfer=0.3)                 # the ammo box
+    m.box((3.4, -3.3, 11.0), (4.1, 3.3, 15.0), "steel", chamfer=0.2)               # the gun shield
+
+
+# name: faction, track/tread pitch (for the frames), hull and turret builders, and the
+# rectangles (x0, y0, x1, y1) each is drawn over. These match Vehicle.SPRITES in the game.
+VEHICLES = {
+    "vigil": {"faction": "legion", "W": 38.0, "hull": vigil_hull, "turret": vigil_turret,
+              "hull_rect": (-34.0, -21.0, 34.0, 21.0), "turret_rect": (-20.0, -17.0, 50.0, 17.0)},
+    "drudge": {"faction": "legion", "W": 30.0, "hull": drudge_hull, "hull_rect": (-28.0, -19.0, 30.0, 19.0)},
+    "pilgrim": {"faction": "sworn", "W": 32.0, "hull": pilgrim_hull, "hull_rect": (-29.0, -18.0, 31.0, 18.0)},
+    "verdict": {"faction": "sworn", "W": 40.0, "hull": verdict_hull, "turret": verdict_turret,
+                "hull_rect": (-35.0, -22.0, 37.0, 22.0), "turret_rect": (-18.0, -17.0, 50.0, 17.0)},
+    "outrider": {"faction": "sworn", "W": 22.0, "hull": outrider_hull, "turret": outrider_turret, "pitch": 2.0,
+                 "hull_rect": (-19.0, -14.0, 20.0, 14.0), "turret_rect": (-7.0, -6.0, 16.0, 6.0)},
+}
+
+
+def bake_vehicle(name, pool, q):
+    v = VEHICLES[name]
+    tw = v["W"] * 0.24
+    mats = lambda **kw: materials(v["faction"], track_y=v["W"] / 2 - tw / 2, track_hw=tw / 2, **kw)
+    pitch = v.get("pitch", 4.0)
+    print(name + ":")
     frames = []
-    for k in range(4):  # the tracks' links move a quarter of a pitch each frame
-        m = Model(legion_materials(phase=-float(k)))
-        vigil_hull(m)
-        frames.append(to_images(*bake(m, VIGIL_HULL_RECT, pool=pool, **q)[:2]))
-    save_strip(frames, "vigil_hull")
-    m = Model(legion_materials())
-    vigil_turret(m)
-    save_strip([to_images(*bake(m, VIGIL_TURRET_RECT, pool=pool, **q)[:2])], "vigil_turret")
-    m = Model(legion_materials(burn=0.9))
-    vigil_hull(m, wreck=True)
-    save_strip([to_images(*bake(m, VIGIL_HULL_RECT, pool=pool, **q)[:2])], "vigil_wreck")
-    m = Model(legion_materials(burn=0.9))
-    vigil_turret(m, wreck=True)
-    save_strip([to_images(*bake(m, VIGIL_TURRET_RECT, pool=pool, **q)[:2])], "vigil_wreck_turret")
-    print("  hull rect", VIGIL_HULL_RECT, " turret rect", VIGIL_TURRET_RECT)
-
-
-MODELS = {"vigil": bake_vigil}
+    for k in range(4):  # the tracks (or treads) move a quarter of a pitch each frame
+        m = Model(mats(phase=-k * pitch / 4.0))
+        v["hull"](m)
+        frames.append(to_images(*bake(m, v["hull_rect"], pool=pool, **q)[:2]))
+    save_strip(frames, name + "_hull")
+    m = Model(mats(burn=0.9))
+    v["hull"](m, wreck=True)
+    save_strip([to_images(*bake(m, v["hull_rect"], pool=pool, **q)[:2])], name + "_wreck")
+    if "turret" in v:
+        m = Model(mats())
+        v["turret"](m)
+        save_strip([to_images(*bake(m, v["turret_rect"], pool=pool, **q)[:2])], name + "_turret")
+        m = Model(mats(burn=0.9))
+        v["turret"](m, wreck=True)
+        save_strip([to_images(*bake(m, v["turret_rect"], pool=pool, **q)[:2])], name + "_wreck_turret")
 
 
 def main():
@@ -520,8 +806,8 @@ def main():
     quick = "--quick" in sys.argv
     q = {"ss": 2, "ao": 6} if quick else {"ss": 3, "ao": 16}
     with Pool(os.cpu_count()) as pool:
-        for name in (args or MODELS):
-            MODELS[name](pool, q)
+        for name in (args or VEHICLES):
+            bake_vehicle(name, pool, q)
 
 
 if __name__ == "__main__":

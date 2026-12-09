@@ -1291,12 +1291,17 @@ func _take_shot() -> void:
 	var n := 0
 	var vehicles_only := "--shot-vehicles" in OS.get_cmdline_user_args()
 	var team_only := -1
+	var shot_kind := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot-team="):
 			team_only = int(a.trim_prefix("--shot-team="))
+		if a.begins_with("--shot-kind="):
+			shot_kind = a.trim_prefix("--shot-kind=")  # the first of this kind (e.g. outrider)
+			vehicles_only = true
 	for s in soldiers:
 		if (s.is_alive() or "--demo-wreck" in OS.get_cmdline_user_args()) and (s.is_vehicle or not vehicles_only) and (team_only < 0 or s.team == team_only) \
-				and (not "--shot-tank" in OS.get_cmdline_user_args() or (s.is_vehicle and s.role == "tank")):
+				and (not "--shot-tank" in OS.get_cmdline_user_args() or (s.is_vehicle and s.role == "tank")) \
+				and (shot_kind == "" or s.kind == shot_kind):
 			c += s.position
 			n += 1
 			if vehicles_only:
