@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.19 (2026-12-09)
+- Proper lying-down images for every kind of soldier: when a man goes prone he now lies flat on
+  his front (head forward, pack on his back, weapon pushed out in front with his arms along it)
+  instead of being the standing image squashed. A heavy gunner lying behind his set-up gun has his
+  own image too, his legs moved back so his hands stay on the grips. (The bake makes
+  `soldier_<kind>_prone` and, for heavy gunners, `soldier_<kind>_prone_set`.)
+- The Pyre Warden's pilot light is a small, dim flicker at the nozzle instead of a bright blue dot.
+
 ## v1.18 (2026-12-09)
 - Heavy guns set up properly: once a heavy gun team sets up, the gun stands on its own tripod a
   little in front of the gunner (two legs splayed forward, one back, with foot pads), with the

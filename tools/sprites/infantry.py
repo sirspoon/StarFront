@@ -163,6 +163,7 @@ def legion_soldier(m, kind, r=7.0):
     if leader and not raider:
         _strap(m, [(-0.5 * r, 0.65 * r), (0.0, 0.0), (0.4 * r, -0.7 * r)], 0.8, "sash", surf, 0.1)
     # arms: sleeves and gloved hands on the weapon
+    _mark(m, "arms")
     rear, fore = (0.25 * r, 0.38 * r), (0.95 * r, 0.32 * r)
     hz = 32.5
     if kind == "lancer":
@@ -171,10 +172,12 @@ def legion_soldier(m, kind, r=7.0):
         fore = (0.35 * r, -0.7 * r)
     elif VARIANT == "set":
         rear, fore = _deployed_hands(r)
+    m.hands = (rear, fore)
     for (sx, sy), (hx, hy) in (((0.0, 0.6 * r), rear), ((0.0, -0.6 * r), fore)):
         m.capsule((sx, sy, 34.5), (hx, hy, hz), 0.18 * r, "coat_light" if not raider else "coat_raider")
         m.ellipsoid((hx, hy, hz), (0.19 * r, 0.19 * r, 0.17 * r), "leather_dark")
     # the weapon
+    _mark(m, "weapon")
     if kind == "hw_gunner":
         if VARIANT != "set":
             _heavy_gun(m, r + 19.0, 5.5, 2.0, 33.0, laser=True, belt=False)
@@ -213,6 +216,7 @@ def legion_soldier(m, kind, r=7.0):
         m.box((0.85 * r, y - 0.8, 32.0), (1.3 * r, y + 0.8, 33.2), "rifle_wood", chamfer=0.3)  # handguard
         _barrel(m, 1.3 * r, 1.4 * r + 4.5, y, 32.7, 0.42)
         m.box((0.5 * r, y + 0.75, 32.1), (0.5 * r + 1.8, y + 1.9, 33.1), "cell_dim")  # the power cell, glowing dully
+    _mark(m, "after")
     # the helmet: a steel dome with a brim, over the rebreather and goggles; the hose to the pack
     hx, hr = 0.15 * r, 0.4 * r
     m.ellipsoid((hx, 0, 39.4), (1.1 * hr, 1.1 * hr, 0.45), "helmet_dark")
@@ -272,6 +276,7 @@ def sworn_soldier(m, kind, r=10.0):
             m.ellipsoid((0.28 * r, 0.0, 37.5 + k), (0.26 * r, (0.5 - 0.12 * k) * r, 3.2), "plate")
     m.cyl((0.08 * r, 0.0, 38.5), (0.08 * r, 0.0, 41.8), 0.3 * r, "steel")  # gorget
     # arms: upper arm, elbow cop, forearm, gauntlet on the weapon
+    _mark(m, "arms")
     rear_hand, rear_elbow = (0.3 * r, 0.3 * r), (0.12 * r, 0.78 * r * b)
     if bladed:
         fore_hand, fore_elbow = (0.25 * r, -0.75 * r), (-0.05 * r, -0.85 * r * b)
@@ -280,6 +285,7 @@ def sworn_soldier(m, kind, r=10.0):
     if VARIANT == "set":
         rear_hand, fore_hand = _deployed_hands(r)
         rear_elbow, fore_elbow = (0.25 * r, 0.75 * r), (0.35 * r, -0.7 * r)
+    m.hands = (rear_hand, fore_hand)
     for sy, (ex, ey), (hx, hy) in ((0.6, rear_elbow, rear_hand), (-0.6, fore_elbow, fore_hand)):
         sh = (0.0, sy * r * b, 38.0)
         el = (ex, ey, 35.5)
@@ -288,6 +294,7 @@ def sworn_soldier(m, kind, r=10.0):
         m.capsule(el, (hx, hy, 35.0), 0.15 * r * b, "armour")
         m.ellipsoid((hx, hy, 35.0), (0.17 * r * b, 0.15 * r * b, 0.14 * r * b), "gauntlet")
     # the weapon
+    _mark(m, "weapon")
     z = 35.0
     if kind == "hw_gunner_s":
         if VARIANT != "set":
@@ -334,6 +341,7 @@ def sworn_soldier(m, kind, r=10.0):
         m.box((0.95 * r, 2.0, z - 1.2), (r + 4.0, 4.4, z + 1.0), "gunmetal", chamfer=0.4)  # barrel shroud
         _barrel(m, r + 4.0, r + 8.0, 3.2, z, 0.7)
         m.cyl((0.95 * r, 3.2, z), (0.95 * r + 0.5, 3.2, z), 1.65, "trim_metal")  # one bronze band
+    _mark(m, "after")
     # shoulder plates: two overlapping domed plates on each shoulder, longer front to back than
     # side to side, close to the body; a dark steel edge, the broken chain painted small on the left
     for s in (-1, 1):
@@ -385,11 +393,73 @@ def _deployed_hands(r):
     return (gx + 2.0, 2.0 + 2.6), (gx + 3.2, 2.0 - 2.6)
 
 
+def _mark(m, name):
+    """Notes where a part of the model starts (the lying-down pose rebuilds the arms and weapon)."""
+    if not hasattr(m, "marks"):
+        m.marks = {}
+    m.marks[name] = len(m.prims)
+
+
+# Lying down: the standing body tipped forward onto its front (the pack on his back now on top),
+# his hips PRONE_HIP x radius behind his centre; arms and weapon rebuilt flat in front of him.
+PRONE_HIP = -0.5
+PRONE_Z = 5.0      # how high his weapon and hands are off the ground
+HIP_HEIGHT = 24.0  # the standing hip height the body tips about
+SHOULDER = {"legion": 34.5, "sworn": 38.0}
+
+
+def prone_shift(faction, r):
+    """How far back a lying gunner sits behind his set-up gun (his hands on its grips), against
+    where a lying man normally lies: scripts/soldier.gd moves his legs back by the same."""
+    (gx, _), _ = _deployed_hands(r)
+    reach = SHOULDER[faction] - HIP_HEIGHT + 0.45 * r  # hips to hands
+    return (gx - reach) - PRONE_HIP * r
+
+
+def _prone(m, kind, r, deployed):
+    faction = SOLDIERS[kind][0]
+    builder = legion_soldier if faction == "legion" else sworn_soldier
+    hip = PRONE_HIP * r + (prone_shift(faction, r) if deployed else 0.0)
+    # the body, tipped forward about the hips, without its arms and weapon
+    n0 = len(m.prims)
+    with m.group((hip, 0, 6.5), ry=88):
+        with m.group((0, 0, -HIP_HEIGHT)):
+            builder(m, kind, r)
+    marks = m.marks
+    hands = m.hands
+    del m.prims[marks["arms"]:marks["after"]]
+    sh_x = hip + SHOULDER[faction] - HIP_HEIGHT
+    standing_shoulder_x = 0.0
+    if deployed:
+        rear, fore = _deployed_hands(r)
+        dx = 0.0
+    else:
+        # the weapon, laid flat in front of him with its butt at his shoulder
+        dx = sh_x - standing_shoulder_x + 0.25 * r
+        n1 = len(m.prims)
+        with m.group((dx, 0, PRONE_Z - (33.0 if faction == "legion" else 35.0))):
+            m.marks = {}
+            builder(m, kind, r)
+        keep = m.prims[m.marks["weapon"]:m.marks["after"]]
+        del m.prims[n1:]
+        m.prims.extend(keep)
+        rear, fore = hands
+    sleeve = "coat_light" if faction == "legion" else "armour"
+    glove = "leather_dark" if faction == "legion" else "gauntlet"
+    for sy, (hx, hy) in ((0.55, rear), (-0.55, fore)):
+        hand = (hx + dx, hy, PRONE_Z)
+        m.capsule((sh_x - 1.0, sy * r, PRONE_Z + 2.5), hand, 0.17 * r, sleeve)
+        m.ellipsoid(hand, (0.18 * r, 0.17 * r, 0.15 * r), glove)
+
+
 def build(m, kind, variant=None):
     global VARIANT
     faction, r = SOLDIERS[kind]
     VARIANT = variant
-    if variant == "gun":
+    if variant in ("prone", "prone_set"):
+        VARIANT = "set" if variant == "prone_set" else None
+        _prone(m, kind, r, variant == "prone_set")
+    elif variant == "gun":
         L, w, z, laser, belt = HEAVY[kind]
         _heavy_gun(m, r + L, w, 2.0, z, laser=laser, belt=belt)
     else:

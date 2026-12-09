@@ -145,9 +145,23 @@ func body_sprite() -> CanvasTexture:
 
 
 func body_sprite_name() -> String:
-	if heavy:
-		return "soldier_" + gunner_kind() + ("_set" if setup_t > 0.0 else "")
-	return "soldier_" + kind
+	var n := "soldier_" + (gunner_kind() if heavy else kind)
+	if posture == "prone" and sprite_tex(n + "_prone") != null:
+		return n + ("_prone_set" if heavy and setup_t > 0.0 else "_prone")
+	return n + ("_set" if heavy and setup_t > 0.0 else "")
+
+
+## Lying down with his own image (body_sprite_name ends in _prone): it is drawn unsquashed.
+func prone_sprite() -> bool:
+	return posture == "prone" and body_sprite_name().contains("_prone")
+
+
+## How far back a lying gunner's legs go to keep his hands on a set-up gun's grips
+## (tools/sprites/infantry.py prone_shift).
+func prone_shift() -> float:
+	if not (heavy and setup_t > 0.0 and prone_sprite()):
+		return 0.0
+	return 0.55 * radius + 1.5 - (14.0 if faction == "sworn" else 10.5)
 
 
 ## The kind whose images a heavy gun's crewman uses (a loader who takes the gun over shows as its gunner).
@@ -815,6 +829,9 @@ func _draw_body() -> void:
 	if prone:
 		# legs stretched out behind him, shuffling when he crawls
 		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0
+		var own := prone_sprite()
+		if own:  # his own lying-down image: legs start at its hips
+			draw_set_transform(off + Vector2(prone_shift(), 0).rotated(fa), fa, Vector2.ONE)
 		for sgn in [-1.0, 1.0]:
 			var k: float = c * sgn
 			draw_line(Vector2(-r * 0.6, sgn * r * 0.3), Vector2(-r * 1.9 + k, sgn * r * 0.42), Color(0, 0, 0, 0.35), r * 0.62)
@@ -823,8 +840,8 @@ func _draw_body() -> void:
 				draw_circle(Vector2(-r * 1.15 + k * 0.5, sgn * r * 0.35), r * 0.22, Color(0.17, 0.16, 0.16))
 				draw_line(Vector2(-r * 1.3 + k * 0.5, sgn * r * 0.33), Vector2(-r * 1.75 + k, sgn * r * 0.37), leg.lightened(0.1), r * 0.1)
 			draw_circle(Vector2(-r * 1.95 + k, sgn * r * 0.4), r * 0.26, Color(0.12, 0.11, 0.1))  # boots
-		draw_set_transform(off, fa, Vector2(1.1, 0.82))
-		bscale = Vector2(1.1, 0.82)
+		bscale = Vector2.ONE if own else Vector2(1.1, 0.82)
+		draw_set_transform(off, fa, bscale)
 	elif crouch:
 		# kneeling: one knee forward, the other foot tucked behind
 		draw_circle(Vector2(r * 0.55, -r * 0.55), r * 0.36, leg if faction != "sworn" else Color(0.17, 0.16, 0.16))  # knee forward (a steel knee plate on the Sworn)
@@ -843,7 +860,7 @@ func _draw_body() -> void:
 	elif bs != null:
 		_draw_sprite_body(bs)
 		if sun_shadow:
-			var hs := SHADOW_HEIGHT * (0.3 if prone else 0.65 if crouch else 1.0)
+			var hs := SHADOW_HEIGHT * ((1.0 if prone_sprite() else 0.3) if prone else 0.65 if crouch else 1.0)
 			sun_shadow.place(body_sprite_name(), Rect2(Vector2(-2.3 * r, -1.45 * r), bs.diffuse_texture.get_size() / SPRITE_PX), off, fa, bscale, hs)
 		if gun_shadow:
 			if heavy and setup_t > 0.0:
@@ -1103,8 +1120,7 @@ func _draw_sworn() -> void:
 	elif kind == "pyre_warden":
 		_gun(Rect2(r * 0.1, 1.0, r + 8.0, 5.5), gunmetal)  # the projector
 		_gun(Rect2(r + 7.0, 0.2, 4.0, 7.0), trim.darkened(0.3))  # nozzle
-		draw_circle(Vector2(r + 12.5, 3.6), 3.0, Color(0.4, 0.7, 1.0, 0.25))
-		draw_circle(Vector2(r + 12.5, 3.6), 1.6 + sin(walk * 3.0 + float(pool_seed % 7)) * 0.3, Color(0.6, 0.85, 1.0, 0.95))  # pilot flame
+		_draw_pilot_light(Vector2(r + 12.5, 3.6))
 	elif kind == "bastion":
 		for k in 3:  # the hail cannon's spinning barrels
 			_gun(Rect2(r * 0.3, -0.6 + k * 2.6, r + 11.0, 1.8), gunmetal.lightened(0.05 * k))
@@ -1280,8 +1296,14 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		_draw_blade(Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
 				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
 	elif kind == "pyre_warden":
-		draw_circle(Vector2(r + 12.5, 3.6), 3.0, Color(0.4, 0.7, 1.0, 0.25))
-		draw_circle(Vector2(r + 12.5, 3.6), 1.6 + sin(walk * 3.0 + float(pool_seed % 7)) * 0.3, Color(0.6, 0.85, 1.0, 0.95))  # pilot flame
+		_draw_pilot_light(Vector2(r + (22.5 if prone_sprite() else 11.3), 3.6))
+
+
+## The flame projector's pilot light: a small, dim flicker at the nozzle.
+func _draw_pilot_light(at: Vector2) -> void:
+	var f := 0.75 + 0.25 * sin(walk * 3.0 + float(pool_seed % 7))
+	draw_circle(at, 1.4 * f, Color(1.0, 0.55, 0.2, 0.22))
+	draw_circle(at, 0.7 * f, Color(0.55, 0.75, 1.0, 0.55))
 
 
 ## A blade in his off hand: held point-forward ready, swept across in a blow, and

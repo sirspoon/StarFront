@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Men lie properly flat when they go down, weapon out in front; dimmer flamer pilot light
 - Heavy guns stand on their own tripods once set up, the gunner behind them on the grips
 - More realistic guns and swords: dark steel, muzzle brakes, magazines; tapered blades with hilts
 - Sworn infantry look like armoured soldiers: layered shoulder plates, breastplate, visored helmets

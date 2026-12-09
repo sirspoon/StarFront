@@ -930,9 +930,9 @@ def bake_soldier(kind, pool, q):
     faction, r = infantry.SOLDIERS[kind]
     gain = 1.3 if faction == "legion" else 1.25  # rounded bodies lose a lot to the slope shading
     # heavy gunners also come apart for when the gun is set up: the man alone, and the gun alone
-    variants = [(None, "soldier_" + kind)]
+    variants = [(None, "soldier_" + kind), ("prone", "soldier_%s_prone" % kind)]
     if kind in infantry.HEAVY:
-        variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind)]
+        variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind), ("prone_set", "soldier_%s_prone_set" % kind)]
     for variant, name in variants:
         m = Model(infantry.soldier_materials(faction, materials(faction)))
         infantry.build(m, kind, variant)
