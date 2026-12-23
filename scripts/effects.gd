@@ -37,8 +37,10 @@ func spark(pos: Vector2) -> void:
 	sparks.append({"pos": pos, "t": 0.0, "seed": randf() * TAU})
 
 
-func explosion(pos: Vector2, r: float) -> void:
-	blasts.append({"pos": pos, "r": r, "t": 0.0})
+## Strikes from above land many at once and overlap: theirs are billowing (soft puffs, which are
+## also one batch to draw) rather than plain discs.
+func explosion(pos: Vector2, r: float, billow := false) -> void:
+	blasts.append({"pos": pos, "r": r, "t": 0.0, "billow": billow, "seed": randf() * TAU})
 
 
 ## Stones thrown out when a wall breaks.
@@ -90,6 +92,26 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 
+## A strike's burst: a white flash, fire boiling outwards and darkening, dust rolling after it.
+func _draw_billow(p: Vector2, r: float, k: float, turn: float) -> void:
+	var tex: Texture2D = get_parent()._dot_tex
+	var puff_at := func(at: Vector2, rad: float, col: Color) -> void:
+		draw_texture_rect(tex, Rect2(at - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+	for i in 5:
+		var d := Vector2.from_angle(turn + i * TAU / 5.0) * r * (0.35 + 0.75 * k)
+		puff_at.call(p + d, r * (0.75 + 0.6 * k), Color(0.3, 0.27, 0.23, 0.6 * (1.0 - k)))
+	if k >= 0.6:
+		return
+	var f := k / 0.6
+	var fire := Color(1.0, 0.62, 0.2).lerp(Color(0.6, 0.13, 0.03), f)
+	for i in 7:
+		var far := 0.25 + 0.5 * absf(sin(turn * 3.0 + i * 1.9))
+		var d := Vector2.from_angle(turn * 2.0 + i * TAU / 7.0) * r * far * (0.5 + 0.9 * sqrt(f))
+		puff_at.call(p + d, r * (0.6 - 0.2 * f), Color(fire, 0.85 * (1.0 - f)))
+	if f < 0.5:
+		puff_at.call(p, r * (1.1 - f), Color(1.0, 0.95, 0.8, 1.0 - f * 2.0))
+
+
 func _draw() -> void:
 	for e in tracers:
 		var from: Vector2 = e.from
@@ -116,6 +138,9 @@ func _draw() -> void:
 		var k: float = e.t / 0.8
 		var r: float = e.r
 		var p: Vector2 = e.pos
+		if e.billow and get_parent()._dot_tex != null:
+			_draw_billow(p, r, k, e.seed)
+			continue
 		draw_circle(p, r * (0.6 + k * 1.2), Color(0.3, 0.27, 0.22, 0.5 * (1.0 - k)))  # dust
 		if k < 0.45:
 			var f := k / 0.45

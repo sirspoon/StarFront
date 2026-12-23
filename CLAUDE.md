@@ -142,6 +142,10 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - `--test-support` (with `--autotest`) calls the player's support at 30 s on the enemy's nearest men and centres any
   screenshot there (gunship at ~36 s, Sworn rods land at ~40 s). Test results end with a SUPPORT line: calls used and men
   killed by each side's strikes.
+- `--perf-support` (with `--autotest --fixed-fps 30`, under xvfb; `--perf-open` for open ground) sends a gunship and then
+  the rods down with the camera on them and prints frame times before, during and after each. Runs vary: compare several.
+- Molten craters: `python3 tools/make_craters.py [preview.png]` (needs numpy, scipy, pillow) makes `sprites/crater*.png`
+  (crust, normal map, and the heat map read by `scripts/molten_glow.gdshader`).
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).

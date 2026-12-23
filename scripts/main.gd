@@ -188,6 +188,8 @@ func _ready() -> void:
 			_test_deploy()
 		if "--test-support" in args:
 			_test_support()
+		if "--perf-support" in args:
+			_perf_support()
 		if "--test-mortar" in args:
 			_test_mortar()
 		if "--test-pace" in args:
@@ -732,6 +734,57 @@ func _perf_blast() -> void:
 		_blast(at, w, null, true)
 		for i in 40:
 			await get_tree().process_frame
+
+
+## Test aid (with --autotest --fixed-fps 30, under xvfb): once the map and roofs are drawn, sends
+## the gunship and then the rods down a street of buildings (--perf-open: over open ground) with
+## the camera on them, and prints the frame times before and during each: the whole frame, the game's
+## own work, the drawing, and what's left (copying repairs into images).
+func _perf_support() -> void:
+	while not map_view.ready_drawn or (roofs != null and (roofs.baking or not roofs.bake_queue.is_empty())):
+		await get_tree().process_frame
+	for i in 60:
+		await get_tree().process_frame
+	ais.clear()  # no other strikes while measuring
+	var b: Rect2i = map.buildings[2]
+	var at := Vector2(b.get_center()) * BattleMap.CELL
+	if "--perf-open" in OS.get_cmdline_user_args():
+		at = Vector2(400, 300)
+	var marks := {"pre": 0, "post": 0}
+	RenderingServer.frame_pre_draw.connect(func(): marks.pre = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func(): marks.post = Time.get_ticks_usec())
+	for kd in ["gunship", "orbital"]:
+		var a := at - Vector2(0, 170)
+		var c := at + Vector2(0, 170)
+		var s := {"team": 0, "kind": kd, "a": a, "b": c, "t": 0.0}
+		for part in ["before", "strike", "after"]:
+			if part == "strike":
+				if kd == "gunship":
+					support._launch_gunship(s)
+				else:
+					support._drop_rods(s)
+			var rows: Array = []
+			var n: int = {"before": 60, "strike": 150, "after": 150}[part]
+			for i in n:
+				var t0 := Time.get_ticks_usec()
+				camera.position = at
+				camera.zoom = Vector2(1.6, 1.6)
+				await get_tree().process_frame
+				var t1 := Time.get_ticks_usec()
+				rows.append([(t1 - t0) / 1000.0, (marks.pre - t0) / 1000.0, (marks.post - marks.pre) / 1000.0, (t1 - marks.post) / 1000.0,
+						Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), float(light_fx.active.size() + support.hit_lights.filter(func(l): return l.enabled).size() + support.glow_lights.filter(func(l): return l.enabled).size())])
+			var out := []
+			for k in 6:
+				var col: Array = rows.map(func(r): return r[k])
+				col.sort()
+				var sum := 0.0
+				for v in col:
+					sum += v
+				out.append("%s mean %.1f p95 %.1f max %.1f" % [["frame", "game", "draw", "copy", "calls", "lights"][k], sum / n, col[int(n * 0.95)], col[-1]])
+			var worst: Array = rows.map(func(r): return r[0])
+			print("PERF worst at frame %d of %d" % [worst.find(worst.max()), n])
+			print("PERF %s %s: %s; patches %d smokes %d" % [kd, part, " | ".join(out), map_view.patches_done, smokes.size()])
+	get_tree().quit()
 
 
 func _demo_damage() -> void:
@@ -2090,15 +2143,19 @@ func effects_visible_at(p: Vector2) -> bool:
 
 
 ## High explosive: hurts and pins every soldier near the impact, friend or foe,
-## and knocks chunks out of nearby walls.
-func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool) -> void:
+## and knocks chunks out of nearby walls. Strikes from above (strike) land dozens at once: they
+## bring their own shared light, and only their bigger blasts leave smoke, one lot each.
+func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool, strike := false) -> void:
 	var r: float = w.blast
 	sfx.play("explosion_big" if r >= 40.0 else "explosion_small", at)
 	if show:
-		effects.explosion(at, r)
-		if r >= 30.0 or randf() < 0.5:
+		effects.explosion(at, r * (1.5 if strike and r >= 40.0 else 1.0), strike)
+		if r >= 30.0 or (not strike and randf() < 0.5):
 			add_smoke(at, 6.0 + r * 0.15, clampf(r / 30.0, 0.6, 1.5))  # the burst's smoke hangs about
-		light_fx.flash(at, Color(1.0, 0.6, 0.3), 2.4, r * 3.0 + 40.0, 0.6, true)
+		else:
+			effects.puff(at, Color(0.5, 0.46, 0.4), r * 0.7)
+		if not strike:
+			light_fx.flash(at, Color(1.0, 0.6, 0.3), 2.4, r * 3.0 + 40.0, 0.6, true)
 	decals.add_scorch(at, r * 0.7)
 	map.damage_roof(at, r, float(w.get("wall", 25.0)) * 1.1)
 	var shredded: Array = []  # bushes, hedges and wire close to the burst are blown apart
@@ -2114,7 +2171,7 @@ func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool) -> void:
 		var hit_wall := map.wall_near(at, r * 0.5 + BattleMap.CELL)
 		var fell := map.damage_walls(at, r, w.wall)
 		walls_destroyed += fell.size()
-		if hit_wall:
+		if hit_wall and not strike:
 			add_smoke(at, 20.0 + randf() * 15.0, 1.0)  # the shattered wall smoulders
 		if not fell.is_empty():
 			_dust_burst(map.center_of(fell[0]), 1.4)

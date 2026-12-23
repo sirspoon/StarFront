@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.22, 9 Dec 2026)
+# StarFront handover (as of v1.23, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the
@@ -22,6 +22,10 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
   - The spacing check uses a grid and runs every other frame.
   - "Performance readout" in Options (also `--perf-hud`).
   - Test aids: `--log-draws`, `--live-roofs`, `--hide-patches`, `--hide-particles`, `--gallery-packed`.
+
+- **Airstrikes (v1.23)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
+  the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); molten craters are baked
+  pictures plus a glow shader.
 
 ## Key findings
 - In GL Compatibility only rectangles batch: every circle, thick line or polygon is its own draw call, so

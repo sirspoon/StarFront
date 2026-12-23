@@ -15,6 +15,7 @@ var map: BattleMap
 var nodes: Array = []      # one Node2D per building: its RoofPiece until baked, then a Sprite2D
 var pieces: Array = []     # the live RoofPiece of each building (null once baked)
 var bake_queue: Array = [] # buildings waiting to be painted into images
+var waiting := {}          # building -> [first, latest] hit (ms): damaged, to be painted again shortly
 var baking := false
 var kit: SubViewport       # the one viewport roofs are painted in
 var kit_holder: Node2D
@@ -105,8 +106,12 @@ var textured := false
 func _on_roof_changed(b: int) -> void:
 	if pieces[b] != null:
 		pieces[b].queue_redraw()
-	elif not bake_queue.has(b):
-		bake_queue.append(b)
+	else:
+		# a burst of blasts repaints it once, when they stop (or every second and a half, if they don't)
+		var now := Time.get_ticks_msec()
+		if not waiting.has(b):
+			waiting[b] = [now, now]
+		waiting[b][1] = now
 
 
 ## Whether roofs get painted into images (not without a screen, or with the plain map).
@@ -137,6 +142,13 @@ func _bake_next() -> void:
 	baking = false
 
 
+static func _trim(job: Dictionary) -> void:
+	job.used = job.img.get_used_rect()
+	if job.used.size.x > 0 and job.used.size.y > 0:
+		job.img = job.img.get_region(job.used)
+		job.img.generate_mipmaps()
+
+
 ## Paints building b's roof into an image and shows that instead of the shapes.
 func _bake(b: int) -> void:
 	var r: Rect2i = map.buildings[b]
@@ -153,15 +165,20 @@ func _bake(b: int) -> void:
 		return  # the battle was left mid-bake
 	var img := kit.get_texture().get_image()
 	painter.queue_free()
-	var used := img.get_used_rect()  # trimmed to what was drawn
+	# trim it to what was drawn and make its mipmaps on another thread: it's a big image
+	var job := {"img": img, "used": Rect2i()}
+	var task := WorkerThreadPool.add_task(_trim.bind(job))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	img = job.img
+	var used: Rect2i = job.used
 	var view: Node2D = nodes[b]
 	for ch in view.get_children():
 		ch.queue_free()
 	pieces[b] = null
 	if used.size.x <= 0 or used.size.y <= 0:
 		return  # nothing left of this roof
-	img = img.get_region(used)
-	img.generate_mipmaps()
 	var spr := Sprite2D.new()
 	spr.centered = false
 	spr.texture = ImageTexture.create_from_image(img)
@@ -181,6 +198,12 @@ func _process(dt: float) -> void:
 		else:
 			for pc in pieces:
 				pc.queue_redraw()
+	for b in waiting.keys():
+		var now := Time.get_ticks_msec()
+		if now - waiting[b][1] > 250 or now - waiting[b][0] > 1500:
+			waiting.erase(b)
+			if not bake_queue.has(b):
+				bake_queue.append(b)
 	if not baking and not bake_queue.is_empty() and kit != null:
 		_bake_next()
 	check_timer -= dt
