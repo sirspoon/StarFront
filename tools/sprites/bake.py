@@ -5,6 +5,7 @@ straight down by tracer.c, written to sprites/ as a colour image and a normal ma
     python3 tools/sprites/bake.py            # every model
     python3 tools/sprites/bake.py vigil      # one model
     python3 tools/sprites/bake.py vigil --quick   # fewer samples, for a fast look
+    python3 tools/sprites/bake.py infantry --variant=rise   # one picture of every soldier
     python3 tools/sprites/bake.py scenery    # the battlefield's scenery (scenery.py)
 
 Needs numpy, scipy and pillow, and a C compiler (cc). One picture per part serves every
@@ -524,12 +525,13 @@ def bake_soldier(kind, pool, q):
     faction, r = infantry.SOLDIERS[kind]
     gain = 1.25 if faction == "legion" else 1.15  # rounded bodies lose a lot to the slope shading
     # heavy gunners also come apart for when the gun is set up: the man alone, and the gun alone
-    variants = [(None, "soldier_" + kind), ("crouch", "soldier_%s_crouch" % kind), ("prone", "soldier_%s_prone" % kind)]
+    variants = [(None, "soldier_" + kind), ("crouch", "soldier_%s_crouch" % kind), ("rise", "soldier_%s_rise" % kind), ("prone", "soldier_%s_prone" % kind)]
     if kind in infantry.HEAVY:
         variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind), ("prone_set", "soldier_%s_prone_set" % kind)]
     if kind == "mortar_gunner":  # and the mortar set up on its own, with him back from it
         variants += [("set", "soldier_%s_set" % kind), ("mortar", "mortar_tube"), ("prone_set", "soldier_%s_prone_set" % kind)]
-    for variant, name in variants:
+    only = [a[10:] for a in sys.argv if a.startswith("--variant=")]  # just this one of each kind's pictures
+    for variant, name in [v for v in variants if not only or v[0] in only]:
         m = Model(infantry.soldier_materials(faction, materials(faction)))
         infantry.build(m, kind, variant)
         rc = infantry.rect(r, prone=(variant or "").startswith("prone"))

@@ -802,7 +802,7 @@ func _demo_burn() -> void:
 	print("demo burn after 45 s: %d still burning, %d cells burnt away" % [burning.size(), charred])
 
 
-## Test aid: one of each kind of soldier crawls to and fro in the chapel square, with the camera on
+## Test aid: one of each kind of soldier crawls, stops, gets up, runs and goes down again in the chapel square, with the camera on
 ## them (--shot-at, --shot-zoom, --shot-nohud), to look at the movement.
 func _demo_crawl() -> void:
 	ais.clear()
@@ -831,11 +831,17 @@ func _demo_crawl() -> void:
 	while true:
 		await get_tree().process_frame
 		var out: bool = fmod(time, 12.0) < 6.0
+		var t := fmod(time, 6.0)
 		for i in men.size():  # (every frame: their squads would call them back)
 			men[i].path = PackedVector2Array([homes[i] + Vector2(65.0 if out else 0.0, 0)])
 			men[i].path_i = 0
 			men[i].suppression = 0.0
 			men[i].wait_for_squad = false
+			men[i].posture_lock = "prone" if t < 3.6 else "stand"  # crawls, lies still, gets up and is off
+			if t < 0.5 or (t > 2.2 and t < 3.0):
+				men[i].halt()
+			men[i].running = t > 3.6
+			men[i].squad.prone = t < 3.6
 
 
 ## Test aid: the swordsmen in the chapel square with the camera on them (--shot-at, --shot-zoom,
