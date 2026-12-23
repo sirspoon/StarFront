@@ -3,7 +3,8 @@
 ## v1.23 (2026-12-23)
 - New option "Troop outlines", off to begin with: a bright line round every soldier and vehicle, white for
   yours, green for whatever is selected, red for enemies your men can see. It isn't darkened by the night
-  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O in battle.
+  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O or
+  the outlined-man button on the command bar in battle.
   While it's on, it replaces the faint rings round your men and the green selection rings.
 - `scripts/troop_outline.gd` and `.gdshader` trace the line from each picture's height image, so new or
   redrawn soldiers get one without extra work. `--outlines=1` / `?outlines=1`; `--test-outlines` checks the switches.

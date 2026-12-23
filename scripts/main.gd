@@ -271,7 +271,7 @@ func _test_outlines() -> void:
 			var want := "red" if s.team != player_team else ("green" if s.squad.selected else "white")
 			var got: String = {TroopOutline.OWN: "white", TroopOutline.SELECTED: "green", TroopOutline.ENEMY: "red"}[c]
 			n[want if got == want and s.is_alive() else "wrong"] += 1
-		print("outlines %s: %s (saved: %s)" % [what, n, Settings.saved("outlines", "never")])
+		print("outlines %s: %s (saved: %s, button lit: %s)" % [what, n, Settings.saved("outlines", "never"), hud.touch_buttons["Outlines"].button_pressed])
 	await count.call("at the start")
 	for k in 3:
 		var e := InputEventKey.new()
@@ -282,6 +282,8 @@ func _test_outlines() -> void:
 		if k == 0:
 			select_squad(_player_squads().filter(func(q): return q.members.any(func(m): return m.visible))[1], false)
 			await count.call("with a squad selected")
+	hud.touch_buttons["Outlines"].button_pressed = false
+	await count.call("after the bar's button")
 	hud.show_options()
 	var sw: CheckButton = hud.options_panel.find_children("*", "CheckButton", true, false).filter(func(c): return c.text.begins_with("Troop outlines"))[0]
 	sw.button_pressed = not sw.button_pressed
@@ -522,6 +524,7 @@ func restart(same: bool) -> void:
 func set_outlines(on: bool) -> void:
 	TroopOutline.enabled = on
 	Settings.save_option("outlines", on)
+	hud.sync_touch("Outlines", on)
 	for s in soldiers:
 		s.queue_redraw()
 
@@ -3271,6 +3274,8 @@ func touch_button(key: String, on: bool) -> void:
 		"Cover":
 			cover_mode = on
 			hud.show_cover_key(on)
+		"Outlines":
+			set_outlines(on)
 		"Halt":
 			for sq in _player_squads():
 				if sq.selected:

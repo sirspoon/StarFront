@@ -5,7 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
-- Troop outlines, to pick men out on dark ground: yours white, selected green, enemies in sight red (Options, or O in battle)
+- Troop outlines, to pick men out on dark ground: yours white, selected green, enemies in sight red (button on the command bar, O, or Options)
 - Faster drawing (roofs especially) and a performance readout in Options
 - Mortars and heavy guns carried on the shoulder; mortars shown properly set up on base plate and bipod
 - Lying-down men tightened up: proper legs, arms out to the weapon held well forward

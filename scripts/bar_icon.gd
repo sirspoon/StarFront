@@ -170,6 +170,10 @@ func _icon(c: Color) -> void:
 				draw_line(Vector2(3, 3 + k * 4.5), Vector2(21, 3 + k * 4.5), c, 1.3)
 			for cell in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 2), Vector2i(3, 1), Vector2i(1, 3), Vector2i(3, 3)]:
 				draw_rect(Rect2(3 + cell.x * 4.5, 3 + cell.y * 4.5, 4.5, 4.5), c)
+		"Outlines":  # a man's head and shoulders, just the outline
+			draw_arc(Vector2(12, 7.5), 4.2, 0, TAU, 24, c, 2.0)
+			draw_polyline(PackedVector2Array([Vector2(3.5, 21), Vector2(4.5, 16.5), Vector2(8, 14.5), Vector2(16, 14.5),
+					Vector2(19.5, 16.5), Vector2(20.5, 21), Vector2(3.5, 21)]), c, 2.0)
 		"Squads":  # three heads: the squad list
 			for k in 3:
 				var x := 5.0 + k * 7.0
