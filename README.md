@@ -7,8 +7,8 @@ pushed too far they break and run.
 
 ![StarFront prototype](docs/screenshot.png)
 
-Built with [Godot 4](https://godotengine.org/) (4.3 or newer). The art is placeholder for now,
-drawn in code, so the game can be played and tuned before real sprites are made.
+Built with [Godot 4](https://godotengine.org/) (4.3 or newer). The soldiers, vehicles
+and battlefield are baked to sprites from 3D models made in Python (`tools/`).
 
 ## Play it
 **On a phone or tablet:** open https://sirspoon.github.io/StarFront/ (rebuilt automatically after every push).

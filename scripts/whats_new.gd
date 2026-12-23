@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- The whole battlefield redrawn: worn ground, tarmac and paving, weathered roofs, solid ruins, wrecks and props with real shadows
 - Fire burns over time: flamers, molten ground and burning bushes set men alight, and wounds can be partial
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about
 - Sworn infantry are a little less tough, to keep the two sides even

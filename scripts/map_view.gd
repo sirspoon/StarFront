@@ -2,10 +2,11 @@ class_name MapView
 extends Node2D
 ## Shows the battlefield. The map is cut into tiles; each is painted by a MapPainter
 ## into a texture at twice the map's resolution once at the start, and painted again
-## whenever a wall in or near it is damaged or falls. Each tile also gets a normal
-## map (from a HeightPainter pass plus the colour detail) so lights pick out walls,
-## rubble and craters in relief. Without a screen (headless
-## tests) nothing is painted.
+## whenever a wall in or near it is damaged or falls. A HeightPainter paints how high everything in
+## it stands; from that come the sun's shadows and the shade in corners (map_compose.gdshader) and
+## a normal map, so lights pick out walls, rubble and craters in relief. Both are painted a cell
+## wider all round than the tile, so what stands next door casts its shadow in. Without a screen
+## (headless tests) nothing is painted.
 
 var use_normals := true
 var _where := ""  # for the crash breadcrumbs
@@ -27,9 +28,10 @@ var occluders := {}  # row -> Array of LightOccluder2D: walls cast shadows from 
 var dirty := {}
 var dirty_rows := {}  # rows whose walls' shadow shapes need remaking
 var baking := false
-var ground_big: Texture2D
-var ground_fine: Texture2D
-var ground_grit: Texture2D
+var cover: Texture2D      # where there's grass, gravel and tarmac, for the ground's shader
+const MARGIN := 1         # cells painted round each tile
+var ground_mats := []     # the ground's material: colour, height
+var compose_shader: Shader = preload("res://scripts/map_compose.gdshader")
 var normal_shader: Shader = preload("res://scripts/normal_from_height.gdshader")
 
 
@@ -47,8 +49,8 @@ func setup(m: BattleMap) -> void:
 		ready_drawn = true
 		Settings.stage("flat map shown (%s)" % Settings.summary())
 		return
-	Settings.stage("making ground textures")
-	await _make_ground_textures()
+	Settings.stage("making the ground")
+	_make_ground()
 	var all: Array = []
 	tiles_done = 0
 	for cx in ceili(float(BattleMap.W) / CHUNK.x):
@@ -100,46 +102,51 @@ func _build_occluders(y: int) -> void:
 	occluders[y] = list
 
 
-func _noise_tex(w: int, h: int, freq: float, octaves: int, seamless: bool, cellular: bool, ramp: Gradient) -> NoiseTexture2D:
-	var t := NoiseTexture2D.new()
-	t.width = w
-	t.height = h
-	t.seamless = seamless
-	var n := FastNoiseLite.new()
-	n.seed = map.rng.randi()
-	n.frequency = freq
-	n.fractal_octaves = octaves
-	if cellular:
-		n.noise_type = FastNoiseLite.TYPE_CELLULAR
-		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-	t.noise = n
-	t.color_ramp = ramp
-	t.generate_mipmaps = true
-	return t
+## The ground's materials, and the picture of what covers it: four pixels to a cell, red for grass,
+## green for gravel paths, blue for tarmac.
+func _make_ground() -> void:
+	const K := 4
+	var img := Image.create(BattleMap.W * K, BattleMap.H * K, true, Image.FORMAT_RGB8)
+	for pk in map.parks:
+		img.fill_rect(Rect2i(pk.position * K, pk.size * K), Color(1, 0, 0))
+		var mid: Vector2i = pk.get_center()
+		for path in [Rect2i(pk.position.x, mid.y - 1, pk.size.x, 2), Rect2i(mid.x - 1, pk.position.y, 2, pk.size.y)]:
+			img.fill_rect(Rect2i(path.position * K, path.size * K), Color(0, 1, 0))
+	for rd: Rect2 in map.roads:
+		img.fill_rect(Rect2i((rd.position / BattleMap.CELL * K).round(), (rd.size / BattleMap.CELL * K).round()), Color(0, 0, 1))
+	img.generate_mipmaps()
+	cover = ImageTexture.create_from_image(img)
+	for heights in [false, true]:
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/ground.gdshader")
+		mat.set_shader_parameter("cover", cover)
+		for t in ["earth", "grass", "gravel", "asphalt"]:
+			mat.set_shader_parameter(t, MapPainter.art("ground_" + t))
+		mat.set_shader_parameter("world_size", map.world_size())
+		mat.set_shader_parameter("relief", heights)
+		mat.set_shader_parameter("ground_height", MapPainter.GROUND)
+		ground_mats.append(mat)
 
 
-func _grad(cols: Array, offsets: Array) -> Gradient:
-	var g := Gradient.new()
-	g.set_color(0, cols[0])
-	g.set_color(1, cols[cols.size() - 1])
-	for i in range(1, cols.size() - 1):
-		g.add_point(offsets[i], cols[i])
-	return g
-
-
-func _make_ground_textures() -> void:
-	var big := _noise_tex(1280, 800, 0.006, 5, false, false,
-			_grad([Color(0.19, 0.18, 0.16), Color(0.3, 0.27, 0.23), Color(0.36, 0.33, 0.28), Color(0.44, 0.41, 0.35)], [0, 0.4, 0.6, 1]))
-	var fine := _noise_tex(512, 512, 0.045, 4, true, false,
-			_grad([Color(0, 0, 0, 0.32), Color(0, 0, 0, 0.0), Color(1, 0.95, 0.85, 0.09)], [0, 0.5, 1]))
-	var grit := _noise_tex(512, 512, 0.09, 1, true, true,
-			_grad([Color(1, 0.95, 0.85, 0.08), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.22)], [0, 0.45, 1]))
-	for t in [big, fine, grit]:
-		while t.get_image() == null:
-			await get_tree().process_frame
-	ground_big = big
-	ground_fine = fine
-	ground_grit = grit
+## A rectangle that works something out from a painted colour picture and height picture (each with
+## the margin round it) for the part inside the margin.
+func _worked_out(shader: Shader, colours: Texture2D, heights: Texture2D, size: Vector2i) -> ColorRect:
+	var full := Vector2(size) + Vector2.ONE * MARGIN * BattleMap.CELL * SCALE * 2.0
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("colour_tex", colours)
+	mat.set_shader_parameter("height_tex", heights)
+	mat.set_shader_parameter("from", Vector2.ONE * MARGIN * BattleMap.CELL * SCALE / full)
+	mat.set_shader_parameter("size", Vector2(size) / full)
+	if shader == compose_shader:
+		mat.set_shader_parameter("unit", Vector2.ONE * SCALE / full)
+		mat.set_shader_parameter("per_unit", MapPainter.PER_UNIT)
+	else:
+		mat.set_shader_parameter("texel", Vector2.ONE / full)
+	var r := ColorRect.new()
+	r.size = Vector2(size)
+	r.material = mat
+	return r
 
 
 func _tile_cells(k: Vector2i, size := CHUNK) -> Rect2i:
@@ -153,49 +160,36 @@ func _bake(keys: Array) -> void:
 	for k in keys:
 		var rect := _tile_cells(k, CHUNK)
 		var size := Vector2i(Vector2(rect.size * BattleMap.CELL) * SCALE)
-		var vp := _viewport(size)
+		var wide := size + Vector2i(Vector2.ONE * MARGIN * BattleMap.CELL * SCALE * 2.0)
+		var vp := _viewport(wide)
 		vp.add_child(_painter(MapPainter.new(), rect))
-		var hvp: SubViewport = null
-		if use_normals:
-			hvp = _viewport(size)
-			hvp.add_child(_painter(HeightPainter.new(), rect))
-		jobs.append([k, vp, rect, hvp, null])
+		var hvp := _viewport(wide)
+		hvp.add_child(_painter(HeightPainter.new(), rect))
+		jobs.append({"key": k, "rect": rect, "size": size, "paint": vp, "heights": hvp})
 	Settings.stage(_where + ": drawing colour tiles")
 	await RenderingServer.frame_post_draw
 	Settings.stage(_where + ": colour tiles drawn")
-	# second pass: turn each tile's height and colour into a normal map
+	# second pass: put each tile's colours and heights together, and work out its normal map
 	for j in jobs:
-		if not use_normals:
-			break
-		var vp: SubViewport = j[1]
-		var hvp: SubViewport = j[3]
-		var nvp := _viewport(vp.size)
-		var mat := ShaderMaterial.new()
-		mat.shader = normal_shader
-		mat.set_shader_parameter("height_tex", hvp.get_texture())
-		mat.set_shader_parameter("albedo_tex", vp.get_texture())
-		mat.set_shader_parameter("texel", Vector2(1.0 / vp.size.x, 1.0 / vp.size.y))
-		var rect_node := ColorRect.new()
-		rect_node.size = Vector2(vp.size)
-		rect_node.material = mat
-		nvp.add_child(rect_node)
-		j[4] = nvp
-	if use_normals:
-		await RenderingServer.frame_post_draw
-		Settings.stage(_where + ": normal maps drawn")
+		j.final = _viewport(j.size)
+		j.final.add_child(_worked_out(compose_shader, j.paint.get_texture(), j.heights.get_texture(), j.size))
+		if use_normals:
+			j.normals = _viewport(j.size)
+			j.normals.add_child(_worked_out(normal_shader, j.paint.get_texture(), j.heights.get_texture(), j.size))
+	await RenderingServer.frame_post_draw
+	Settings.stage(_where + ": shadows and normal maps drawn")
 	Settings.stage(_where + ": reading tiles back")
 	for j in jobs:
-		var vp: SubViewport = j[1]
-		var img := vp.get_texture().get_image()
+		var img: Image = j.final.get_texture().get_image()
 		img.generate_mipmaps()
 		var tex := CanvasTexture.new()
 		tex.diffuse_texture = ImageTexture.create_from_image(img)
 		if use_normals:
-			var nimg: Image = j[4].get_texture().get_image()
+			var nimg: Image = j.normals.get_texture().get_image()
 			nimg.generate_mipmaps()
 			tex.normal_texture = ImageTexture.create_from_image(nimg)
 		tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		var k: Vector2i = j[0]
+		var k: Vector2i = j.key
 		var store: Dictionary = sprites
 		var spr: Sprite2D = store.get(k)
 		if spr == null:
@@ -203,69 +197,61 @@ func _bake(keys: Array) -> void:
 			spr.centered = false
 			spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			spr.scale = Vector2(1.0 / SCALE, 1.0 / SCALE)
-			var rect: Rect2i = j[2]
+			var rect: Rect2i = j.rect
 			spr.position = Vector2(rect.position * BattleMap.CELL)
 			add_child(spr)
 			store[k] = spr
 		spr.texture = tex
 		if "--debug-normals" in OS.get_cmdline_user_args():
 			spr.texture = tex.normal_texture  # test aid: show the normal maps themselves
-		vp.queue_free()
-		if use_normals:
-			j[3].queue_free()
-			j[4].queue_free()
+		for vp in ["paint", "heights", "final", "normals"]:
+			if j.has(vp):
+				j[vp].queue_free()
 
 
 ## Repair patches. Phones' graphics drivers crashed when off-screen drawing surfaces were
 ## made and freed over and over mid-battle (twice, both times while a repair was being
 ## drawn), so one set is made when the map is ready and reused for every repair: paint the
 ## patch into it, then copy the result into plain images for the patch's sprite.
-var kit := {}  # colour / height / normal viewports and the painters' parent nodes
+var kit := {}  # the viewports: paint, heights, final (the two put together) and normals
 var patches_done := 0
 
 
 func _make_patch_kit() -> void:
 	var size := Vector2i(Vector2(PATCH * BattleMap.CELL) * SCALE)
-	var vp := _viewport(size)
-	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	kit = {"vp": vp, "hvp": null, "nvp": null}
+	var wide := size + Vector2i(Vector2.ONE * MARGIN * BattleMap.CELL * SCALE * 2.0)
+	kit = {"paint": _viewport(wide), "heights": _viewport(wide), "final": _viewport(size)}
+	kit.final.add_child(_worked_out(compose_shader, kit.paint.get_texture(), kit.heights.get_texture(), size))
 	if use_normals:
-		var hvp := _viewport(size)
-		hvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		var nvp := _viewport(size)
-		nvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		var mat := ShaderMaterial.new()
-		mat.shader = normal_shader
-		mat.set_shader_parameter("height_tex", hvp.get_texture())
-		mat.set_shader_parameter("albedo_tex", vp.get_texture())
-		mat.set_shader_parameter("texel", Vector2(1.0 / size.x, 1.0 / size.y))
-		var rect_node := ColorRect.new()
-		rect_node.size = Vector2(size)
-		rect_node.material = mat
-		nvp.add_child(rect_node)
-		kit.hvp = hvp
-		kit.nvp = nvp
+		kit.normals = _viewport(size)
+		kit.normals.add_child(_worked_out(normal_shader, kit.paint.get_texture(), kit.heights.get_texture(), size))
+	for vp in kit.values():
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _bake_patch(k: Vector2i) -> void:
 	var rect := _tile_cells(k, PATCH)
-	var vp: SubViewport = kit.vp
-	var hvp: SubViewport = kit.hvp
-	var nvp: SubViewport = kit.nvp
+	var vp: SubViewport = kit.final
+	var nvp: SubViewport = kit.get("normals")
 	var painter := _painter(MapPainter.new(), rect)
-	vp.add_child(painter)
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var hpainter: MapPainter = null
-	if hvp != null:
-		hpainter = _painter(HeightPainter.new(), rect)
-		hvp.add_child(hpainter)
-		hvp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	kit.paint.add_child(painter)
+	kit.paint.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# (its heights a frame later, so no frame has both to draw)
 	Settings.stage(_where + ": drawing")
 	await RenderingServer.frame_post_draw
+	if not is_instance_valid(vp):
+		return
+	var hpainter := _painter(HeightPainter.new(), rect)
+	kit.heights.add_child(hpainter)
+	kit.heights.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(vp):
+		return
+	Settings.stage(_where + ": putting it together")
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if nvp != null:
-		Settings.stage(_where + ": drawing its normal map")
 		nvp.render_target_update_mode = SubViewport.UPDATE_ONCE
-		await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
 	if not is_instance_valid(vp):
 		return  # the battle was left mid-repair
 	Settings.stage(_where + ": copying it into images")
@@ -275,8 +261,7 @@ func _bake_patch(k: Vector2i) -> void:
 	if nvp != null:
 		tex.normal_texture = ImageTexture.create_from_image(nvp.get_texture().get_image())
 	painter.queue_free()
-	if hpainter != null:
-		hpainter.queue_free()
+	hpainter.queue_free()
 	var spr: Sprite2D = patches.get(k)
 	if spr == null:
 		spr = Sprite2D.new()
@@ -309,12 +294,16 @@ func _viewport(size: Vector2i) -> SubViewport:
 
 func _painter(p: MapPainter, rect: Rect2i) -> MapPainter:
 	p.map = map
-	p.cells = rect
-	p.ground_big = ground_big
-	p.ground_fine = ground_fine
-	p.ground_grit = ground_grit
+	p.cells = rect.grow(MARGIN)
 	p.scale = Vector2(SCALE, SCALE)
-	p.position = -Vector2(rect.position * BattleMap.CELL) * SCALE
+	p.position = -Vector2(p.cells.position * BattleMap.CELL) * SCALE
+	# the bare ground, behind everything the painter draws. (Its corners are map positions: the shader goes by them.)
+	var ground := Polygon2D.new()
+	var r := Rect2(Vector2(p.cells.position * BattleMap.CELL), Vector2(p.cells.size * BattleMap.CELL))
+	ground.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	ground.material = ground_mats[1 if p.relief else 0]
+	ground.show_behind_parent = true
+	p.add_child(ground)
 	return p
 
 

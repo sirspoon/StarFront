@@ -18,8 +18,15 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 ## Code
 - Scenes are built in code from `scenes/main.tscn` -> `scripts/main.gd`, so there is little to edit in
   the editor. Classes use `class_name`. Map units: 1 cell = 16 px.
-- The art is placeholder, drawn with `_draw()`. Real sprites are expected to replace `Soldier._draw`
-  and the map drawing later (see the style guide).
+- Soldiers, vehicles and the things on the map are baked from 3D models in Python (see Sprites below); the rest is drawn with `_draw()`.
+- How the map gets its look: `MapPainter` paints the colours and `HeightPainter` (the same code with `relief` on) paints how high
+  everything stands, each with a cell of margin; `scripts/map_compose.gdshader` puts them together with sun shadows, shaded corners
+  and slopes. `Roofs` does the same for each roof. So anything new must be drawn in both: use `_sprite`, `_slab`, `_stain` and the
+  other helpers, which do it, or check `relief`. Heights are map units (`MapPainter.height`, up to about 15; walls 11).
+  The bare ground is `scripts/ground.gdshader`, blending the pictures from `python3 tools/make_ground.py [preview.png]`
+  (needs numpy, scipy, pillow; also makes the roofing) by a cover map from `MapView._make_ground`.
+  Props are `python3 tools/sprites/bake.py scenery` (`tools/sprites/scenery.py`, seconds): it packs `sprites/scenery.png` and
+  `scenery_h.png` (heights) and writes `scripts/scenery.gd` (where each is). Don't edit that file by hand.
 - The map is painted by `MapPainter` into 20x20-cell tiles at 2x resolution (`MapView`), repainted when
   `BattleMap.cells_changed` fires. Painting must stay deterministic per cell (hash-seeded), so a
   repaint only changes what was destroyed. Damage repaints 5x5-cell patches laid over the tiles,

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.29 (2026-12-23)
+- The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
+  worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.
+- About 60 things on the map are now baked from 3D models, like the vehicles: sandbags, rubble, crates, barrels, furniture,
+  hedges and bushes, barbed wire, statues, factory machines, chimneys, wagons, and wrecks that match the real vehicles.
+- Everything on the map has a height, so walls, rubble and roofs cast shadows the same way the soldiers do, corners and
+  craters are shaded, and slopes catch the light.
+- Roofs are laid slates, clay tiles, rusting iron, tarred felt and lead, stained and patched, with torn edges round holes.
+- Blast marks are soft, streaked soot instead of hard-edged blobs.
+- For looks only: cover, sight and movement are as before. Loading and repairs after damage take about as long as before
+  (measured without a graphics card); graphics memory in the test battle went from 330 to 362 MB.
+- Fixed the plain map (`bake=0`), which stopped drawing at the first window, bush, hedge, wire or trench.
+
 ## v1.28 (2026-12-23)
 - Damage can be a fraction of a wound (or of a vehicle's hull point), so weapons, armour and fires can be tuned in small
   steps. Guns, blades and blasts do what they did before.
