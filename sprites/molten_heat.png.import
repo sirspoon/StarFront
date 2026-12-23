@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d15wvw2emq3x4"
-path="res://.godot/imported/crater.png-545380a8e81d1df963785f1f7ab24050.ctex"
+uid="uid://de4olyon28olu"
+path="res://.godot/imported/molten_heat.png-eef233d3a518c87f7ddb2f954a5f1790.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/crater.png"
-dest_files=["res://.godot/imported/crater.png-545380a8e81d1df963785f1f7ab24050.ctex"]
+source_file="res://sprites/molten_heat.png"
+dest_files=["res://.godot/imported/molten_heat.png-eef233d3a518c87f7ddb2f954a5f1790.ctex"]
 
 [params]
 

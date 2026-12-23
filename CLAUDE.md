@@ -145,7 +145,7 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   killed by each side's strikes.
 - `--perf-support` (with `--autotest --fixed-fps 30`, under xvfb; `--perf-open` for open ground) sends a gunship and then
   the rods down with the camera on them and prints frame times before, during and after each. Runs vary: compare several.
-- Molten craters: `python3 tools/make_craters.py [preview.png]` (needs numpy, scipy, pillow) makes `sprites/crater*.png`
+- Molten ground: `python3 tools/make_molten.py [preview.png]` (needs numpy, scipy, pillow) makes `sprites/molten*.png`
   (crust, normal map, and the heat map read by `scripts/molten_glow.gdshader`).
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times

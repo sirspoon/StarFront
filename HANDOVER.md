@@ -24,8 +24,8 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
   - Test aids: `--log-draws`, `--live-roofs`, `--hide-patches`, `--hide-particles`, `--gallery-packed`.
 
 - **Airstrikes (v1.24)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
-  the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); molten craters are baked
-  pictures plus a glow shader.
+  the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); the molten scar is a baked
+  strip plus a glow shader.
 
 ## Key findings
 - In GL Compatibility only rectangles batch: every circle, thick line or polygon is its own draw call, so

@@ -5,7 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
-- Smoother airstrikes, with billowing explosions, and orbital rods that leave cracked molten craters which cool to black
+- Smoother airstrikes, with billowing explosions, and orbital rods that leave a cracked molten scar which cools to black
 - Menus that fit the screen and scroll properly, with quicker buttons in Options
 - Kneeling men have proper poses; the Pyre Warden's fuel tanks are orange
 - Close combat troops have their own look; heavy guns and mortars are carried until they're set up

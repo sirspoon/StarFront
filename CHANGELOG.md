@@ -36,13 +36,13 @@
 - Test aids: `--test-insignias`, `--insignias=0`.
 - Airstrikes no longer stall the game. A strike is dozens of blasts in a second or so, and each used to
   bring its own shadow-casting light (over 20 at once), smoke and roof repaint. Now one light runs down
-  the line with the hits, one more glows over the row of craters, only the bigger blasts smoke, a hit
+  the line with the hits, one more glows over the ground they melt, only the bigger blasts smoke, a hit
   building's roof is repainted once the blasts stop (with its image work on another thread), and walls'
   shadow shapes are remade once a frame. What the graphics card needs for a strike is built while the
   battle loads, not at the first strike.
-- The Sworn bombardment's molten ground redrawn: a row of craters of broken slag plates, molten rock
-  glowing in the cracks between them, cooling from yellow through red, from the rim inwards, to black
-  crust that stays for the rest of the battle (`tools/make_craters.py` makes the pictures).
+- The Sworn bombardment's molten ground redrawn: one ragged scar of broken slag plates, molten rock
+  glowing in the cracks between them, cooling from yellow through red, from the edges inwards, to black
+  crust that stays for the rest of the battle (`tools/make_molten.py` makes the pictures).
 - Strikes' explosions billow (soft fire and dust) instead of being flat discs.
 - Test aid: `--perf-support` prints frame times before, during and after each kind of strike.
 

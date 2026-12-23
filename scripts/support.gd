@@ -4,13 +4,13 @@ extends Node2D
 ## - the Legion's Kestrel gunship: a strafing run straight down the line a few seconds after
 ##   the call, cannon fire and rockets raking it (5 a battle, 60 s apart);
 ## - the Sworn's Oathfall bombardment: ten seconds after the call, a row of tungsten rods from
-##   orbit lands along the line, each a huge blast that leaves a molten crater, cooling over the
+##   orbit lands along the line, each a huge blast that leaves a molten scar, cooling over the
 ##   next minute to black glass that stays (3 a battle, 90 s apart).
 ## Both hit whoever is there, friend or foe. The computer calls them on knots of the enemy,
 ## clear of its own men. Strikes on the way are marked on the map for both sides.
 ## A strike is dozens of blasts in a second or so, so they share: one light runs along the line
-## with the hits (not one each), one more glows over the whole row of craters, and the craters
-## are pictures (tools/make_craters.py) drawn as two batches: the crust, then the heat in it.
+## with the hits (not one each), one more glows over the whole scar, and the scar is
+## one strip of a picture (tools/make_molten.py) drawn twice: the crust, then the heat in it.
 
 const KINDS := {
 	"gunship": {"name": "Kestrel gunship", "uses": 5, "cooldown": 60.0, "first": 40.0, "delay": 4.0, "max_len": 440.0,
@@ -20,7 +20,7 @@ const KINDS := {
 		"rods": 8, "rod": {"blast": 46.0, "dmg": 4, "ap": 0.95, "pen": 10, "vdmg": 8, "wall": 220.0, "supp": 70.0}},
 }
 const GUNSHIP_SPEED := 340.0
-const COOLING := 55.0  # seconds a crater takes to go cold
+const COOLING := 55.0  # seconds a scar takes to go cold
 const ROD_FALL := 0.25  # seconds a rod is seen streaking straight down before it hits
 
 var main: Node
@@ -28,17 +28,17 @@ var kind := ["gunship", "orbital"]  # per team
 var left := [0, 0]                  # calls left
 var wait := [0.0, 0.0]              # seconds until the next is ready
 var strikes: Array = []             # called: {team, kind, a, b, t (s since called)}
-var molten: Array = []              # craters: {pos, r, t (s since struck), seed (0-1), look (0-3)}
+var molten: Array = []              # scars: {a, dir, len (as far as the rods have landed), t (s since the last), from (0-1, where on the strip)}
 var planes: Array = []              # gunships in flight: {from, dir, s, len, a, b, team, fired, rockets}
 var falling: Array = []             # rods on the way down: {pos, t, team}
 var kills := [0, 0]                 # test aid: men killed by each side's support
 var ai_think := 0.0
 var hit_lights: Array = []          # per team: the light that follows a strike's hits down the line
 var hit_e := [0.0, 0.0]             # and how bright it is now
-var glow_lights: Array = []         # per team: the glow over its latest row of craters
+var glow_lights: Array = []         # per team: the glow over its latest scar
 var glow_t := [99.0, 99.0]          # and how long that has been cooling
-var crust: Craters
-var glow: Craters
+var crust: Scars
+var glow: Scars
 
 
 var sky: SkyLayer
@@ -52,23 +52,28 @@ class SkyLayer:
 		sup.draw_sky(self)
 
 
-## The craters, all in one batch: the crust (lit like the ground), or the heat glowing in it.
-class Craters:
+## The molten scars: the crust (lit like the ground), or the heat glowing in it. Each is one stretch
+## of a strip that repeats along its length, growing down the line as the rods land.
+class Scars:
 	extends Node2D
+	const LONG := 480.0  # map units the strip covers before it repeats
+	const WIDE := 120.0
 	var sup: Support
 	var tex: Texture2D
 	var hot := false
 
 	func _draw() -> void:
-		var cell := tex.get_size() * 0.5  # four craters to the sheet
 		for mo in sup.molten:
 			var heat := pow(clampf(1.0 - float(mo.t) / COOLING, 0.0, 1.0), 1.3)
 			if hot and heat <= 0.0:
 				continue
-			var r: float = mo.r * 2.0  # (the picture reaches two crater radii from the middle)
-			var k: int = mo.look
-			draw_texture_rect_region(tex, Rect2(mo.pos - Vector2(r, r), Vector2(r, r) * 2.0), Rect2(Vector2(k % 2, k / 2) * cell, cell),
-					Color(heat, mo.seed, clampf(1.0 - float(mo.t) / 0.6, 0.0, 1.0)) if hot else Color.WHITE)
+			var size := Vector2(mo.len + WIDE, WIDE) * float(mo.scale)  # (half its width of room past each end)
+			var px := tex.get_size()
+			draw_set_transform(mo.a, mo.dir.angle())
+			draw_texture_rect_region(tex, Rect2(Vector2(-WIDE * 0.5 * mo.scale, -size.y * 0.5), size),
+					Rect2(mo.from * px.x, 0, (mo.len + WIDE) / LONG * px.x, px.y),
+					Color(heat, mo.from, (mo.len + WIDE) / LONG, clampf(1.0 - float(mo.t) / 0.5, 0.0, 1.0)), false, false)
+		draw_set_transform(Vector2.ZERO)
 
 
 func setup(m: Node) -> void:
@@ -80,20 +85,23 @@ func setup(m: Node) -> void:
 	sky.z_index = 30
 	if main.map_view.enabled:
 		var pic := CanvasTexture.new()
-		pic.diffuse_texture = preload("res://sprites/crater.png")
-		pic.normal_texture = preload("res://sprites/crater_n.png")
-		crust = _craters(pic)
-		glow = _craters(preload("res://sprites/crater_heat.png"))
+		pic.diffuse_texture = preload("res://sprites/molten.png")
+		pic.normal_texture = preload("res://sprites/molten_n.png")
+		var heat := preload("res://sprites/molten_heat.png")
+		crust = _scars(pic, preload("res://scripts/molten.gdshader"))
+		crust.material.set_shader_parameter("heat_tex", heat)
+		glow = _scars(heat, preload("res://scripts/molten_glow.gdshader"))
 		glow.hot = true
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://scripts/molten_glow.gdshader")
-		glow.material = mat
 	add_child(sky)
 	_arm()
 
 
-func _craters(tex: Texture2D) -> Craters:
-	var c := Craters.new()
+func _scars(tex: Texture2D, shader: Shader) -> Scars:
+	var c := Scars.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	c.material = mat
+	c.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	c.sup = self
 	c.tex = tex
 	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -191,14 +199,14 @@ var warm := 0  # frames of warming up done
 
 ## The graphics card builds each new kind of drawing the first time it's asked for, which stalled
 ## the first strike of a battle for a moment. So while the battle is being set up, draw a speck of
-## a crater under a faint strike light in the middle of the view.
+## a scar under a faint strike light in the middle of the view.
 func _warm_up() -> void:
 	if crust == null or warm > 4 or not main.map_view.ready_drawn:
 		return
 	warm += 1
 	var at: Vector2 = main.camera.get_screen_center_position()
 	if warm == 1:
-		molten.append({"pos": at, "r": 0.5, "t": COOLING * 0.9, "seed": 0.0, "look": 0})
+		molten.append({"a": at, "dir": Vector2.RIGHT, "len": 0.0, "t": COOLING * 0.9, "from": 0.0, "scale": 0.01})
 		if main.light_fx.enabled_fx and main.light_fx.tex != null:
 			_make_lights()
 			for l in [hit_lights[0], glow_lights[0]]:
@@ -299,11 +307,12 @@ func _drop_rods(s: Dictionary) -> void:
 	var n: int = k.rods
 	# evenly spaced from one end of the line to the other (a short line packs them close), and
 	# they walk down it fast, one after another
+	var scar := {"a": s.a, "dir": (s.b - s.a).normalized(), "len": 0.0, "t": 0.0, "from": randf(), "scale": 1.0}
 	for i in n:
 		var f := float(i) / maxf(1.0, n - 1)
-		falling.append({"pos": s.a.lerp(s.b, f), "t": ROD_FALL + 0.09 * i, "team": s.team})
+		falling.append({"pos": s.a.lerp(s.b, f), "t": ROD_FALL + 0.09 * i, "team": s.team, "scar": scar})
 	if main.light_fx.enabled_fx and main.light_fx.tex != null and main.map_view.enabled:
-		# one long glow laid over the whole row, lit when the first rod lands
+		# one long glow laid over the whole scar, lit when the first rod lands
 		if glow_lights.is_empty():
 			_make_lights()
 		var gl: PointLight2D = glow_lights[s.team]
@@ -320,8 +329,11 @@ func _rod_lands(r: Dictionary) -> void:
 	if main.effects_visible_at(p):
 		main.effects.debris(p, 18)
 	_light_hit(r.team, p, 3.4, 300.0)
-	var aside := Vector2.from_angle(randf() * TAU) * randf() * 6.0  # so the row isn't ruler-straight
-	molten.append({"pos": p + aside, "r": randf_range(27.0, 33.0), "t": 0.0, "seed": randf(), "look": molten.size() % 4})
+	var scar: Dictionary = r.scar
+	if not molten.has(scar):
+		molten.append(scar)
+	scar.len = p.distance_to(scar.a)
+	scar.t = 0.0
 	glow_t[r.team] = 0.0
 
 
