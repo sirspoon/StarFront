@@ -479,8 +479,7 @@ func tick(dt: float, now: float) -> void:
 			# smoke from the hurt hull: grey at first, thick and black when it's badly hurt
 			var bad := hp < max_hp * 0.35
 			var back := -Vector2.from_angle(facing) * length * 0.25
-			main.effects.puff(position + back + Vector2(randf_range(-6, 6), randf_range(-6, 6)),
-					Color(0.1, 0.09, 0.08) if bad else Color(0.3, 0.29, 0.27), 11.0 if bad else 7.0)
+			main.smoke.burst("wreck" if bad else "hit", position + back, 1, 0.75 if bad else 0.6)
 		if visible and moving:
 			main.effects.puff(position - Vector2.from_angle(facing) * length * 0.5, Color(0.45, 0.4, 0.33), 7.0)
 	if visible:
@@ -906,7 +905,8 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 
 ## A burnt-out wreck: the baked burnt hull, its turret knocked askew.
 func _draw_sprite_wreck(L: float) -> void:
-	draw_circle(Vector2.ZERO, L * 0.75, Color(0.03, 0.03, 0.02, 0.35))
+	if main._dot_tex != null:  # scorched ground, fading out
+		draw_texture_rect(main._dot_tex, Rect2(-Vector2(L, L), Vector2(L, L) * 2.0), false, Color(0.03, 0.03, 0.02, 0.6))
 	draw_texture_rect(sprite_tex(vkind + "_wreck"), spr.hull, false)
 	if spr.has("turret") and spr.get("wreck_turret", true):
 		var tex := sprite_tex(vkind + "_wreck_turret")

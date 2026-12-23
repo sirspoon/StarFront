@@ -37,7 +37,7 @@ var heavy_set_time := [0.0, 0.0]  # ...and of those, set up
 var light_fx: LightFX
 var sfx: Sfx
 var fire_sound_at := {}  # shooter+weapon -> time its burst sound last started
-var smokes: Array = []  # lingering smoke emitters [node, time left]
+var smoke: Smoke  # all the smoke and dust, and the wind that carries it
 var decals: Node2D
 var units_layer: Node2D
 var overlay: Node2D
@@ -47,7 +47,7 @@ var hud: HUD
 var soldiers: Array[Soldier] = []
 var squads: Array[Squad] = []
 var ais: Array[AICommander] = []
-var fire_lights: Array = []  # [PointLight2D, base energy, phase]
+var fire_lights: Array = []  # [PointLight2D, base energy, phase, seconds left (INF: burns for good), of how many, flames]
 
 var player_team := 0
 var factions := ["legion", "sworn"]
@@ -234,6 +234,8 @@ func _ready() -> void:
 			WheelsTest.run(self)
 		if "--demo-wheels" in args:
 			WheelsTest.demo(self)
+		if "--demo-smoke" in args:
+			_demo_smoke.call_deferred()
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
@@ -791,6 +793,23 @@ func _gallery_vehicles() -> void:
 
 
 ## Test aid: set alight everything that will burn near --shot-at (or the map centre).
+## Test aid: a wall of smoke grenades landing beside a fire a second in (--shot-at=x,y), to look at
+## the smoke lit and drifting.
+func _demo_smoke() -> void:
+	var at := Vector2(1290, 700)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	add_fire(at + Vector2(-70, 40))
+	while time < 1.0:
+		camera.position = at  # (for filming it with --write-movie)
+		camera.zoom = Vector2(shot_zoom, shot_zoom)
+		await get_tree().process_frame
+	for k in 6:
+		grenades._burst({"kind": "smoke", "to": at + Vector2(0, (k - 2.5) * 25.0), "thrower": null})
+
+
 func _demo_burn() -> void:
 	var at := Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5
 	for a in OS.get_cmdline_user_args():
@@ -1302,7 +1321,7 @@ func _perf_support() -> void:
 				out.append("%s mean %.1f p95 %.1f max %.1f" % [["frame", "game", "draw", "copy", "calls", "lights"][k], sum / n, col[int(n * 0.95)], col[-1]])
 			var worst: Array = rows.map(func(r): return r[0])
 			print("PERF worst at frame %d of %d" % [worst.find(worst.max()), n])
-			print("PERF %s %s: %s; patches %d smokes %d" % [kd, part, " | ".join(out), map_view.patches_done, smokes.size()])
+			print("PERF %s %s: %s; patches %d smokes %d" % [kd, part, " | ".join(out), map_view.patches_done, smoke.puffs.size()])
 	get_tree().quit()
 
 
@@ -1368,6 +1387,9 @@ func _build_world(seed_value: int) -> void:
 	map_view.z_index = -10
 	add_child(map_view)
 	map_view.setup(map)
+	smoke = Smoke.new()
+	add_child(smoke)
+	smoke.setup(self, seed_value)
 	if map_view.enabled:
 		roofs = Roofs.new()
 		add_child(roofs)
@@ -1407,6 +1429,7 @@ func _build_world(seed_value: int) -> void:
 	add_child(cover_view)
 	cover_view.setup(self)
 	_add_fires()
+	smoke.warm_up()
 	light_fx = LightFX.new()
 	light_fx.z_index = 6
 	add_child(light_fx)
@@ -1469,7 +1492,8 @@ var _dot_tex: GradientTexture2D
 var _light_tex: GradientTexture2D
 
 
-func add_fire(p: Vector2) -> void:
+## A fire that burns for dur seconds, dying down over the last part, or for good.
+func add_fire(p: Vector2, dur := INF) -> void:
 	if _dot_tex == null:
 		_dot_tex = _soft_dot(64)
 	if _light_tex == null:
@@ -1488,9 +1512,8 @@ func add_fire(p: Vector2) -> void:
 	light.shadow_filter = Light2D.SHADOW_FILTER_PCF5
 	light.shadow_color = Color(0, 0, 0, minf(0.95, 0.7 + (Settings.light_boost() - 1.0) * 0.15))
 	add_child(light)
-	fire_lights.append([light, minf(1.6 * Settings.light_boost(), 4.0), randf() * TAU])
-
 	var fire := SimpleParticles.new()
+	fire_lights.append([light, minf(1.6 * Settings.light_boost(), 4.0), randf() * TAU, dur, dur, fire])
 	fire.texture = dot
 	fire.position = p
 	fire.amount = 40
@@ -1507,27 +1530,8 @@ func add_fire(p: Vector2) -> void:
 	fire.z_index = 4
 	add_child(fire)
 
-	var smoke := SimpleParticles.new()
-	smoke.texture = dot
-	smoke.position = p
-	smoke.amount = 50
-	smoke.lifetime = 5.0
-	smoke.preprocess = 5.0
-	smoke.emission_radius = 8.0
-	smoke.direction = Vector2(0.4, -1)
-	smoke.spread = 20.0
-	smoke.gravity = Vector2(10, -8)
-	smoke.velocity_min = 12.0
-	smoke.velocity_max = 22.0
-	smoke.scale_min = 0.5
-	smoke.scale_max = 0.9
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.3))
-	curve.add_point(Vector2(1, 1.6))
-	smoke.scale_curve = curve
-	smoke.color_ramp = _ramp([Color(0.15, 0.13, 0.12, 0.0), Color(0.15, 0.13, 0.12, 0.55), Color(0.3, 0.29, 0.28, 0)])
-	smoke.z_index = 5
-	add_child(smoke)
+	if dur == INF:
+		smoke.add("fire", p)  # (a burning vehicle has a thicker plume of its own)
 
 
 func _add_ash() -> void:
@@ -1537,14 +1541,14 @@ func _add_ash() -> void:
 	ash.lifetime = 9.0
 	ash.preprocess = 9.0
 	ash.emission_rect = Vector2(1100, 700)
-	ash.direction = Vector2(1, 0.6)
+	ash.direction = smoke.wind
 	ash.spread = 25.0
-	ash.gravity = Vector2(4, 6)
+	ash.gravity = smoke.wind * 0.6
 	ash.velocity_min = 6.0
 	ash.velocity_max = 18.0
 	ash.scale_min = 0.15
 	ash.scale_max = 0.35
-	ash.color = Color(0.85, 0.82, 0.78, 0.55)
+	ash.color = Color(0.66, 0.64, 0.62, 0.55)
 	ash.z_index = 7
 	camera.add_child(ash)
 
@@ -1757,16 +1761,22 @@ func _process(dt: float) -> void:
 	if tap_pending and Time.get_ticks_msec() - tap_time >= DOUBLE_TAP_MS and Engine.get_process_frames() - tap_frame > 10:
 		tap_pending = false
 		_deselect_all()
-	for sm in smokes.duplicate():
-		sm[1] -= dt
-		if sm[1] <= 0.0:
-			smokes.erase(sm)
-			var node: SimpleParticles = sm[0]
-			node.emitting = false
-			get_tree().create_timer(6.5).timeout.connect(node.queue_free)
-	for fl in fire_lights:
+	for i in range(fire_lights.size() - 1, -1, -1):
+		var fl: Array = fire_lights[i]
 		fl[2] += dt * 9.0
-		fl[0].energy = fl[1] + sin(fl[2]) * 0.12 + randf() * 0.12
+		var full := 1.0
+		if fl[3] != INF:
+			if not paused:
+				fl[3] -= dt
+			if fl[3] <= 0.0:  # burnt out
+				fl[0].queue_free()
+				fl[5].emitting = false
+				fl[5].free_when_done = true
+				fire_lights.remove_at(i)
+				continue
+			full = minf(1.0, fl[3] / (fl[4] * 0.6))
+			fl[5].amount = ceili(40.0 * full)
+		fl[0].energy = (fl[1] + sin(fl[2]) * 0.12 + randf() * 0.12) * full
 	if deploying:
 		_deploy_snap()
 	if (paused or deploying) and started:
@@ -2488,7 +2498,7 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 			e.set_alight(float(w.burn) * harm, shooter)
 
 
-var burning := {}       # cell -> {t: seconds left, nodes: [fire, smoke], light}
+var burning := {}       # cell -> {t: seconds left, nodes: [fire], smoke, light}
 var burn_timer := 0.0
 var demo_burn_at = null  # test aid
 const MAX_BURNING := 24
@@ -2500,9 +2510,10 @@ func ignite(c: Vector2i) -> void:
 	if burning.has(c) or burning.size() >= (8 if phone else MAX_BURNING) or not map.flammable(c):
 		return
 	var p := map.center_of(c)
-	var entry := {"t": randf_range(18.0, 35.0), "nodes": [], "light": null}
+	var entry := {"t": randf_range(18.0, 35.0), "nodes": [], "smoke": null, "light": null}
 	if map_view.enabled:
 		entry.nodes = _small_fire(p)
+		entry.smoke = smoke.add("fire", p, INF, 0.55)
 		if not phone and burning.values().filter(func(e): return e.light != null).size() < 6:
 			var l := PointLight2D.new()
 			l.texture = _light_tex if _light_tex != null else _soft_dot(256)
@@ -2539,24 +2550,7 @@ func _small_fire(p: Vector2) -> Array:
 	fire.z_index = 4
 	fire.emitting = true
 	add_child(fire)
-	var smoke := SimpleParticles.new()
-	smoke.texture = _dot_tex
-	smoke.position = p
-	smoke.amount = 14
-	smoke.lifetime = 3.5
-	smoke.emission_radius = 5.0
-	smoke.direction = Vector2(0.4, -1)
-	smoke.spread = 20.0
-	smoke.gravity = Vector2(8, -6)
-	smoke.velocity_min = 8.0
-	smoke.velocity_max = 16.0
-	smoke.scale_min = 0.3
-	smoke.scale_max = 0.6
-	smoke.color_ramp = _ramp([Color(0.15, 0.13, 0.12, 0.0), Color(0.15, 0.13, 0.12, 0.45), Color(0.3, 0.29, 0.28, 0)])
-	smoke.z_index = 5
-	smoke.emitting = true
-	add_child(smoke)
-	return [fire, smoke]
+	return [fire]
 
 
 var burn_deaths := 0  # test aid: men who burnt to death
@@ -2614,6 +2608,8 @@ func _update_burning(dt: float) -> void:
 			for nd in e.nodes:
 				nd.emitting = false
 				get_tree().create_timer(4.0).timeout.connect(nd.queue_free)
+			if e.smoke != null:
+				smoke.stop(e.smoke)
 			if e.light != null:
 				e.light.queue_free()
 			if map.get_t(c) == BattleMap.T.FLOOR:
@@ -2703,57 +2699,11 @@ func _shot_lights(muzzle: Vector2, end: Vector2, w: Dictionary) -> void:
 
 ## Smoke that keeps rising from a hit for a while afterwards.
 func add_smoke(pos: Vector2, duration: float, size: float) -> void:
-	if not map_view.enabled:
-		return
-	var sm := SimpleParticles.new()
-	sm.texture = _dot_tex if _dot_tex != null else _soft_dot(64)
-	sm.position = pos
-	sm.amount = int(14 + size * 8)
-	sm.lifetime = 6.0
-	sm.emission_radius = 6.0 * size
-	sm.direction = Vector2(0.4, -1)
-	sm.spread = 25.0
-	sm.gravity = Vector2(7, -6)
-	sm.velocity_min = 6.0
-	sm.velocity_max = 14.0
-	sm.scale_min = 0.35 * size
-	sm.scale_max = 0.7 * size
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.4))
-	curve.add_point(Vector2(1, 1.8))
-	sm.scale_curve = curve
-	sm.color_ramp = _ramp([Color(0.2, 0.19, 0.18, 0.0), Color(0.2, 0.19, 0.18, 0.45), Color(0.34, 0.33, 0.31, 0.0)])
-	sm.z_index = 5
-	add_child(sm)
-	smokes.append([sm, duration])
-	while smokes.size() > 18:
-		var old: SimpleParticles = smokes.pop_front()[0]
-		old.emitting = false
-		get_tree().create_timer(6.5).timeout.connect(old.queue_free)
+	smoke.add("hit", pos, duration, size)
 
 
 func _dust_burst(pos: Vector2, size: float) -> void:
-	if not map_view.enabled:
-		return
-	var d := SimpleParticles.new()
-	d.texture = _dot_tex if _dot_tex != null else _soft_dot(64)
-	d.position = pos
-	d.one_shot = true
-	d.amount = 26
-	d.lifetime = 2.6
-	d.emission_radius = 8.0
-	d.spread = 180.0
-	d.gravity = Vector2(4, -3)
-	d.velocity_min = 15.0
-	d.velocity_max = 45.0
-	d.damping = 25.0
-	d.scale_min = 0.4 * size
-	d.scale_max = 0.9 * size
-	d.color_ramp = _ramp([Color(0.5, 0.46, 0.4, 0.6), Color(0.45, 0.42, 0.38, 0.3), Color(0.4, 0.38, 0.35, 0.0)])
-	d.z_index = 5
-	d.emitting = true
-	add_child(d)
-	get_tree().create_timer(3.0).timeout.connect(d.queue_free)
+	smoke.burst("dust", pos, 14, size)
 
 
 func effects_visible_at(p: Vector2) -> bool:
@@ -2824,7 +2774,9 @@ func on_vehicle_destroyed(v: Vehicle, killer: Soldier) -> void:
 	sfx.play("explosion_big", v.position, 4.0 * size, 0.03)
 	light_fx.flash(v.position, Color(1.0, 0.55, 0.25), 3.2 * size, 240.0 * size, 1.3, true)
 	decals.add_scorch(v.position, 40.0)
-	add_fire(v.position + Vector2(randf_range(-6, 6), randf_range(-6, 6)))
+	# it blazes, burns out within a minute or so, and smokes for a while after
+	add_fire(v.position + Vector2(randf_range(-6, 6), randf_range(-6, 6)), randf_range(50.0, 70.0))
+	smoke.add("wreck", v.position, randf_range(130.0, 170.0), 0.5 + 0.5 * size)
 	for o in soldiers:
 		if o.is_alive() and not o.is_vehicle and o.team == v.team and o.position.distance_to(v.position) < 200.0:
 			o.morale -= 10.0 * o.nerve

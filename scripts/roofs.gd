@@ -50,28 +50,7 @@ func setup(m: Node) -> void:
 			if kind != "industry" and kind != "tavern" and not (kind == "home" and _hh(i, 1) < 0.35):
 				continue
 			for p in chimneys(i):
-				var sm := SimpleParticles.new()
-				sm.texture = main._dot_tex if main._dot_tex != null else main._soft_dot(64)
-				sm.position = p
-				sm.amount = 10
-				sm.lifetime = 5.0
-				sm.preprocess = 5.0
-				sm.emission_radius = 2.0
-				sm.direction = Vector2(0.6, -1)
-				sm.spread = 15.0
-				sm.gravity = Vector2(6, -4)
-				sm.velocity_min = 5.0
-				sm.velocity_max = 10.0
-				sm.scale_min = 0.25
-				sm.scale_max = 0.45
-				var curve := Curve.new()
-				curve.add_point(Vector2(0, 0.4))
-				curve.add_point(Vector2(1, 2.0))
-				sm.scale_curve = curve
-				sm.color_ramp = main._ramp([Color(0.3, 0.29, 0.28, 0.0), Color(0.32, 0.31, 0.3, 0.35), Color(0.4, 0.39, 0.38, 0.0)])
-				sm.z_index = 5
-				sm.emitting = true
-				main.add_child(sm)
+				main.smoke.add("chimney", p)
 
 
 ## Chimney stacks on building i's roof: two big ones on the works, one on taverns and on

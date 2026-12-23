@@ -32,6 +32,19 @@
   one standing up. Infantry (and Outriders) right on top of a man lying down hit and wound him about twice as often as
   before (from about 8 cells in). From further off, lying down is as good as it was.
 - Test aids: `--test-close` prints hits and wounds at several distances; `--no-close` turns the change off to compare.
+- Fixed the white glare that hung over the battlefield with the lights on. It was smoke: every see-through puff of a smoke
+  screen caught the light of nearby fires again on top of the last, until it burnt out to white. Smoke now takes only a
+  warm tinge from fires near it, and flames keep their own colour.
+- That was slow to draw too. In a test with six smoke grenades beside a fire (without a graphics card), the smoke added
+  about 290 ms to each frame before and 30 ms now.
+- Destroyed vehicles burn out within about a minute instead of lighting up the ground for the rest of the battle, and trail
+  a plume of black smoke that greys, thins and dies away over two or three minutes.
+- Every battle has a wind, from its own direction, and all smoke, dust and ash goes with it.
+- Smoke grenades pour out smoke from where they land for 17 seconds. It trails off downwind, spreading and thinning, and the
+  last of it blows away once the grenade is spent. What blocks sight follows the smoke, so think about the wind when you
+  throw one. It hides a longer strip than before, for a shorter time (about 22 seconds instead of 26).
+- The scorched ground round a wreck fades out instead of ending in a hard circle.
+- The performance readout counts fires as well as flashes, and puffs of smoke.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and

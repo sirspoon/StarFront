@@ -16,7 +16,9 @@ const AUTO_CARE := 24.0
 
 var main: Node
 var flying: Array = []   # {from, to, t, dur, kind, thrower}
-var screens: Array = []  # {pos, r, t, node}
+var screens: Array = []  # {pos, r, t: seconds left}
+## How long smoke stays thick enough to hide what's behind it once it has left the grenade.
+const THICK := 5.5
 var check := 0.0
 
 
@@ -87,17 +89,18 @@ func _process(dt: float) -> void:
 	for s in screens.duplicate():
 		s.t -= dt
 		s.r = minf(float(G.smoke.r), s.r + dt * 30.0)  # billows out over the first second or so
-		if s.t <= 7.0 and s.node != null and s.node.emitting:
-			s.node.emitting = false  # thins out and drifts away
 		if s.t <= 0.0:
 			screens.erase(s)
-			if s.node != null:
-				s.node.queue_free()
-	var circles: Array = []
+	# The grenade lies where it fell, pouring out smoke that trails away downwind and thins. Once it
+	# has burnt out the last of it blows away too.
+	var trails: Array = []
+	var wind: Vector2 = main.smoke.wind
 	for s in screens:
-		if s.t > 2.0:
-			circles.append([s.pos, s.r * (1.0 if s.t > 7.0 else s.t / 7.0)])
-	main.map.smoke_screens = circles
+		var age: float = float(G.smoke.duration) - s.t
+		var gone := maxf(0.0, age - float(G.smoke.burn))  # since it burnt out
+		if gone < THICK:
+			trails.append([s.pos + wind * gone, s.pos + wind * clampf(age - 0.8, gone, THICK), s.r * (1.0 - 0.4 * gone / THICK)])
+	main.map.smoke_screens = trails
 	check -= dt
 	if check > 0.0:
 		return
@@ -295,36 +298,9 @@ func _burst(g: Dictionary) -> void:
 					break
 		"smoke":
 			main.sfx.play("smoke", at)
-			screens.append({"pos": at, "r": 8.0, "t": float(G.smoke.duration), "node": _smoke_node(at)})
-
-
-func _smoke_node(at: Vector2) -> Node2D:
-	if not main.map_view.enabled:
-		return null
-	var sm := SimpleParticles.new()
-	sm.texture = main._dot_tex if main._dot_tex != null else main._soft_dot(64)
-	sm.position = at
-	sm.amount = 70
-	sm.lifetime = 7.0
-	sm.preprocess = 0.0
-	sm.emission_radius = 24.0
-	sm.direction = Vector2(0.5, -0.3)
-	sm.spread = 180.0
-	sm.gravity = Vector2(3, -1)
-	sm.velocity_min = 4.0
-	sm.velocity_max = 16.0
-	sm.damping = 2.0
-	sm.scale_min = 1.1
-	sm.scale_max = 1.9
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.5))
-	curve.add_point(Vector2(1, 1.6))
-	sm.scale_curve = curve
-	sm.color_ramp = main._ramp([Color(0.62, 0.62, 0.6, 0.0), Color(0.6, 0.6, 0.58, 0.8), Color(0.55, 0.55, 0.53, 0.0)])
-	sm.z_index = 5
-	sm.emitting = true
-	main.add_child(sm)
-	return sm
+			screens.append({"pos": at, "r": 8.0, "t": float(G.smoke.duration)})
+			main.smoke.burst("screen", at, 7)
+			main.smoke.add("screen", at, float(G.smoke.burn))
 
 
 func _draw() -> void:

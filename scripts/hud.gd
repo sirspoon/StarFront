@@ -1402,7 +1402,8 @@ func _update_perf_readout(dt: float) -> void:
 		"drawing men %.1f ms (%d redraws a second)" % [(main.draw_hud_us - perf_draw0) / n / 1000.0, int((main.draw_hud_n - perf_redraw0) / perf_t)],
 		"engine process %.1f ms   draw calls %d   triangles %dk" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)],
-		"lights %d   sun shadows %d   ground marks %d   men %d" % [main.light_fx.active.size(), shadows,
+		"lights %d + %d fires   smoke puffs %d   sun shadows %d   ground marks %d   men %d" % [main.light_fx.active.size(),
+				main.fire_lights.size() + main.burning.size(), main.smoke.puffs.size(), shadows,
 				main.decals.small.size() + main.decals.tracks.size() + main.decals.marks.size(), main.soldiers.size()],
 	]
 	perf_label.text = "\n".join(lines)

@@ -83,7 +83,7 @@ const THROW_RANGE := 150.0
 const GRENADES := {
 	"he": {"name": "Frag grenade", "blast": 20.0, "dmg": 1, "ap": 0.2, "pen": 2, "vdmg": 1, "supp": 30.0, "wall": 12.0},
 	"ap": {"name": "Tank-breaker charge", "blast": 7.0, "dmg": 3, "ap": 0.85, "pen": 9, "vdmg": 4, "supp": 15.0, "wall": 40.0},
-	"smoke": {"name": "Smoke grenade", "r": 42.0, "duration": 28.0},
+	"smoke": {"name": "Smoke grenade", "r": 38.0, "burn": 17.0, "duration": 28.0},
 }
 
 ## "heavy": true marks a heavy weapon gunner: it must be set up (next to cover or a window,

@@ -279,11 +279,7 @@ func _draw_sight(sq: Squad) -> void:
 				var t := map.get_t(cell)
 				if cell != start and (map.blocks(t) or t == BattleMap.T.HEDGE):
 					break
-				var smoked := false
-				for s in map.smoke_screens:
-					if p.distance_to(s[0]) < float(s[1]):
-						smoked = true
-				if smoked:
+				if map.in_smoke(p):
 					break
 				d += 8.0
 			pts.append(c + dir * minf(d, reach))
