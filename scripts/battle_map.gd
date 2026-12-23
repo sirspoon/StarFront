@@ -38,7 +38,7 @@ var vastar := AStarGrid2D.new()  # for vehicles: keeps a cell of clearance from 
 var rng := RandomNumberGenerator.new()
 var map_seed := 0
 var objective_rect := Rect2()
-var chapel := Rect2i()
+var chapel := Rect2i(-50, -50, 0, 0)  # (off the map where there's none)
 var fire_points: Array[Vector2] = []
 var buildings: Array[Rect2i] = []
 var craters: Array = []   # [center: Vector2, radius: float]
@@ -59,7 +59,8 @@ var parks: Array[Rect2i] = []
 ## "tavern", "office" or "industry"; its sign (shops and taverns); and the side facing the
 ## nearest street (0 top, 1 bottom, 2 left, 3 right).
 var building_kind: Array[String] = []
-## "town" (homes, shops, parks...) or "foundry" (mostly warehouses, works and machinery yards).
+## "town" (homes, shops, parks...), "foundry" (mostly warehouses, works and machinery yards) or
+## "ridge" (open, hilly grassland with trenches and bunkers: see RidgeMap).
 var map_type := "town"
 var trenches := false  # dig trench lines across the battlefield (an option)
 ## Big solid objects drawn by the painter, their cells WRECK (blocking): {kind, rect, seed}.
@@ -76,6 +77,18 @@ const TAVERN_NAMES := ["THE DROWNED SAINT", "THE LAST CANDLE", "THE IRON PEW", "
 const WAREHOUSE_NAMES := ["DEPOT 4", "BONDED STORES", "GRAIN STORE", "WAREHOUSE 12", "RAILWAY GOODS"]
 const WORKS_NAMES := ["VELL IRONWORKS", "TALLOW & LYE", "RECLAMATION WORKS", "PUMP STATION 3", "GAS WORKS"]
 var crushed := PackedByteArray()  # the T a cell was before a vehicle or blast flattened it (bush, hedge, wire)
+
+## The lie of the land, on maps that have hills: how high the ground is at each cell's middle, in
+## map units (walls stand 11). Hills block sight and shots, and height helps: see high_ground.
+var hilly := false
+var zs := PackedFloat32Array()
+var z_top := 0.0          # the highest ground there is
+var tracks: Array = []    # cart tracks: each a PackedVector2Array of points, in cells
+var track_mask := PackedByteArray()  # 1 where a track must stay clear
+const EYE := 7.0          # how high men and guns look and shoot from, and are seen at
+const UNITS_PER_M := 4.4  # map units of height to the metre
+const TALL := {T.WALL: 11.0, T.WRECK: 10.0, T.HEDGE: 8.0}  # what can be seen over from higher up
+const HIGH := 34.0        # this much higher is the whole advantage of high ground
 
 const WALL_HP := 100.0
 const CHAPEL_WALL_HP := 160.0
@@ -171,6 +184,37 @@ func nearest_cool(p: Vector2) -> Vector2i:
 	return best
 
 
+## Height of the ground at a point.
+func ground_z(p: Vector2) -> float:
+	if not hilly:
+		return 0.0
+	var q := (p / CELL - Vector2(0.5, 0.5)).clamp(Vector2.ZERO, Vector2(W - 1.001, H - 1.001))
+	var x := int(q.x)
+	var y := int(q.y)
+	var i := y * W + x
+	return lerpf(lerpf(zs[i], zs[i + 1], q.x - x), lerpf(zs[i + W], zs[i + W + 1], q.x - x), q.y - y)
+
+
+## How far `from` looks down on `to`: 1 from well above, 0 on the level, -1 from well below.
+func high_ground(from: Vector2, to: Vector2) -> float:
+	if not hilly:
+		return 0.0
+	var d := ground_z(from) - ground_z(to)
+	return signf(d) * clampf((absf(d) - 3.0) / (HIGH - 3.0), 0.0, 1.0)  # (a gentle swell is no help)
+
+
+## What the slope does to the speed of someone at p going towards dir: slower up, a little faster down.
+func slope_mult(p: Vector2, dir: Vector2) -> float:
+	if not hilly:
+		return 1.0
+	var grade := (ground_z(p + dir * 12.0) - ground_z(p - dir * 12.0)) / 24.0
+	return clampf(1.0 - grade * 1.7, 0.55, 1.0) if grade > 0.0 else minf(1.0 - grade * 0.5, 1.12)
+
+
+func is_track(c: Vector2i) -> bool:
+	return hilly and in_bounds(c) and track_mask[c.y * W + c.x] == 1
+
+
 func terrain_name(p: Vector2) -> String:
 	return TERRAIN_NAMES[get_t(cell_of(p))]
 
@@ -264,6 +308,8 @@ func cover_vs(target_pos: Vector2, shooter_pos: Vector2) -> float:
 	var lc := cover_cell(target_pos, shooter_pos)
 	if lc.x >= 0:
 		cov = maxf(cov, low_cover_at(lc))
+	if hilly and cov > 0.0 and roof_at(cell_of(target_pos)) <= 0.0:
+		cov *= 1.0 - 0.35 * maxf(0.0, high_ground(shooter_pos, target_pos))  # firing down into it
 	return cov
 
 
@@ -291,6 +337,8 @@ func los_clear(a: Vector2, b: Vector2) -> bool:
 	var ca := cell_of(a)
 	var cb := cell_of(b)
 	var last := Vector2i(-1, -1)
+	if hilly:
+		return _los_over(a, d, steps, ca, cb)
 	for i in range(1, steps):
 		var c := cell_of(a + d * (float(i) / steps))
 		if c == last or c == ca or c == cb:
@@ -298,6 +346,30 @@ func los_clear(a: Vector2, b: Vector2) -> bool:
 		last = c
 		var t := get_t(c)
 		if blocks(t) or t == T.HEDGE:
+			return false
+	return true
+
+
+## los_clear where there are hills: is the ground, or what stands on it, above the line of sight?
+func _los_over(a: Vector2, d: Vector2, steps: int, ca: Vector2i, cb: Vector2i) -> bool:
+	var za := ground_z(a) + EYE
+	var dz := ground_z(a + d) + EYE - za
+	var roofed := roof_at(ca) > 0.0 or roof_at(cb) > 0.0  # nobody sees over a wall into a room, or out of one
+	var last := Vector2i(-1, -1)
+	for i in range(1, steps):
+		var k := float(i) / steps
+		var c := cell_of(a + d * k)
+		if c == last or c == ca or c == cb:
+			continue
+		last = c
+		if not in_bounds(c):
+			return false
+		var j := c.y * W + c.x
+		var over := za + dz * k - zs[j]  # how far above the ground the line passes
+		if over < 0.0:
+			return false
+		var t := grid[j]
+		if (t == T.WALL or t == T.WRECK or t == T.HEDGE) and (roofed or over < TALL[t]):
 			return false
 	return true
 
@@ -317,6 +389,7 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 
 
 func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	to = to.clamp(Vector2.ONE, world_size() - Vector2.ONE)  # (a way round a flank can point off the map)
 	var a := nearest_walkable(cell_of(from))
 	var b := nearest_walkable(cell_of(to))
 	var p := astar.get_point_path(a, b, true)  # as near as he can get, if there's no way in
@@ -358,6 +431,7 @@ func nearest_vehicle_cell(c: Vector2i) -> Vector2i:
 
 
 func find_vehicle_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	to = to.clamp(Vector2.ONE, world_size() - Vector2.ONE)
 	var a := nearest_vehicle_cell(cell_of(from))
 	var b := nearest_vehicle_cell(cell_of(to))
 	var p := vastar.get_point_path(a, b, true)  # as near as it can get, if there's no way through
@@ -461,8 +535,39 @@ func chip_low(c: Vector2i, dmg: float) -> bool:
 	return false
 
 
-## First point on the line a->b that runs into a wall or wreck, or b if none.
-func first_obstacle(a: Vector2, b: Vector2) -> Vector2:
+## First point on the line a->b that runs into a wall or wreck (or, where there are hills, into the
+## ground), or b if none. `aim`: the shot is laid on this point, and b is only as far as it carries.
+func first_obstacle(a: Vector2, b: Vector2, aim = null) -> Vector2:
+	var d := b - a
+	var steps := int(d.length() / 4.0)
+	var ca := cell_of(a)
+	var za := 0.0
+	var dz := 0.0
+	if hilly:
+		var at: Vector2 = b if aim == null else aim
+		za = ground_z(a) + EYE
+		dz = (ground_z(at) + EYE * 0.6 - za) * d.length() / maxf(a.distance_to(at), 1.0)
+	for i in range(1, steps + 1):
+		var k := float(i) / steps
+		var p := a + d * k
+		var c := cell_of(p)
+		if c == ca:
+			continue
+		var t := get_t(c)
+		if not hilly:
+			if blocks(t):
+				return p
+			continue
+		if not in_bounds(c):
+			return p
+		var over := za + dz * k - zs[c.y * W + c.x]
+		if over < -1.0 or (blocks(t) and over < TALL[t]):
+			return p
+	return b
+
+
+## The same for something lobbed: hills don't stop it, walls and wrecks do.
+func first_wall(a: Vector2, b: Vector2) -> Vector2:
 	var d := b - a
 	var steps := int(d.length() / 4.0)
 	var ca := cell_of(a)
@@ -532,6 +637,22 @@ func generate(seed_value: int) -> void:
 	crushed.fill(0)
 	bunker_mask.resize(W * H)
 	bunker_mask.fill(0)
+	track_mask.resize(W * H)
+	track_mask.fill(0)
+	if map_type == "ridge":
+		RidgeMap.new(self).make()
+	else:
+		_make_town()
+	for i in 30:
+		scorches.append([Vector2(rng.randf_range(0, W * CELL), rng.randf_range(0, H * CELL)),
+				rng.randf_range(20, 60)])
+	_init_walls()
+	_init_roofs()
+	_make_decor()
+	_build_astar()
+
+
+func _make_town() -> void:
 	_make_city()
 	for i in 22:
 		_make_crater()
@@ -546,13 +667,6 @@ func generate(seed_value: int) -> void:
 	_fortify()
 	if trenches:
 		_make_trenches()
-	for i in 30:
-		scorches.append([Vector2(rng.randf_range(0, W * CELL), rng.randf_range(0, H * CELL)),
-				rng.randf_range(20, 60)])
-	_init_walls()
-	_init_roofs()
-	_make_decor()
-	_build_astar()
 
 
 # ---------------------------------------------------------------- the city
@@ -939,28 +1053,36 @@ func _make_bunker(site: Rect2i, side: int) -> void:
 						ok = false
 		if not ok:
 			continue
-		buildings.append(r)
-		_note_building("bunker")
-		building_front[building_front.size() - 1] = [3, 1, 2, 0][side]  # its front is the slit side
-		_fill_room(r)
-		for x in range(r.position.x, r.end.x):
-			for y in range(r.position.y, r.end.y):
-				bunker_mask[y * W + x] = 1
-		# the firing slit along the front, and the doorway at the back
-		var front := _side_cells(r, [3, 1, 2, 0][side])
-		var back := _side_cells(r, [2, 0, 3, 1][side])
-		for k in front.size():
-			set_t(front[k], T.WINDOW)
-		var door: Vector2i = back[back.size() / 2]
-		set_t(door, T.FLOOR)
-		# a short sandbag blast wall a step outside the doorway, open at both ends
-		var outward: Vector2i = -out
-		var across := Vector2i(out.y, out.x)
-		for k in range(-1, 2):
-			var bc: Vector2i = door + outward * 2 + across * k
-			if in_bounds(bc) and (get_t(bc) == T.OPEN or get_t(bc) == T.RUBBLE):
-				_set_low(bc, LowKind.SANDBAGS)
+		_build_bunker(r, side)
 		return
+
+
+## The bunker itself. `screened`: with a short blast wall behind it.
+func _build_bunker(r: Rect2i, side: int, screened := true) -> void:
+	var out: Vector2i = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)][side]
+	buildings.append(r)
+	_note_building("bunker")
+	building_front[building_front.size() - 1] = [3, 1, 2, 0][side]  # its front is the slit side
+	_fill_room(r)
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			bunker_mask[y * W + x] = 1
+	# the firing slit along the front, and the doorway at the back
+	var front := _side_cells(r, [3, 1, 2, 0][side])
+	var back := _side_cells(r, [2, 0, 3, 1][side])
+	for k in front.size():
+		set_t(front[k], T.WINDOW)
+	var door: Vector2i = back[back.size() / 2]
+	set_t(door, T.FLOOR)
+	if not screened:
+		return
+	# a short sandbag blast wall a step outside the doorway, open at both ends
+	var outward: Vector2i = -out
+	var across := Vector2i(out.y, out.x)
+	for k in range(-1, 2):
+		var bc: Vector2i = door + outward * 2 + across * k
+		if in_bounds(bc) and (get_t(bc) == T.OPEN or get_t(bc) == T.RUBBLE):
+			_set_low(bc, LowKind.SANDBAGS)
 
 
 ## Barricades across the streets leading to a site, a little way out from it, each with a
@@ -1031,7 +1153,7 @@ func _dig(a: Vector2i, b: Vector2i, skip: bool) -> void:
 
 
 func _dig_cell(c: Vector2i) -> void:
-	if not in_bounds(c) or is_road(c):
+	if not in_bounds(c) or is_road(c) or is_track(c):
 		return
 	var t := get_t(c)
 	if t == T.OPEN or t == T.RUBBLE or t == T.CRATER or t == T.BUSH:
@@ -1131,7 +1253,7 @@ func flammable(c: Vector2i) -> bool:
 	if t == T.LOW:
 		var k := low_kind[c.y * W + c.x]
 		return k == LowKind.BARRICADE or k == LowKind.CRATES
-	return t == T.FLOOR and building_of.size() > 0 and building_of[c.y * W + c.x] > 0
+	return t == T.FLOOR and building_of.size() > 0 and building_of[c.y * W + c.x] > 0 and not is_bunker(c)
 
 
 ## A fire here has burnt out: bushes and hedges are gone (charred), crates and barricades burnt
@@ -1183,8 +1305,8 @@ func _init_roofs() -> void:
 				var t := get_t(c)
 				if collapsed[j] == 0 and t != T.OPEN and t != T.CRATER:
 					roof_hp[j] = 100.0
-		if chapel.encloses(b):
-			continue
+		if chapel.encloses(b) or (map_type == "ridge" and is_bunker(b.position) and rng.randf() < 0.75):
+			continue  # (dug-in concrete mostly holds)
 		for h in rng.randi_range(0, 2):  # shell holes from earlier fighting
 			var hc := Vector2i(rng.randi_range(b.position.x + 1, b.end.x - 2), rng.randi_range(b.position.y + 1, b.end.y - 2))
 			var hr := rng.randf_range(0.8, 1.8)
@@ -1276,7 +1398,7 @@ func _init_walls() -> void:
 func _make_decor() -> void:
 	for i in 26:
 		var c := Vector2(rng.randf_range(0, W * CELL), rng.randf_range(0, H * CELL))
-		if get_t(cell_of(c)) == T.OPEN:
+		if get_t(cell_of(c)) == T.OPEN and ground_z(c) <= z_top * 0.45:  # (water lies in the hollows)
 			puddles.append([c, rng.randf_range(10, 30), rng.randf_range(0.45, 0.8)])
 
 
@@ -1315,11 +1437,11 @@ func _fill_room(r: Rect2i) -> void:
 ## What the battle is for: the chapel in the Old Town, the Prime Factorium in the Foundry
 ## District (the same building in the middle of the map, built and decorated for its district).
 func objective_name() -> String:
-	return "the Prime Factorium" if map_type == "foundry" else "the Ashen Chapel"
+	return {"foundry": "the Prime Factorium", "ridge": "the Cinder Redoubt"}.get(map_type, "the Ashen Chapel")
 
 
 func objective_word() -> String:
-	return "factorium" if map_type == "foundry" else "chapel"
+	return {"foundry": "factorium", "ridge": "redoubt"}.get(map_type, "chapel")
 
 
 func _make_chapel() -> void:
@@ -1487,14 +1609,14 @@ func _add_buttresses(r: Rect2i) -> void:
 
 func _make_crater() -> void:
 	var c := Vector2(rng.randf_range(16, W - 16), rng.randf_range(3, H - 3))
-	if get_t(Vector2i(c)) != T.OPEN:
+	if get_t(Vector2i(c)) != T.OPEN or is_track(Vector2i(c)):
 		return
 	var rad := rng.randf_range(1.5, 3.5)
 	craters.append([c * CELL, rad * CELL])
 	for x in range(int(c.x - rad - 2), int(c.x + rad + 2)):
 		for y in range(int(c.y - rad - 2), int(c.y + rad + 2)):
 			var cell := Vector2i(x, y)
-			if get_t(cell) != T.OPEN:
+			if get_t(cell) != T.OPEN or is_track(cell):
 				continue
 			var d := (Vector2(cell) + Vector2(0.5, 0.5)).distance_to(c)
 			if d <= rad:

@@ -181,6 +181,13 @@ KNEEL_DROP = 10.0
 KNEEL_LEAN = 12.0
 KNEEL_WEAPON = 1.6  # how much further forward the lean carries his weapon
 
+# Halfway up from the ground ("rise"): his chest still leaning RISE_LEAN degrees over his knees, one
+# knee down and the other coming forward. Where his hips are (x, z), and his weapon (forward, height).
+RISE_LEAN = 48.0
+RISE_HIP = {"sworn": (-4.0, 14.0), "legion": (-0.5, 12.5)}
+RISE_WEAPON = {"sworn": (8.0, 17.0), "legion": (8.0, 14.0)}
+RISE_BLADE_HAND = (1.25, -0.85)  # an off hand holding a blade (x radius; scripts/soldier.gd uses the same)
+
 
 # ---------------------------------------------------------------- the Sworn
 
@@ -307,7 +314,7 @@ def _sworn_leg(m, hip, knee, ankle, toe):
     m.shell(_at(ankle, toe, 0.5), _at(ankle, toe, 1.0), (1.6, 1.4), (1.2, 1.0), "gauntlet", p=3, ends=3)
 
 
-def _sworn_cape(m, hip=None, mat="cape", folds=range(7)):
+def _sworn_cape(m, hip=None, mat="cape", folds=range(7), rise=False):
     """A leader's cape (an Oathblade's half cape: just the `folds` behind his sword arm) in heavy folds, its tattered hem edged in bronze: hanging out behind him, or
     (hip: where a lying man's hips are) spread over his back and thighs, dragged a little to one side."""
     ragged = (0.9, -0.2, 0.5, -0.7, 0.2, -0.3, 1.0)
@@ -315,6 +322,8 @@ def _sworn_cape(m, hip=None, mat="cape", folds=range(7)):
         t = (k - 3) / 3.0
         if hip is None:
             a, b = (-3.0, t * 5.2, 34.0 - abs(t)), (-17.4 + ragged[k] + 2.4 * t * t, t * 7.4, 23.0 - 1.5 * abs(t))
+            if rise:  # over his bent back
+                a, b = (3.6, t * 5.0, 26.0 - 1.4 * t * t), (-16.6 + ragged[k] + 1.6 * t * t, t * 7.5, 14.0 - 1.8 * t * t)
         else:
             a, b = (hip + 10.0, t * 4.8, 11.0 - 1.4 * t * t), (hip - 13.0 + ragged[k], t * 7.6 + 1.0, 8.8 - 1.8 * t * t)
         lift = 0.35 * (k % 2)
@@ -432,7 +441,8 @@ def sworn_soldier(m, kind, r, variant):
     # the weapon and his hands on it
     rear, fore = SWORN_GRIPS.get(kind, ((5.6, 3.4), (11.2, 1.6)))
     kneel = variant in ("crouch", "set")
-    dx, wz = (PRONE_WEAPON["sworn"], 6.0) if prone else (KNEEL_WEAPON if kneel else 0.0, 35.0)
+    rise = variant == "rise"
+    dx, wz = (PRONE_WEAPON["sworn"], 6.0) if prone else RISE_WEAPON["sworn"] if rise else (KNEEL_WEAPON if kneel else 0.0, 35.0)
     hz = wz - 1.4
     grip = (0.8, 0.6, 0.0)
     if deployed:
@@ -440,13 +450,13 @@ def sworn_soldier(m, kind, r, variant):
         hands = (rear + (hz,), fore + (hz,))
     elif kind == "hw_gunner_s":
         # on his shoulder until it's set up; lying down, still over his shoulder and along his back
-        _carried_gun(m, kind, r, "sworn", 16.5 if prone else None)
-        hands = ((14.0, 9.6, 8.0), (18.5, -3.0, 2.0)) if prone else _carry(r, "sworn")[3]
+        _carried_gun(m, kind, r, "sworn", 16.5 if prone else 29.0 if rise else None)
+        hands = ((14.0, 9.6, 8.0), (18.5, -3.0, 2.0)) if prone else ((12.0, 9.0, 24.0), (14.0, 1.5, 19.0)) if rise else _carry(r, "sworn")[3]
     else:
         with m.group((dx, 0, wz - 35.0)):
             _sworn_weapon(m, kind, prone)
         if fore is None:  # a blade in his off hand (drawn by the game)
-            bx, by = PRONE_BLADE_HAND if prone else BLADE_HAND["sworn"]
+            bx, by = PRONE_BLADE_HAND if prone else RISE_BLADE_HAND if rise else BLADE_HAND["sworn"]
             left, grip = (bx * r, by * r, hz), (0.9, -0.3, 0.0)
         else:
             left = (fore[0] + dx, fore[1], hz)
@@ -481,6 +491,19 @@ def sworn_soldier(m, kind, r, variant):
             with m.group((0, 0, -38.0)):
                 shoulders()
         sh, sz, reach, out, ez, neck, tilt = sx + 0.6, 7.4, 10.0, 3.6, 2.6, (sx + 2.4, 0.5, 8.6), {"ry": 24, "rz": 4}
+    elif rise:
+        hx, hip_z = RISE_HIP["sworn"]
+        s, c = math.sin(math.radians(RISE_LEAN)), math.cos(math.radians(RISE_LEAN))
+        _sworn_leg(m, (hx, -3.1, hip_z - 1.0), (5.0, -8.0, 10.0), (-3.0, -7.6, 3.0), (0.6, -8.4, 1.8))
+        _sworn_leg(m, (hx, 3.2, hip_z - 2.0), (-4.4, 6.8, 3.4), (-14.4, 7.0, 2.9), (-17.8, 7.8, 1.9))
+        if cape is not None:
+            _sworn_cape(m, rise=True, **cape)
+        with m.group((hx, 0, hip_z), ry=RISE_LEAN):
+            with m.group((0, 0, -23.0)):
+                trunk()
+                shoulders()
+        sh, sz, reach, out, ez = hx + 14.5 * s, hip_z + 14.5 * c, 9.0, 3.0, 17.0
+        neck, tilt = (hx + 17.6 * s, 0.3, hip_z + 17.6 * c), {"ry": 26, "rz": 2}
     else:
         if cape is not None:
             _sworn_cape(m, **cape)
@@ -492,7 +515,7 @@ def sworn_soldier(m, kind, r, variant):
         fwd = math.sin(math.radians(lean))
         sh, sz, reach, out, ez, neck, tilt = 0.5 + 14.5 * fwd, 37.5, 8.0, 2.6, 33.0, (0.6 + 17.6 * fwd, 0, 40.4 if kneel else 40.6), {}
     for s, hand in ((1, hands[0]), (-1, hands[1])):
-        if s < 0 and fore is None and not prone:
+        if s < 0 and fore is None and not prone and not rise:
             el = (-1.6, -8.8, 32.0)  # the blade arm, bent at his side
         else:
             el = _elbow((sh, s * 7.3), hand, s, reach, out, ez)
@@ -767,10 +790,11 @@ def legion_soldier(m, kind, r, variant):
     coat, dark, light = ("coat_raider",) * 3 if raider else ("coat", "coat_dark", "coat_light")
     rear, fore = LEGION_GRIPS.get(kind, ((2.6, 3.4), (7.8, 2.7)))
     kneel = variant in ("crouch", "set")
-    dx, wz = (PRONE_WEAPON["legion"], 5.0) if prone else (KNEEL_WEAPON if kneel else 0.0, 32.7)
+    rise = variant == "rise"
+    dx, wz = (PRONE_WEAPON["legion"], 5.0) if prone else RISE_WEAPON["legion"] if rise else (KNEEL_WEAPON if kneel else 0.0, 32.7)
     hz = wz - 0.9
     if kind == "lancer":
-        hz = wz - 0.4 if prone else 36.8
+        hz = wz - 0.4 if prone else wz + 4.1
     grip = (0.8, 0.6, 0.0)
     if deployed:
         rear, fore = _deployed_hands(r)
@@ -780,16 +804,16 @@ def legion_soldier(m, kind, r, variant):
     elif kind in ("hw_gunner", "mortar_gunner"):
         # on his shoulder until it's set up; lying down, still over his shoulder and along his back
         if kind == "hw_gunner":
-            _carried_gun(m, kind, r, "legion", 11.0 if prone else None)
+            _carried_gun(m, kind, r, "legion", 11.0 if prone else 23.0 if rise else None)
         else:
-            with m.group((-8.0, 5.9, 10.0) if prone else (-6.6, 5.9, 38.0)):
+            with m.group((-8.0, 5.9, 10.0) if prone else (-7.0, 5.9, 23.0) if rise else (-6.6, 5.9, 38.0)):
                 _mortar_tube(m)
-        hands = ((13.0, 6.6, 6.0), (15.0, -2.2, 1.4)) if prone else _carry(r, "legion")[3]
+        hands = ((13.0, 6.6, 6.0), (15.0, -2.2, 1.4)) if prone else ((9.5, 6.4, 19.0), (11.0, 1.4, 16.0)) if rise else _carry(r, "legion")[3]
     else:
         with m.group((dx, 0, wz - 32.7)):
             _legion_weapon(m, kind, prone)
         if fore is None:  # a blade in his off hand (drawn by the game)
-            bx, by = PRONE_BLADE_HAND if prone else BLADE_HAND["legion"]
+            bx, by = PRONE_BLADE_HAND if prone else RISE_BLADE_HAND if rise else BLADE_HAND["legion"]
             left, grip = (bx * r, by * r, hz), (0.9, -0.3, 0.0)
         else:
             left = (fore[0] + dx, fore[1], hz)
@@ -805,6 +829,17 @@ def legion_soldier(m, kind, r, variant):
                 _legion_torso(m, raider, leader, prone)
         sx = hip + 12.0
         sh, sy, sz, reach, out, ez, neck, tilt = sx, 5.4, 6.0, 7.6, 2.8, 2.0, (sx + 1.8, 0.3, 5.8), {"ry": 26, "rz": 4}
+    elif rise:
+        hx, hip_z = RISE_HIP["legion"]
+        s, c = math.sin(math.radians(RISE_LEAN)), math.cos(math.radians(RISE_LEAN))
+        _legion_leg(m, (hx, -2.4, hip_z - 1.0), (6.0, -6.0, 8.5), (0.0, -5.8, 2.6), (3.0, -6.4, 1.4), coat, dark)
+        _legion_leg(m, (hx, 2.4, hip_z - 2.0), (-1.4, 5.0, 2.8), (-10.0, 5.0, 2.4), (-12.6, 5.6, 1.4), coat, dark)
+        with m.group((hx, 0, hip_z), ry=RISE_LEAN):
+            with m.group((0, 0, -23.0)):
+                _legion_pack(m, kind, deployed)
+                _legion_torso(m, raider, leader, True)
+        sh, sy, sz, reach, out, ez = hx + 11.2 * s, 5.6, hip_z + 11.2 * c, 6.8, 2.3, 14.0
+        neck, tilt = (hx + 14.2 * s, 0.2, hip_z + 14.2 * c), {"ry": 28, "rz": 2}
     else:
         lean = KNEEL_LEAN if kneel else 0.0
         with m.group((0, 0, 23.0), ry=lean):
@@ -814,7 +849,7 @@ def legion_soldier(m, kind, r, variant):
         fwd = math.sin(math.radians(lean))
         sh, sy, sz, reach, out, ez, neck, tilt = 0.2 + 11.2 * fwd, 5.7, 34.2, 6.0, 1.8, 31.4, (0.6 + 14.2 * fwd, 0, 37.0 if kneel else 37.2), {}
     for s, hand in ((1, hands[0]), (-1, hands[1])):
-        if s < 0 and fore is None and not prone:
+        if s < 0 and fore is None and not prone and not rise:
             el = (-1.4, -6.6, 30.6)  # the blade arm, bent at his side
         else:
             el = _elbow((sh, s * sy), hand, s, reach, out, ez)
@@ -903,7 +938,7 @@ def mortar_piece(m, r):
 
 
 def build(m, kind, variant=None):
-    """variant: None: the man as he carries his weapon; "crouch": kneeling; "set": a
+    """variant: None: the man as he carries his weapon; "crouch": kneeling; "rise": halfway up from the ground; "set": a
     gunner kneeling back from his set-up gun, hands on its grips; "gun": that gun alone; "mortar": the set-up mortar alone; "prone" and "prone_set":
     lying down."""
     faction, r = SOLDIERS[kind]

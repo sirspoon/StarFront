@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.26, 23 Dec 2026)
+# StarFront handover (as of v1.30, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the
@@ -26,6 +26,8 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
 - **Airstrikes (v1.24)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
   the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); the molten scar is a baked
   strip plus a glow shader. It burns men on it for 20 s, and everyone routes round it (`Support._burn`, `BattleMap.hot`).
+
+- **Cinder Ridge (v1.30)**: a hilly map with trenches, bunkers and wire (`scripts/ridge_map.gd`); see "Hills" in `CLAUDE.md`.
 
 ## Key findings
 - In GL Compatibility only rectangles batch: every circle, thick line or polygon is its own draw call, so

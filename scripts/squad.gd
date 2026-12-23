@@ -673,6 +673,8 @@ func pick_slots(map: BattleMap, pos: Vector2, n: int, dir := Vector2.ZERO, open_
 			if d > 4.5 or not map.walkable(c) or map.get_t(c) == BattleMap.T.LOW or map.is_hot(c):
 				continue
 			var score := map.cell_cover_dir(c, dir) * 4.0 - d * 0.6 + randf() * 0.3
+			if map.hilly:
+				score += (map.ground_z(map.center_of(c)) - map.ground_z(pos)) * 0.05  # higher is better
 			if open_sky and map.roof_at(c) > 0.0:
 				score -= 20.0  # mortars need open sky over them: not under a roof
 			cands.append([score, c])

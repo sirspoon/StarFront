@@ -15,6 +15,31 @@
 - The scorched ground round a wreck fades out instead of ending in a hard circle.
 - The performance readout counts fires as well as flashes, and puffs of smoke.
 
+## v1.31 (2026-12-23)
+- Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
+  then stand (or stay kneeling, in cover), in a little under a second, instead of jumping from lying to standing. They pick up speed as they
+  get to their feet, so a man told to run while lying down takes a moment to get going. Going down is as quick as before.
+- They ease from lying still into the crawl and back out of it, over about half a second.
+- Every kind of soldier has a new picture for halfway up (`bake.py infantry --variant=rise`).
+- Test aid: `--demo-crawl` now also has them stop, lie still, get up and run.
+
+## v1.30 (2026-12-23)
+- A third battlefield, Cinder Ridge (Options, Battlefield): open grassland that rolls across the whole map, rising to a
+  long ridge in the middle with the Cinder Redoubt on it, two big bunkers back to back in a ring of trench. That's what
+  has to be held.
+- Trench lines follow the slopes on both sides of the ridge, with bunkers built into them and two strands of barbed wire in
+  front. Bunkers and sandbagged posts hold hilltops nearer each side's edge. Cart tracks are the ways through for vehicles,
+  and there are ruined farms, field walls, hedges, scrub and shell holes for cover on the way in.
+- Height matters there. Hills block sight and direct fire (mortars and grenades go over them). Men above their target hit up to
+  25% more often, take up to 35% off the cover it has and spot up to 25% further; men shooting uphill hit up to 15% less
+  often. Climbing is slower and going down a little faster. From high enough up, men can see and shoot over walls and wrecks.
+- Hillsides are shaded: light where they face the sun, dark where they face away, with paler grass on the tops and darker
+  hollows. The Cover view (C) also lays faint colours over the ground, blue for low through green and yellow to red for
+  high, with a contour line every 2 metres.
+- "Random" now picks from the three battlefields. The Old Town and the Foundry are flat, as before.
+- Barbed wire is drawn along the way its run goes, where runs lie next to each other.
+- Test aids: `--map=ridge`; test results there print a HILLS line (shots fired from well above the target).
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.
