@@ -3,8 +3,8 @@
 ## v1.35 (2026-12-23)
 - Trenches: men no longer lie down in a trench. They crouch below its lip when they stop, are pinned or are told to go Down, and
   stoop along it when they move.
-- A trench now protects a man as well as lying flat in it used to, whatever his stance, against fire from outside.
-- Fire along the trench, or from someone inside it with him, finds him with little cover. So does a grenade that lands in it.
+- A trench now protects a man nearly as well as lying flat in it used to, whatever his stance, against fire from outside.
+- Fire along the trench, or from someone inside it with him, finds him with half the cover. So does a grenade that lands in it.
 - Being shot or struck from behind in a trench is worse: less cover and deeper wounds, most of all from close by.
 - Heavy guns can be set up on the lip of a trench.
 

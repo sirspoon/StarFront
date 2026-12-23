@@ -161,7 +161,7 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Close-range fire (`GameData.CLOSE_*`, `main.closeness` / `close_vehicle` / `close_wound`): `--test-close` (with `--autotest`, headless,
   seconds) prints hits/wounds per 1000 shots by gun, stance and distance; `--no-close` turns it off for comparisons.
 - Trenches: nobody lies down in one (`Soldier.in_trench`, set in `_update_posture`); `BattleMap.trench_cover` gives strong cover across it and
-  little along it or from inside it, and `Soldier.trench_rear` (by which way he faces) cuts his cover and deepens wounds from behind.
+  half as much along it or from inside it, and `Soldier.trench_rear` (by which way he faces) cuts his cover and deepens wounds from behind.
   `--test-trench` (with `--autotest --map=ridge`, headless, seconds) prints the cover from each side and checks nobody lies down
   (it prints where they are, for a second run with `--shot=` and `--shot-at=`).
 - `--test-follow` orders the player's squads to move every few seconds during a real battle and prints any

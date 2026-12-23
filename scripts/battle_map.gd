@@ -17,8 +17,8 @@ enum T { OPEN, RUBBLE, CRATER, FLOOR, WALL, WRECK, LOW, WINDOW, BUSH, HEDGE, WIR
 ## to push through; WIRE (barbed wire) gives no cover and is very slow to cross. Vehicles
 ## flatten all three.
 const COVER := [0.0, 0.35, 0.45, 0.15, 0.0, 0.0, 0.3, 0.0, 0.3, 0.3, 0.0, TRENCH_COVER]
-const TRENCH_COVER := 0.75   # in a trench, from fire across it: as good as lying flat in it used to be
-const TRENCH_ALONG := 0.2    # ...and from fire along it, or from someone in there with him
+const TRENCH_COVER := 0.7    # in a trench, from fire across it: nearly as good as lying flat in it used to be
+const TRENCH_ALONG := 0.35   # ...and from fire along it, or from someone in there with him
 const SPEED := [1.0, 0.7, 0.75, 1.0, 1.0, 1.0, 0.35, 1.0, 0.7, 0.3, 0.22, 0.85]
 const TERRAIN_NAMES := ["Open ground", "Rubble", "Crater", "Ruin floor", "Wall", "Wreck", "Low cover", "Window",
 		"Bushes", "Hedge", "Barbed wire", "Trench"]

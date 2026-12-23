@@ -285,7 +285,7 @@ func _test_trench() -> void:
 			["along the trench, far", Vector2(0, -300)], ["in the trench beside him", Vector2(0, 28)], ["at 45 degrees", Vector2(140, 140)]]:
 		var from: Vector2 = at + t[1]
 		var rear := m.trench_rear(from)
-		print("trench: %-26s cover %.2f, from behind %.2f, so %.2f" % [t[0], map.cover_vs(at, from), rear, map.cover_vs(at, from) * (1.0 - 0.75 * rear)])
+		print("trench: %-26s cover %.2f, from behind %.2f, so %.2f" % [t[0], map.cover_vs(at, from), rear, map.cover_vs(at, from) * (1.0 - 0.5 * rear)])
 	for i in sq.members.size():
 		if i % 2 == 0:
 			sq.members[i].suppression = 100.0
@@ -2090,7 +2090,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		p = minf(0.95, p * 1.6)  # big target, and it can't hide in a crater
 	else:
 		rear = target.trench_rear(shooter.position)
-		cover = map.cover_vs(target.exposed_pos(), shooter.position) * (1.0 - 0.75 * rear)
+		cover = map.cover_vs(target.exposed_pos(), shooter.position) * (1.0 - 0.5 * rear)
 		p *= 1.0 - cover
 	if map.hilly:  # shooting down on them is easier, and up at them harder
 		var hg := map.high_ground(shooter.position, target.position)
