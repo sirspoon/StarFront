@@ -122,6 +122,7 @@ var last_wall_down = null
 var flank_shots := [0, 0]
 var high_shots := [0, 0]   # shots fired from well above the target (hilly maps)
 var ai_spread := [[0.0, 0], [0.0, 0]]  # test aid: the computer's north-south spread (sum, samples)
+var no_close := "--no-close" in OS.get_cmdline_user_args()  # test aid: fire from close up does no more harm than from afar
 var no_flank := "--no-flank" in OS.get_cmdline_user_args()  # test aid: flanking off
 var crossfire_time := [0.0, 0.0]
 var blows := [0, 0]          # close-combat blows struck by each side
@@ -215,6 +216,8 @@ func _ready() -> void:
 			_demo_flame()
 		if "--test-burn" in args:
 			_test_burn()
+		if "--test-close" in args:
+			_test_close()
 		if "--demo-molten" in args:
 			_demo_molten()
 		if "--demo-crawl" in args:
@@ -265,7 +268,7 @@ func _test_trench() -> void:
 			foe = s if foe == null and not s.is_vehicle else foe
 			s.position = Vector2(BattleMap.W * BattleMap.CELL - 20.0, 20.0 + s.get_index() % 40 * 16.0)  # out of the way
 			s.halt()
-	var sq: Squad = _player_squads().filter(func(q): return q.vehicle() == null and q.members.size() >= 5)[0]
+	var sq: Squad = _player_squads().filter(func(q): return q.vehicle() == null and q.carrier() == null and q.members.size() >= 5)[0]
 	var at := map.center_of(run[run.size() / 2])
 	for i in sq.members.size():
 		sq.members[i].halt()
@@ -297,6 +300,8 @@ func _test_trench() -> void:
 				checks += 1
 				flat += 1 if s.posture == "prone" else 0
 	print("trench: lying down in it %d of %d times looked" % [flat, checks])
+	if not "--shot-at-trench" in OS.get_cmdline_user_args():
+		get_tree().quit()
 
 
 ## Test aid: exercise the line and picked-soldier orders without the computer
@@ -984,6 +989,62 @@ func _demo_flame() -> void:
 	while true:
 		effects.flame(at - Vector2(55, 0), at + Vector2(60, 0), 0.35)
 		await get_tree().create_timer(1.0).timeout
+
+
+## Test aid (--test-close, with --autotest): a tank and a rifleman of each side fire at a man of the other
+## side in the open, standing and lying down, from several distances; prints the hits and wounds per 1000 shots.
+func _test_close() -> void:
+	for s in soldiers:
+		s.cooldown = 9999.0
+		s.melee_cd = 9999.0
+	for sq in squads:
+		sq.no_ai = true
+	support.left = [0, 0]
+	await get_tree().process_frame
+	set_process(false)
+	set_physics_process(false)
+	var at := Vector2.ZERO  # somewhere with open ground for a long way to the east
+	for y in range(4, BattleMap.H - 4):
+		for x in range(4, BattleMap.W - 30):
+			if at == Vector2.ZERO and range(-1, 23).all(func(k): return map.get_t(Vector2i(x + k, y)) == BattleMap.T.OPEN):
+				at = map.center_of(Vector2i(x, y))
+	print("close test: at %s" % at)
+	for kinds in [["vigil", "brother"], ["verdict", "conscript"], ["conscript", "brother"], ["brother", "conscript"]]:
+		var a: Soldier = null
+		var b: Soldier = null
+		for s in soldiers:
+			if s.kind == kinds[0] and a == null:
+				a = s
+			elif s.kind == kinds[1] and b == null and s.state != Soldier.State.EMBARKED:
+				b = s
+		var guns: Array = [a.weapon]
+		if a.is_vehicle:
+			guns = []
+			for v in GameData.VEHICLES[a.kind].weapons:
+				guns.append(GameData.WEAPONS[v.get("alt", v.weapon)])
+		var from := a.position
+		var home := b.position
+		b.position = at
+		for w in guns:
+			for pose in ["stand", "prone"]:
+				var line := ""
+				for d in [40.0, 80.0, 120.0, 160.0, 240.0, 340.0]:
+					if d > float(w.range):
+						continue
+					a.position = at + Vector2(d, 0)
+					var h0: int = hits[a.team]
+					var wounds := 0.0
+					for k in 4000:
+						b.posture = pose
+						b.hp = 100.0
+						a.suppression = 0.0
+						resolve_shot(a, b, w, a.position)
+						wounds += 100.0 - b.hp
+					line += "  %d: %d/%d" % [d, (hits[a.team] - h0) / 4, wounds / 4.0]
+				print("close test: %s, %s at a %s (%s)%s" % [a.kind, w.name, b.kind, pose, line])
+		a.position = from
+		b.position = home
+	get_tree().quit()
 
 
 ## Test aid (--test-burn, with --autotest): nobody fights; one of each kind of soldier is set alight as
@@ -2064,12 +2125,16 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		if flank > 0.0:
 			flank_shots[shooter.team] += 1
 	if target.posture == "prone" and not target.is_vehicle:
-		p *= 0.7  # a man lying flat is a small target
+		# a man lying flat is a small target, but not to someone standing over him firing down
+		var over := closeness(shooter, target.position)
+		p *= lerpf(0.7, GameData.CLOSE_VEHICLE_PRONE if fires_down(shooter) else GameData.CLOSE_PRONE, over)
 		var tt := map.get_t(map.cell_of(target.position))
 		if tt == BattleMap.T.RUBBLE or tt == BattleMap.T.CRATER:
-			p *= 0.7  # ...and flat in rubble or a crater, very hard to hit
+			p *= lerpf(0.7, 1.0, over)  # ...and flat in rubble or a crater, very hard to hit
 	elif target.posture == "crouch":
 		p *= 0.9
+	var close := close_vehicle(shooter, target)
+	p *= lerpf(1.0, GameData.CLOSE_VEHICLE_HIT, close)
 	var hit := randf() < p
 	if hit:
 		hits[shooter.team] += 1
@@ -2121,7 +2186,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 				if randf() < 0.4:
 					_ricochet(target.position, target.position - shooter.position, w)
 			target.morale -= 1.0
-		elif randf() > GameData.LETHALITY:
+		elif randf() > GameData.LETHALITY * close_wound(shooter, target, close):
 			# only a graze, or it tore through his kit: no wound, but a nasty fright
 			if show:
 				effects.puff(target.position, Color(0.5, 0.45, 0.38), 3.0)
@@ -2144,6 +2209,38 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 				_ricochet(end, end - muzzle, w)
 		if randf() < (0.5 if float(w.get("pen", 0)) >= 2.0 else 0.2):
 			decals.add_burn(end, 1.2 + float(w.get("pen", 0)) * 0.25)
+
+
+## True for tanks and carriers, whose guns stand high over men close by (a buggy's sits too low: it
+## counts as a man on foot for close-range fire).
+func fires_down(shooter: Soldier) -> bool:
+	return shooter.is_vehicle and (shooter as Vehicle).role != "buggy"
+
+
+## How close fire comes from, 0 (no effect) to 1 (right on top of him); see GameData.CLOSE_RANGE.
+func closeness(shooter: Soldier, at: Vector2) -> float:
+	if shooter == null or no_close:
+		return 0.0
+	var r: float = GameData.CLOSE_RANGE_VEHICLE if fires_down(shooter) else GameData.CLOSE_RANGE
+	return clampf((r - shooter.position.distance_to(at)) / (r * (1.0 - GameData.CLOSE_FULL)), 0.0, 1.0)
+
+
+## How far a tank or carrier's guns have a man at their mercy, 0 to 1: close to it and out of cover.
+func close_vehicle(shooter: Soldier, target: Soldier) -> float:
+	if shooter == null or not fires_down(shooter) or target.is_vehicle:
+		return 0.0
+	var near := closeness(shooter, target.position)
+	if near <= 0.0:
+		return 0.0
+	return near * (1.0 - clampf(map.cover_vs(target.exposed_pos(), shooter.position) / GameData.CLOSE_COVER, 0.0, 1.0))
+
+
+## How much more often a hit on this man wounds him for being fired at from close up.
+func close_wound(shooter: Soldier, target: Soldier, close: float) -> float:
+	var k := lerpf(1.0, GameData.CLOSE_VEHICLE_WOUND, close)
+	if target.posture == "prone" and not fires_down(shooter):
+		k *= lerpf(1.0, GameData.CLOSE_PRONE_WOUND, closeness(shooter, target.position))
+	return k
 
 
 ## The Legion tank's lumen lance: a sustained beam. beam_start when it opens up; beam_tick
@@ -2225,7 +2322,7 @@ func beam_tick(v: Vehicle, sl: Dictionary, dt: float) -> void:
 				s.add_suppression(6.0, time)  # the beam sweeping past
 			continue
 		s.add_suppression(float(w.supp) * 0.3 * maxf(dose, 0.6), time)
-		if randf() < 0.25 * dose * GameData.LETHALITY and randf() >= s.armor * (1.0 - float(w.ap)):
+		if randf() < 0.25 * dose * GameData.LETHALITY * lerpf(1.0, GameData.CLOSE_VEHICLE_WOUND, close_vehicle(v, s)) and randf() >= s.armor * (1.0 - float(w.ap)):
 			s.take_hit(float(w.dmg), v)
 	for k in 3:  # whatever burns at the far end catches
 		var c := map.cell_of(end + Vector2(randf_range(-10, 10), randf_range(-10, 10)))
@@ -2350,7 +2447,7 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 		e.morale -= 3.0 * e.nerve  # men fear fire above all
 		var p: float = w.acc * (1.0 - map.cover_vs(e.position, shooter.position) * 0.35)  # flames get round cover
 		if e.posture == "prone":
-			p *= 0.85
+			p *= lerpf(0.85, 1.0, closeness(shooter, e.position))
 		if randf() < p:
 			hits[shooter.team] += 1
 			# everyone it catches is hurt a little and set alight; armour keeps some of it off him
@@ -2683,6 +2780,7 @@ func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool, strike := 
 		o.add_suppression(w.supp * (1.0 - d / (r * 2.5)), time)
 		if d < r:
 			var chance: float = 0.85 * (1.0 - d / r) * (1.0 - map.cover_vs(o.position, at) * 0.6) * GameData.LETHALITY
+			chance *= lerpf(1.0, GameData.CLOSE_VEHICLE_WOUND, close_vehicle(shooter, o))  # a tank gun at close quarters
 			if randf() < chance and randf() >= o.armor * (1.0 - w.ap):
 				o.take_hit(w.dmg, shooter)
 

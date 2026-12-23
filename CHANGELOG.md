@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.35 (2026-12-23)
+- Trenches: men no longer lie down in a trench. They crouch below its lip when they stop, are pinned or are told to go Down, and
+  stoop along it when they move.
+- A trench now protects a man as well as lying flat in it used to, whatever his stance, against fire from outside.
+- Fire along the trench, or from someone inside it with him, finds him with little cover. So does a grenade that lands in it.
+- Being shot or struck from behind in a trench is worse: less cover and deeper wounds, most of all from close by.
+- Heavy guns can be set up on the lip of a trench.
+
+## v1.34 (2026-12-23)
+- Tanks and carriers are much deadlier to infantry close by and out of cover, with all their guns: about three times
+  the harm from right alongside, falling away to nothing extra about 15 cells off. Good cover takes the extra away.
+- Lying down protects less the closer the enemy is. A tank or carrier alongside hits a man on the ground as easily as
+  one standing up. Infantry (and Outriders) right on top of a man lying down hit and wound him about twice as often as
+  before (from about 8 cells in). From further off, lying down is as good as it was.
+- Test aids: `--test-close` prints hits and wounds at several distances; `--no-close` turns the change off to compare.
+
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
   then stand (or stay kneeling, in cover), in a little under a second, instead of jumping from lying to standing. They pick up speed as they

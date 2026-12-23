@@ -5,6 +5,8 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Men in trenches crouch instead of lying down, well covered from outside but not from fire along the trench or from close behind
+- Close-range fire is deadlier: tanks and carriers tear up infantry caught in the open, and lying down no longer helps much against anyone close by
 - A new battlefield, Cinder Ridge: rolling grassy hills with trench lines, bunkers and barbed wire (choose it in Options)
 - Hills hide what's behind them; troops higher up see further and shoot better downhill, and climbing is slower. The Cover view colours the ground by height
 - The whole battlefield redrawn: worn ground, tarmac and paving, weathered roofs, solid ruins, wrecks and props with real shadows
