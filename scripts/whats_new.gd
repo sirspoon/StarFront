@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Fire burns over time: flamers, molten ground and burning bushes set men alight, and wounds can be partial
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about
 - Sworn infantry are a little less tough, to keep the two sides even
 - The Sworn swing their swords in sweeping cuts, chops and spins, and twirl them now and then on the march

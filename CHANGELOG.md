@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.28 (2026-12-23)
+- Damage can be a fraction of a wound (or of a vehicle's hull point), so weapons, armour and fires can be tuned in small
+  steps. Guns, blades and blasts do what they did before.
+- Fire burns over time. The Pyre Warden's jet hurts everyone it catches a little and sets them alight: they take most
+  of the harm over the next six seconds or so, instead of a small chance of a whole wound at once. Another jet feeds the
+  fire. Armour keeps part of the heat off instead of stopping it altogether or not at all.
+- Molten ground burns steadily for as long as a man stands on it, and he carries some of the fire off with him. Burning
+  bushes, hedges and furniture set men alight too. Climbing into a carrier puts the fire out.
+- Men who are alight show small flames, and anyone wounded shows what he has left under him, down to part of a wound
+  (the Legion's men, who have only one, now show it too). The unit card and hull readouts show fractions.
+- Test aids: `--test-burn` prints how long each kind of soldier burns and what it costs him; `--gallery-burning` shows men
+  alight. Test results end with a BURNS line.
+
 ## v1.27 (2026-12-23)
 - Squads no longer jam at corners. Each man had to stand on the exact same spot before heading on, so a squad shoved
   itself off it over and over; and the rule that lets a held-up man squeeze past the others had stopped working when the

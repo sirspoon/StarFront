@@ -24,7 +24,8 @@ const GUNSHIP_SPEED := 340.0
 const HOT := 20.0      # seconds a scar burns men who stand on it
 const COOLING := 34.0  # ...and until the last dull glow has gone
 const HOT_REACH := 28.0  # how far from its middle line it burns
-const BURN := 0.17     # the chance of a wound each half second on fresh molten ground (armour helps some)
+const BURN := 0.7      # wounds a second on fresh molten ground (armour helps some)
+const BURN_ON := 0.35  # the share of that which sets him alight, to go on burning once he is off it
 const ROD_FALL := 0.25  # seconds a rod is seen streaking straight down before it hits
 
 var main: Node
@@ -586,11 +587,12 @@ func _burn(dt: float) -> void:
 		if s.path_i >= s.path.size():
 			s.avoid_heat()
 		s.morale -= 2.0 * s.nerve
-		if randf() < BURN * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor)):
-			s.take_hit(1, null)
-			if not s.is_alive():
-				kills[scar.team] += 1
-				burnt[scar.team] += 1
+		var dose := BURN * 0.5 * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor))
+		s.scorch(dose * (1.0 - BURN_ON))
+		if s.is_alive():
+			s.set_alight(dose * BURN_ON, null, scar.team)
+		else:
+			count_burnt(scar.team)
 	for mo in molten:
 		if mo.t >= HOT and mo.has("team"):
 			mo.erase("team")
@@ -598,6 +600,12 @@ func _burn(dt: float) -> void:
 			for c in cold:
 				main.map.hot.erase(c)
 			main.map.refresh_heat(cold)
+
+
+## A man has died of a strike's molten ground, on it or of the fire he carried off it.
+func count_burnt(team: int) -> void:
+	kills[team] += 1
+	burnt[team] += 1
 
 
 ## A strike's blast: men and walls (the usual burst), and vehicles caught in it (from above:

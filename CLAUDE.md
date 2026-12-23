@@ -107,6 +107,10 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `--demo-burn` sets alight the flammable cells near `--shot-at` (or the first park) and, 45 s later,
   prints how many are still burning and how many burnt away.
 - `--trenches=1` turns on the trench lines option for a test.
+- Wounds and hull points are floats (`Soldier.hp`; show them with `GameData.points`). Fire is damage over time: `Soldier.set_alight(dose, from)`
+  adds wounds to come, taken in `_tick_burn` (`GameData.BURN_SHARE`, `BURN_LEAST`); a weapon's `burn` is its share of that.
+  `--test-burn` (with `--autotest`, headless is fine) prints how long each kind burns and what it costs; `--gallery-burning` (with
+  `--gallery`) shows men alight. Test results end with a BURNS line.
 - `--shot-beam` waits until the Legion tank's lumen lance has been firing a few frames and centres on the
   beam; `--shot-tank --shot-team=0|1 --shot-zoom=5` for a close look at either tank.
 - `--log-mem` prints graphics memory, object / node / resource counts and map patches every 30 s of battle time,

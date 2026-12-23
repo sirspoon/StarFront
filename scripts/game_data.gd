@@ -2,11 +2,12 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.27"
+const VERSION := "1.28"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
-## dmg = wounds to infantry. Against vehicles: pen is compared with the armour of the side hit
+## dmg = wounds to infantry (fractions are fine: 0.5 is half a wound); burn = wounds more from being set
+## alight, taken over the next few seconds (see Soldier.set_alight). Against vehicles: pen is compared with the armour of the side hit
 ## and vdmg is the hull damage if it gets through. blast = radius of the explosion (0 = none);
 ## wall = damage it does to walls in that blast (walls have 100, chapel walls 160).
 const WEAPONS := {
@@ -50,7 +51,7 @@ const WEAPONS := {
 	"heavy_mass_gun": {"name": "Heavy mass-reactive gun", "range": 600.0, "cooldown": 1.1, "burst": 10, "gap": 0.09,
 		"acc": 0.045, "ap": 0.45, "dmg": 2, "pen": 4, "vdmg": 2, "supp": 13.0, "tracer": Color(0.6, 0.85, 1.0), "width": 2.8},
 	"pyre_projector": {"name": "Pyre projector", "range": 115.0, "cooldown": 2.2, "burst": 1, "gap": 0.0,
-		"acc": 0.55, "ap": 0.5, "dmg": 1, "pen": 3, "vdmg": 1, "supp": 28.0, "flame": true, "cone": 0.35,
+		"acc": 0.55, "ap": 0.5, "dmg": 0.7, "burn": 1.3, "pen": 3, "vdmg": 1, "supp": 28.0, "flame": true, "cone": 0.35,
 		"tracer": Color(1.0, 0.55, 0.15), "width": 4.0},
 	"hail_cannon": {"name": "Hail cannon", "range": 380.0, "cooldown": 3.2, "burst": 10, "gap": 0.05,
 		"acc": 0.1, "ap": 0.4, "dmg": 1, "pen": 4, "vdmg": 1, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.6},
@@ -94,12 +95,28 @@ const HEAVY_LOOSE := 0.4    # ...and when firing it unbraced
 ## graze or tear through kit, frightening the man instead. Lower = longer, more tactical fights.
 ## (With ACCURACY and MELEE_LETHALITY these set the pace: computer-v-computer battles average
 ## about 8-9 minutes.)
-const LETHALITY := 0.3
+const LETHALITY := 0.3  # (flames, which burn everyone they catch, do this share of their harm instead)
 ## All shooting's chance to hit is scaled by this (lower = slower, longer battles; misses still
 ## frighten men, so fire still pins them down).
 const ACCURACY := 0.3
 ## Likewise for blows in close combat that would wound: the rest are fended off by kit or armour.
 const MELEE_LETHALITY := 0.3
+
+## Fire on a man: each second he takes this share of the burn still to come, and at least the
+## minimum (wounds a second), so a fresh fire hurts most and it all goes out in the end.
+const BURN_SHARE := 0.4
+const BURN_LEAST := 0.03
+
+
+## Wounds or hull points left, for showing: whole numbers plain, fractions to one place (and
+## never "0" while there is anything left).
+static func points(v: float) -> String:
+	if v <= 0.0:
+		return "0"
+	if absf(v - roundf(v)) < 0.05 and v >= 0.95:
+		return "%d" % roundi(v)
+	return "%.1f" % maxf(v, 0.1)
+
 
 ## nerve multiplies morale loss (higher = panics sooner). Optional traits for later units:
 ## "steadfast": true ignores being flanked or caught in crossfire; "flank_bonus": 1.5 makes

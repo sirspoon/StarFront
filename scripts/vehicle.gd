@@ -322,10 +322,10 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 			_mark_hit(from_pos, false)  # a gouge where it glanced off
 		return false
 	var before := float(hp) / max_hp
-	hp -= int(w.get("vdmg", w.dmg))
+	hp -= float(w.get("vdmg", w.dmg))  # (may be a fraction)
 	shaken = maxf(shaken, 2.5)
 	_mark_hit(from_pos, true)
-	var now_f := float(maxi(hp, 0)) / max_hp
+	var now_f := maxf(hp, 0.0) / max_hp
 	var side := signf((from_pos - position).rotated(-facing).y)
 	if side == 0.0:
 		side = 1.0
@@ -337,7 +337,7 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 		track_off = side
 		speed *= 0.8  # limping on a damaged track
 		_shed(side)
-	if hp <= 0:
+	if hp < 0.001:
 		_destroy(from)
 	return true
 
@@ -391,6 +391,7 @@ func take_aboard(s: Soldier) -> void:
 		s.board_vehicle = null
 		return
 	passengers.append(s)
+	s.douse()
 	s.state = State.EMBARKED
 	s.carrier = self
 	s.board_vehicle = null

@@ -110,12 +110,12 @@ func leader_bonus(s: Soldier) -> float:
 func avg_morale() -> float:
 	var v = vehicle()
 	if v != null:
-		var hp := 0
-		var mx := 0
+		var hp := 0.0
+		var mx := 0.0
 		for o in vehicles():
-			hp += maxi(o.hp, 0)
+			hp += maxf(o.hp, 0.0)
 			mx += o.max_hp
-		return float(hp) / maxi(mx, 1)
+		return hp / maxf(mx, 1.0)
 	var al := alive()
 	if al.is_empty():
 		return 0.0
