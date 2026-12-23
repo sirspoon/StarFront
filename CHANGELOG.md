@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.30 (2026-12-23)
+- Men get up from the ground properly: they draw their knees up under them, come up on one knee, and then stand (or stay
+  kneeling, in cover), in a little under a second, instead of jumping from lying to standing. They pick up speed as they
+  get to their feet, so a man told to run while lying down takes a moment to get going. Going down is as quick as before.
+- They ease from lying still into the crawl and back out of it, over about half a second.
+- Test aid: `--demo-crawl` now also has them stop, lie still, get up and run.
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.

@@ -8,8 +8,10 @@ extends RefCounted
 ## whichever is pushing stays where it is on the ground.
 
 const STEPS := 12      # pictures in a full crawl (both legs)
-const LEVELS := 3      # how far into the movement he is: easing in and out of it as he starts and stops
+const LEVELS := 5      # how far into the movement he is: easing in and out of it as he starts and stops
 const EDGE := 10.0     # map units of grid round the picture, for the shadow and the outline
+
+const RISE_STEPS := 8  # pictures in gathering himself to get up (see rise_mesh)
 
 enum Layer { BODY, HEIGHT }
 
@@ -34,6 +36,13 @@ class Build:
 	var body_index := PackedInt32Array()
 	var uvs := {}
 	var meshes := {}  # step -> its grids
+	# getting up: where his joints are once he has his knees under him, and how what's in front of his
+	# hips moves back over them ([from x, to x] along him; past the last, it just shifts)
+	var rise_hip: Array[Vector2]
+	var rise_knee: Array[Vector2]
+	var rise_ankle: Array[Vector2]
+	var rise_front: Array[Vector2]
+	var rise_meshes: Array = []
 
 
 static func build_for(s: Soldier) -> Build:
@@ -58,6 +67,10 @@ static func _find_build(s: Soldier) -> Build:
 		b.knee = [Vector2(-19.6, -4.8) * k, Vector2(-17.8, 7.4) * k]
 		b.ankle = [Vector2(-29.0, -5.8) * k, Vector2(-27.0, 6.7) * k]
 		b.elbow = [Vector2(17.0, -6.5) * k, Vector2(16.0, 9.5) * k]
+		b.rise_hip = [Vector2(-3.0, -3.1) * k, Vector2(-3.0, 3.2) * k]
+		b.rise_knee = [Vector2(1.0, -9.5) * k, Vector2(-2.0, 9.0) * k]
+		b.rise_ankle = [Vector2(-9.0, -7.0) * k, Vector2(-12.5, 7.5) * k]
+		b.rise_front = [Vector2(-9.0, -3.0) * k, Vector2(8.6, 4.5) * k, Vector2(20.0, 7.5) * k]
 		b.reach = [2.6 * k, 0.0 if rigid else 2.2 * k]
 		b.stride = (5.0 if caped else 6.2) * k  # (a cape goes with his legs: not too far)
 		b.arm = 6.0 * k
@@ -67,6 +80,10 @@ static func _find_build(s: Soldier) -> Build:
 		b.knee = [Vector2(-14.4, -3.6), Vector2(-12.8, 5.2)]
 		b.ankle = [Vector2(-21.8, -4.4), Vector2(-20.0, 4.6)]
 		b.elbow = [Vector2(13.0, -5.5), Vector2(10.8, 7.5)]
+		b.rise_hip = [Vector2(-2.0, -2.2), Vector2(-2.0, 2.2)]
+		b.rise_knee = [Vector2(1.0, -7.0), Vector2(-1.5, 6.6)]
+		b.rise_ankle = [Vector2(-6.6, -5.2), Vector2(-9.5, 5.6)]
+		b.rise_front = [Vector2(-6.0, -2.0), Vector2(7.0, 3.5), Vector2(16.0, 6.5)]
 		b.reach = [2.0, 0.0 if rigid else 1.7]
 		b.stride = 4.9
 		b.arm = 4.6
@@ -162,11 +179,68 @@ static func _bend(b: Build, p: Dictionary, v: Vector2) -> Vector2:
 	return mid + (q - mid).rotated(p.sway * smoothstep(0.0, b.bend * 3.0, v.x - mid.x))
 
 
+## Turns and stretches a bone from a-b to c-d.
+static func _bone(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> Transform2D:
+	return Transform2D((d - c).angle(), Vector2(c.distance_to(d) / a.distance_to(b), 1.0), 0.0, c) \
+			* Transform2D(-(b - a).angle(), Vector2.ZERO) * Transform2D(0.0, -a)
+
+
+## Where a point goes along him as his chest comes up off the ground (seen from above, he shortens).
+static func _rise_front(b: Build, v: Vector2, up: float) -> Vector2:
+	var f := b.rise_front
+	var x: float = f[2].y + v.x - f[2].x
+	for i in 2:
+		if v.x < f[i + 1].x:
+			x = remap(v.x, f[i].x, f[i + 1].x, f[i].y, f[i + 1].y)
+			break
+	return Vector2(lerpf(v.x, x, up), v.y * (1.0 - 0.08 * up))
+
+
+## The lying-down picture's grid as he gathers himself to get up, `g` of the way (0 to 1): his knees
+## come up beside him and his chest lifts and comes back over them.
+static func _rise_points(b: Build, g: float) -> PackedVector2Array:
+	var legs := smoothstep(0.0, 0.85, g)
+	var chest := smoothstep(0.15, 1.0, g)
+	var thigh: Array[Transform2D] = []
+	var shin: Array[Transform2D] = []
+	for i in 2:
+		var h := b.hip[i].lerp(b.rise_hip[i], chest)
+		var t0 := b.knee[i] - b.hip[i]
+		var t1 := b.rise_knee[i] - b.rise_hip[i]
+		var kn := h + Vector2.from_angle(lerp_angle(t0.angle(), t1.angle(), legs)) * lerpf(t0.length(), t1.length(), legs)
+		var s0 := b.ankle[i] - b.knee[i]
+		var s1 := b.rise_ankle[i] - b.rise_knee[i]
+		var an := kn + Vector2.from_angle(lerp_angle(s0.angle(), s1.angle(), legs)) * lerpf(s0.length(), s1.length(), legs)
+		thigh.append(_bone(b.hip[i], b.knee[i], h, kn))
+		shin.append(_bone(b.knee[i], b.ankle[i], kn, an))
+	var pts := PackedVector2Array()
+	for v in b.verts:
+		var q := _rise_front(b, v, chest)
+		if v.x < b.hip[0].x + b.bend:
+			var res: Array[Vector2] = [q, q]
+			for i in 2:
+				var leg := (thigh[i] * v).lerp(shin[i] * v, smoothstep(b.knee[i].x + b.bend, b.knee[i].x - b.bend, v.x))
+				res[i] = q.lerp(leg, smoothstep(b.hip[i].x + b.bend, b.hip[i].x - b.bend, v.x))
+			q = res[0].lerp(res[1], smoothstep(-b.bend * 0.7, b.bend * 0.7, v.y))
+		pts.append(q)
+	return pts
+
+
+## His bent grid as he gets up from the ground, `g` (0 to 1) of the way to having his knees under him.
+static func rise_mesh(b: Build, g: float, layer: Layer) -> ArrayMesh:
+	if b.rise_meshes.is_empty():
+		b.rise_meshes.resize(RISE_STEPS)
+	var i := clampi(ceili(g * RISE_STEPS) - 1, 0, RISE_STEPS - 1)
+	if b.rise_meshes[i] == null:
+		b.rise_meshes[i] = _mesh_pair(b, _rise_points(b, float(i + 1) / RISE_STEPS))
+	return b.rise_meshes[i][layer]
+
+
 ## Something the game draws on him itself (a blade in his hand, a pilot light): where it goes.
 static func point(s: Soldier, v: Vector2) -> Vector2:
-	if s.crawl_level() == 0:
-		return v
 	var b := build_for(s)
+	if s.crawl_level() == 0:
+		return _rise_front(b, v, smoothstep(0.15, 1.0, s.gather())) if s.is_rising() else v
 	return v.lerp(_bend(b, _pose(b, step_at(b, s.walk)), v), float(s.crawl_level()) / LEVELS)
 
 
@@ -189,18 +263,23 @@ static func _make_meshes(b: Build, step: int) -> Array:
 		pts.resize(b.verts.size())
 		for i in pts.size():
 			pts[i] = b.verts[i].lerp(full[i], float(level) / LEVELS)
-		var pair := []
-		for l in [Layer.BODY, Layer.HEIGHT]:
-			var a := []
-			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = pts
-			a[Mesh.ARRAY_TEX_UV] = b.uvs[l]
-			a[Mesh.ARRAY_INDEX] = b.body_index if l == Layer.BODY else b.index
-			var m := ArrayMesh.new()
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-			pair.append(m)
-		made.append(pair)
+		made.append(_mesh_pair(b, pts))
 	return made
+
+
+## A bent grid's points as two meshes: for his picture and for his height image.
+static func _mesh_pair(b: Build, pts: PackedVector2Array) -> Array:
+	var pair := []
+	for l in [Layer.BODY, Layer.HEIGHT]:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = pts
+		a[Mesh.ARRAY_TEX_UV] = b.uvs[l]
+		a[Mesh.ARRAY_INDEX] = b.body_index if l == Layer.BODY else b.index
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		pair.append(m)
+	return pair
 
 
 ## Makes the grids these men will need at the start of a battle, one a frame, not all at once when
@@ -213,4 +292,7 @@ static func warm_up(men: Array) -> void:
 	for b in builds:
 		for step in STEPS:
 			mesh_for(b, step, 1, Layer.BODY)
+			await Engine.get_main_loop().process_frame
+		for i in RISE_STEPS:
+			rise_mesh(b, float(i + 1) / RISE_STEPS, Layer.BODY)
 			await Engine.get_main_loop().process_frame

@@ -157,14 +157,14 @@ func body_sprite() -> CanvasTexture:
 func body_sprite_name() -> String:
 	var n := "soldier_" + (gunner_kind() if heavy else kind)
 	if mortar and mortar_set >= 0.5 and sprite_tex(n + "_set") != null:
-		if posture == "prone" and sprite_tex(n + "_prone_set") != null:
+		if drawn_posture() == "prone" and sprite_tex(n + "_prone_set") != null:
 			return n + "_prone_set"
 		return n + "_set"  # back from his set-up mortar (it's drawn on its own)
-	if posture == "prone" and sprite_tex(n + "_prone") != null:
+	if drawn_posture() == "prone" and sprite_tex(n + "_prone") != null:
 		return n + ("_prone_set" if heavy and setup_t > 0.0 else "_prone")
 	if heavy and setup_t > 0.0:
 		return n + "_set"
-	return n + ("_crouch" if posture == "crouch" and sprite_tex(n + "_crouch") != null else "")
+	return n + ("_crouch" if drawn_posture() == "crouch" and sprite_tex(n + "_crouch") != null else "")
 
 
 ## Kneeling with his own image, legs and all (behind a set-up weapon he always kneels).
@@ -175,7 +175,7 @@ func kneel_sprite() -> bool:
 
 ## Lying down with his own image (body_sprite_name ends in _prone): it is drawn unsquashed.
 func prone_sprite() -> bool:
-	return posture == "prone" and body_sprite_name().contains("_prone")
+	return drawn_posture() == "prone" and body_sprite_name().contains("_prone")
 
 
 ## His lying-down picture (without a set-up gun).
@@ -183,16 +183,67 @@ func prone_name() -> String:
 	return "soldier_" + (gunner_kind() if heavy else kind) + "_prone"
 
 
+## Getting up from the ground, for drawing: rise_t runs from 0 to 1. He gathers his knees under him,
+## is up on one knee for a moment, then stands (or stays there, in cover). For everything but the
+## drawing and his speed he's up at once.
+const RISE_TIME := 0.8
+const GATHERED := 0.5   # his knees are under him...
+const KNEELS := 0.58    # ...his kneeling picture has faded in over that...
+const STANDS := 0.85    # ...and he straightens up
+const FADE := 0.08
+
+
+## How he's drawn: his posture, but for a man still on his way up.
+func drawn_posture() -> String:
+	if rise_t >= 1.0 or posture == "prone":
+		return posture
+	return "prone" if rise_t < KNEELS else "crouch" if rise_t < STANDS else posture
+
+
+func is_rising() -> bool:
+	return rise_t < KNEELS and posture != "prone"
+
+
+## How far he has gathered himself to get up (0 to 1).
+func gather() -> float:
+	return clampf(rise_t / GATHERED, 0.0, 1.0)
+
+
+func _update_rise(was: String, dt: float) -> void:
+	if posture == "prone" or state == State.EMBARKED:
+		rise_t = 1.0
+	elif was == "prone" and setup_t <= 0.0 and mortar_set < 0.5 and body_sprite() != null:
+		rise_t = 0.0
+	elif rise_t < 1.0 and crawl_t <= 0.0:  # (out of his crawl first)
+		rise_t = minf(1.0, rise_t + dt / (RISE_TIME * (0.6 if in_melee else 1.0)))
+
+
+## A picture fading out under him or in over him as one stage of getting up gives way to the next.
+func _draw_rise_fade(over: bool) -> void:
+	if rise_t >= 1.0 or posture == "prone":
+		return
+	var kneeling := sprite_tex(prone_name().replace("_prone", "_crouch"))
+	if over:
+		if rise_t >= GATHERED and rise_t < KNEELS and kneeling:
+			draw_texture_rect(kneeling, sprite_rect(kneeling), false, Color(1, 1, 1, (rise_t - GATHERED) / (KNEELS - GATHERED)))
+	elif rise_t >= KNEELS and rise_t < KNEELS + FADE:
+		draw_mesh(Crawl.rise_mesh(Crawl.build_for(self), 1.0, Crawl.Layer.BODY), sprite_tex(prone_name()), Transform2D(), Color(1, 1, 1, 1.0 - (rise_t - KNEELS) / FADE))
+	elif rise_t >= STANDS and posture == "stand" and kneeling:
+		draw_texture_rect(kneeling, sprite_rect(kneeling), false, Color(1, 1, 1, clampf(1.0 - (rise_t - STANDS) / FADE, 0.0, 1.0)))
+
+
 ## How far into the crawling movement he's drawn: 0 (lying still) to Crawl.LEVELS.
 func crawl_level() -> int:
-	if crawl_t <= 0.0 or posture != "prone" or not is_alive() or body_sprite_name() != prone_name() or body_sprite() == null:
+	if crawl_t <= 0.0 or drawn_posture() != "prone" or not is_alive() or body_sprite_name() != prone_name() or body_sprite() == null:
 		return 0
 	return ceili(crawl_t * Crawl.LEVELS)
 
 
-## The picture he's to be drawn with bent into his crawl (null: lying still, draw it as it is).
+## The picture he's to be drawn with bent into his crawl, or as he gets up (null: lying still, draw it as it is).
 func _crawl_mesh(layer: Crawl.Layer) -> ArrayMesh:
 	var level := crawl_level()
+	if level == 0 and is_rising() and gather() > 0.0 and body_sprite_name() == prone_name():
+		return Crawl.rise_mesh(Crawl.build_for(self), gather(), layer)
 	if level == 0:
 		return null
 	var b := Crawl.build_for(self)
@@ -217,6 +268,7 @@ func deploy_gap() -> float:
 
 var sun_shadow: SunShadow = null
 var crawl_t := 0.0  # how far into the crawling movement he is (eases in and out as he starts and stops)
+var rise_t := 1.0   # getting up from the ground: 0 just starting, 1 up (see RISE_TIME)
 var crawl_build: Crawl.Build = null
 var crawl_build_heavy := false
 var posture_lock := ""  # test aid (--gallery-pose): holds him in this posture
@@ -387,7 +439,8 @@ func refresh_look() -> void:
 		crawl = 0  # the bent picture can't be seen: don't redraw for each step
 	if crawl > 0:
 		crawl += Crawl.step_at(Crawl.build_for(self), walk) * 10
-	var k := hash([crawl, sword.look() if sword else 0, int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, ceili(hp * 8.0),
+	var rising := int(rise_t * 20.0) if rise_t < 1.0 and _in_view() else -1
+	var k := hash([crawl, rising, drawn_posture(), sword.look() if sword else 0, int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, ceili(hp * 8.0),
 			flash > 0.0, int(swing * 4.0), int(walk * 0.6) if moving else -1, int(setup_t * 4.0) + int(mortar_set * 4.0) * 7, in_melee,
 			charging != null, squad.prone, reload_t > 0.0, main.camera.zoom.x < LOD_ZOOM, main.paused and team == main.player_team])
 	if k != _look or main.always_draw:
@@ -421,6 +474,7 @@ func _try_board() -> void:
 ## waist-high cover, so he can see over it), kneeling when in cover, otherwise upright.
 ## When firing from behind a wall or wreck he leans out round it.
 func _update_posture(dt: float) -> void:
+	var was := posture
 	if state == State.PINNED:
 		posture = "prone"
 	elif in_melee or charging != null:
@@ -435,7 +489,12 @@ func _update_posture(dt: float) -> void:
 		posture = "stand"
 	if posture_lock != "":
 		posture = posture_lock
-	crawl_t = move_toward(crawl_t, 1.0, dt * 4.0) if posture == "prone" and moving else move_toward(crawl_t, 0.0, dt * 4.0)
+	# he eases into the crawl and back out of it (quickly, if he's getting up)
+	if posture == "prone":
+		crawl_t = move_toward(crawl_t, 1.0 if moving else 0.0, dt * 2.2)
+	else:
+		crawl_t = move_toward(crawl_t, 0.0, dt * 8.0)
+	_update_rise(was, dt)
 	var firing := burst_left > 0 or flash > 0.0
 	var want := 0.0
 	peek_t = maxf(0.0, peek_t - dt)
@@ -583,6 +642,8 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		spd *= 1.7
 	if suppression > 40.0 and not scorched:
 		spd *= 0.6
+	if rise_t < 1.0 and not scorched:
+		spd *= lerpf(0.2, 1.0, rise_t * rise_t)  # still getting to his feet
 	var step := spd * dt
 	var dist := to.length()
 	if dist <= step:
@@ -992,8 +1053,8 @@ func _draw_body() -> void:
 	elif team == main.player_team and not main.autotest_hide_outline:
 		# a faint ring round your own men so they stand out from the ground (stronger while paused)
 		draw_arc(Vector2.ZERO, radius + 3.5, 0, TAU, 24, Color(1.0, 0.97, 0.88, 0.5 if main.paused else 0.22), 1.6 if main.paused else 1.2)
-	var prone := posture == "prone"
-	var crouch := posture == "crouch"
+	var prone := drawn_posture() == "prone"
+	var crouch := drawn_posture() == "crouch"
 	var r := radius
 	var off := lean_offset()  # leaning out round cover
 	var leg: Color = Color(RAIDER_COAT if kind.begins_with("raider") else colors.coat).darkened(0.18)
@@ -1001,7 +1062,8 @@ func _draw_body() -> void:
 		leg = Color(colors.armour).darkened(0.15)  # armoured legs, the dark red of the plate
 	# shadow: long and low when lying flat, small when kneeling
 	if prone:
-		draw_set_transform(off + Vector2(2, 3) - Vector2.from_angle(facing) * r * 0.6, facing, Vector2(1.9, 0.8))
+		var long := 1.0 - gather() if is_rising() else 1.0  # (shorter as he gathers himself up)
+		draw_set_transform(off + Vector2(2, 3) - Vector2.from_angle(facing) * r * 0.6 * long, facing, Vector2(lerpf(1.0, 1.9, long), 0.8))
 	else:
 		draw_set_transform(Vector2(3, 4), 0, Vector2(0.85, 0.7) if crouch else Vector2(1, 0.8))
 	if not (outlined and outline):  # (it would dim one side of the outline)
@@ -1524,11 +1586,13 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		draw_set_transform_matrix(tf)
 	if swings_arm() and sword.drawn():
 		_draw_sword_arm()  # (under him: his shoulder plate covers the top of it)
+	_draw_rise_fade(false)
 	var crawling := _crawl_mesh(Crawl.Layer.BODY)
 	if crawling != null:
 		draw_mesh(crawling, tex)
 	else:
 		draw_texture_rect(tex, rect, false)
+	_draw_rise_fade(true)
 	var flat := prone_sprite()  # lying down, his off hand is out in front of him (tools/sprites/infantry.py PRONE_BLADE_HAND)
 	if sword:
 		var b: Dictionary = BLADES[kind]
@@ -1560,12 +1624,12 @@ const ARM_LENGTH := {"sworn": 7.5, "legion": 6.0}  # each half of the sword arm 
 
 ## Is his sword arm moved by his Swordplay (on his feet or kneeling, with his baked picture)?
 func swings_arm() -> bool:
-	return sword != null and posture != "prone" and body_sprite() != null
+	return sword != null and drawn_posture() != "prone" and body_sprite() != null
 
 
 ## A pose's place for his hand, in his own frame.
 func _sword_hand(pose: Array) -> Vector2:
-	return Vector2(pose[0], pose[1]) * radius + Vector2(3.0 if posture == "crouch" else 0.0, 0.0)  # (kneeling, he leans forward)
+	return Vector2(pose[0], pose[1]) * radius + Vector2(3.0 if drawn_posture() == "crouch" else 0.0, 0.0)  # (kneeling, he leans forward)
 
 
 ## The blade's shadow on the ground, and the arm that holds it: two baked pieces from the shoulder
@@ -1577,7 +1641,7 @@ func _draw_sword_arm() -> void:
 	var tip: Vector2 = hand + Vector2.from_angle(sword.pose[2]) * radius * b.length * sword.pose[3]
 	var fall := (SunShadow.SUN * 5.0).rotated(-tf.get_rotation())
 	draw_line(hand + fall, tip + fall, Color(0, 0, 0, 0.22), b.width + 0.6)
-	var shoulder := Vector2(0.5 if faction == "sworn" else 0.2, -7.3 if faction == "sworn" else -5.7) + Vector2(3.0 if posture == "crouch" else 0.0, 0.0)
+	var shoulder := Vector2(0.5 if faction == "sworn" else 0.2, -7.3 if faction == "sworn" else -5.7) + Vector2(3.0 if drawn_posture() == "crouch" else 0.0, 0.0)
 	var full: float = ARM_LENGTH[faction]
 	var to := hand - shoulder
 	var d := maxf(to.length(), 0.1)
