@@ -591,19 +591,19 @@ func _draw_chapel_floor() -> void:
 		x += 4.0
 	for k in 16:
 		_stain(run.position + Vector2(_h(k, 5, 25), 0.3 + _h(k, 6, 25) * 0.4) * run.size, 8.0 + _h(k, 7, 25) * 12.0, Color(0.24, 0.2, 0.17, 0.5), k, 9)
-	# a sunburst inlaid in brass at the crossing, tarnished, pieces of it prised out
+	# a sunburst in tarnished gold thread, worked into the runner (inside its borders), some of it worn away
 	var c := r.get_center() + Vector2(-C * 2, 0)
 	for i in 14:
 		var a := i * TAU / 14.0
-		var reach := 30.0 if i % 2 == 0 else 20.0
+		var reach := 15.0 if i % 2 == 0 else 10.5
 		if _h(i, 7, 25) < 0.15:
 			reach *= 0.5
-		var side := Vector2.from_angle(a).orthogonal() * 1.9
-		_poly(PackedVector2Array([c + Vector2.from_angle(a) * 9 + side, c + Vector2.from_angle(a) * reach, c + Vector2.from_angle(a) * 9 - side]),
+		var side := Vector2.from_angle(a).orthogonal() * 1.1
+		_poly(PackedVector2Array([c + Vector2.from_angle(a) * 5.5 + side, c + Vector2.from_angle(a) * reach, c + Vector2.from_angle(a) * 5.5 - side]),
 				Color(0.42, 0.34, 0.19, 0.85).darkened(_h(i, 8, 25) * 0.3))
-	draw_arc(c, 8.0, 0, TAU, 28, Color(0.4, 0.32, 0.18, 0.9), 1.6)
-	draw_arc(c, 4.5, 0, TAU, 20, Color(0.36, 0.29, 0.17, 0.8), 1.0)
-	_stain(c, 20.0, Color(0.1, 0.085, 0.07, 0.5), 3, 3)
+	draw_arc(c, 5.0, 0, TAU, 28, Color(0.4, 0.32, 0.18, 0.9), 1.1)
+	draw_arc(c, 2.8, 0, TAU, 20, Color(0.36, 0.29, 0.17, 0.8), 0.8)
+	_stain(c, 12.0, Color(0.1, 0.085, 0.07, 0.5), 3, 3)
 	# shattered stained glass near the walls
 	_seed(ch.position.x, ch.position.y, 26)
 	for k in 70:
