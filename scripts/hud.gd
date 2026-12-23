@@ -14,8 +14,7 @@ var log_label: RichTextLabel
 var log_panel: PanelContainer
 var help_panel: PanelContainer
 var menu_panel: PanelContainer
-var end_panel: PanelContainer
-var end_label: Label
+var end_panel: BattleSummary
 var messages: Array[String] = []
 var last_status := {}
 var refresh_timer := 0.0
@@ -426,11 +425,13 @@ func set_squads_visible(on: bool) -> void:
 ## True if a screen position is over a panel or button, so a touch there
 ## isn't also taken as an order on the battlefield.
 func is_over_ui(pos: Vector2) -> bool:
+	if end_panel != null and is_instance_valid(end_panel) and end_panel.visible:
+		return true
 	for m in [battle_menu, options_panel, news_panel]:
 		if m != null and is_instance_valid(m):
 			return true  # an open menu covers the whole screen
 	for c in [top_panel, deploy_panel, watch_panel, squad_panel, unit_card, unit_card.popup if unit_card != null else null, help_panel, touch_bar.get_parent() if touch_bar else null,
-			menu_panel, end_panel]:
+			menu_panel, end_panel.back if end_panel != null else null]:
 		if c != null and is_instance_valid(c) and c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
 			return true
 	return false
@@ -627,6 +628,7 @@ func _dim_under(panel: Control) -> void:
 	root.add_child(dim)
 	root.move_child(dim, panel.get_index())
 	panel.tree_exiting.connect(dim.queue_free)
+	panel.visibility_changed.connect(func(): dim.visible = panel.visible)
 
 
 func _menu_button(v: Container, text: String, action: Callable) -> Button:
@@ -1340,21 +1342,12 @@ func _update_loading() -> void:
 		main.start_battle(pending_faction, pending_watch)
 
 
-func show_end(text: String) -> void:
-	end_panel = _centre_panel()
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	end_panel.add_child(v)
-	end_label = Label.new()
-	end_label.text = text
-	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_label.add_theme_font_size_override("font_size", 22)
-	v.add_child(end_label)
-	var b := Button.new()
-	b.text = "Fight again"
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(func(): main.get_tree().reload_current_scene())
-	v.add_child(b)
+## The battle's over: how it went, and what each unit did.
+func show_end(head: String, reason: String) -> void:
+	end_panel = BattleSummary.new()
+	root.add_child(end_panel)
+	_dim_under(end_panel)
+	end_panel.setup(main, head, reason)
 
 
 ## While the menu is up, note every couple of seconds that the game is still alive,

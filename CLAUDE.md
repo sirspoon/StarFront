@@ -216,3 +216,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   one draw call for all. A new kind of unit needs an entry in `GameData.MARKS`, and a new mark a drawing there plus its name in
   `Insignias.CELLS`. `--test-insignias` (with `--autotest`, headless is fine) checks clicking, boxing and zooming back in;
   `--insignias=0` turns them off. Any `--shot-zoom` under 0.7 shows them.
+- Unit results: `BattleRecord` (`main.record`) is told of every wound and death in `Soldier._lose`, `Vehicle.receive_hit` and
+  `Vehicle._destroy`; anything new that hurts men must pass who did it, or set `record.strike` for a side's support. `BattleSummary`
+  shows it. Test results end with UNIT lines, and UNITSUM says MISMATCH if a loss went missing. `--shot-end` (with `--autotest
+  --shot=out.png`, under xvfb; `--touch` for the phone layout) plays without drawing, then saves the summary (`out.png`, `out_2.png`
+  swiped, `_3` the enemy, `_4` put away, `_5` back). `--end-at=SECONDS` ends a test battle early.

@@ -899,6 +899,7 @@ func take_hit(dmg: float, from: Soldier) -> void:
 
 
 func _lose(dmg: float, from: Soldier) -> void:
+	main.record.harm(self, minf(dmg, hp), from)
 	hp -= dmg
 	if hp < 0.001:  # (fractions don't always add up to exactly nothing)
 		hp = 0.0
@@ -906,6 +907,7 @@ func _lose(dmg: float, from: Soldier) -> void:
 		z_index = -1
 		burst_left = 0
 		moving = false
+		main.record.killed(self, from)
 		main.on_death(self, from)
 		queue_redraw()
 
@@ -948,7 +950,9 @@ func _tick_burn(dt: float) -> void:
 	burn_lost += lost
 	if burn < 0.0005:
 		douse()
+	main.record.strike = burn_strike
 	_lose(lost, burn_from)
+	main.record.strike = -1
 	if not is_alive():
 		if burn_strike >= 0:
 			main.support.count_burnt(burn_strike)

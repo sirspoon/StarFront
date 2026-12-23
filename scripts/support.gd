@@ -588,7 +588,9 @@ func _burn(dt: float) -> void:
 			s.avoid_heat()
 		s.morale -= 2.0 * s.nerve
 		var dose := BURN * 0.5 * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor))
+		main.record.strike = scar.team
 		s.scorch(dose * (1.0 - BURN_ON), null)
+		main.record.strike = -1
 		if s.is_alive():
 			s.set_alight(dose * BURN_ON, null, scar.team)
 		else:
@@ -615,10 +617,12 @@ func _hit(at: Vector2, w: Dictionary, team: int) -> void:
 	for o in main.soldiers:
 		if o.is_alive():
 			before += 1
+	main.record.strike = team
 	main._blast(at, w, null, main.effects_visible_at(at), true)
 	for v in main.soldiers:
 		if v.is_vehicle and v.is_alive() and v.position.distance_to(at) < float(w.blast) * 0.5 + v.radius:
 			v.receive_hit(w, v.position - Vector2.from_angle(v.facing) * 20.0, null)
+	main.record.strike = -1
 	var after := 0
 	for o in main.soldiers:
 		if o.is_alive():

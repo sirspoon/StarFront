@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.30 (2026-12-23)
+- After a battle, a summary shows how each unit did: men killed, vehicles destroyed, damage done, time spent on the
+  objective, its own dead and fled, and what's left of it. The best figure in each column is lit.
+- Buttons switch between your force and the enemy's. Air and orbital strikes have a line of their own, and a unit that
+  killed men of its own side says so.
+- "Look at the battlefield" puts the summary away; "Battle summary" brings it back.
+- Men still riding in a carrier when the battle ends count as survivors (they were left out before).
+- Test aids: test results end with a UNIT line for each unit and a check that every loss is accounted for;
+  `--shot-end` saves pictures of the summary, `--end-at` ends a test battle early.
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.
