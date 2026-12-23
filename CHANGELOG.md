@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.23 (2026-12-23)
+## v1.24 (2026-12-23)
 - Airstrikes no longer stall the game. A strike is dozens of blasts in a second or so, and each used to
   bring its own shadow-casting light (over 20 at once), smoke and roof repaint. Now one light runs down
   the line with the hits, one more glows over the row of craters, only the bigger blasts smoke, a hit
@@ -12,6 +12,16 @@
   crust that stays for the rest of the battle (`tools/make_craters.py` makes the pictures).
 - Strikes' explosions billow (soft fire and dust) instead of being flat discs.
 - Test aid: `--perf-support` prints frame times before, during and after each kind of strike.
+
+## v1.23 (2026-12-23)
+- Menus fit the screen. Options, What's new and the Muster list now scroll between a fixed title and
+  fixed buttons, so Apply, Cancel and Close are always in view (on a phone Options ran off the top and
+  bottom, and What's new couldn't be scrolled or reached its Close button).
+- Swipes scroll from anywhere, on buttons and switches too, without pressing them; lists come to rest on
+  whole rows, with a wider scroll bar. (`scripts/menu_scroll.gd`)
+- Options: map detail, battlefield and lighting are buttons side by side instead of drop-down lists.
+- The battle's bars no longer show behind the title screen, and Esc closes Options or What's new first.
+- Test aid: `tools/web_touch_test.js` takes an address ending as a second argument (`'?bake=0'`: ready in seconds).
 
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about

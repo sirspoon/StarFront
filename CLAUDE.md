@@ -42,7 +42,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - To test the web build here: download `Godot_v4.3-stable_export_templates.tpz` (resume with
   `curl -C -` if the connection drops), put `templates/web_nothreads_release.zip` and `version.txt` in
   `~/.local/share/godot/export_templates/4.3.stable/`, export, serve `build/web`, and drive it with
-  `tools/web_touch_test.js` (Playwright, emulated Pixel 7 sideways).
+  `tools/web_touch_test.js` (Playwright, emulated Pixel 7 sideways). Give it `'?bake=0'` as the second argument for menu tests.
+- Any menu that could outgrow the screen puts its middle in a `MenuScroll` (title above, buttons below).
 
 ## Testing (in a cloud session)
 - Get Godot: download `Godot_v4.3-stable_linux.x86_64.zip` from the godotengine/godot GitHub releases.

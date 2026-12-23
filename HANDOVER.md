@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.23, 23 Dec 2026)
+# StarFront handover (as of v1.24, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the
@@ -23,7 +23,7 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
   - "Performance readout" in Options (also `--perf-hud`).
   - Test aids: `--log-draws`, `--live-roofs`, `--hide-patches`, `--hide-particles`, `--gallery-packed`.
 
-- **Airstrikes (v1.23)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
+- **Airstrikes (v1.24)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
   the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); molten craters are baked
   pictures plus a glow shader.
 
