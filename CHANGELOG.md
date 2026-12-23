@@ -58,6 +58,8 @@
   it's fresh; armour helps), so a bombardment can be used to close off an area. Men caught on it run off it, even pinned
   ones, and both sides' troops go round it unless the way round is very long. Men ordered onto it stop beside it.
   Vehicles can cross it. Its glow now fades to a dull red by the time it's safe, and the Cover view shows it in orange.
+- Fresh molten ground is alive: for the first several seconds the melt creeps along the scar and bubbles swell and burst in
+  it, slowing as it sets, and the air above it shimmers with heat for about 14 seconds (no shimmer on phones, to save power).
 - Strikes' explosions billow (soft fire and dust) instead of being flat discs.
 - Test aid: `--perf-support` prints frame times before, during and after each kind of strike.
 - Cover view: neighbouring squares of the same kind are joined into one shape, with a line only round its

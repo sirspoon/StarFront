@@ -209,6 +209,8 @@ func _ready() -> void:
 			_test_grenades()
 		if "--demo-flame" in args:
 			_demo_flame()
+		if "--demo-molten" in args:
+			_demo_molten()
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
@@ -743,6 +745,20 @@ func _demo_burn() -> void:
 	print("demo burn after 45 s: %d still burning, %d cells burnt away" % [burning.size(), charred])
 
 
+## Test aid: a bombardment across --shot-at (or the objective) at 2.5 s, to look at the scar.
+func _demo_molten() -> void:
+	await get_tree().create_timer(2.5).timeout
+	var at := map.objective_rect.get_center()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	hud.visible = not "--shot-nohud" in OS.get_cmdline_user_args()
+	camera.position = at  # (watched from the start, for --write-movie)
+	camera.zoom = Vector2(shot_zoom, shot_zoom)
+	support._drop_rods({"team": 1, "kind": "orbital", "a": at - Vector2(150, 0), "b": at + Vector2(150, 0)})
+
+
 ## Test aid: a flame jet every second at --shot-at (or the map centre), to look at the drawing.
 func _demo_flame() -> void:
 	var at := Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5
@@ -1104,6 +1120,7 @@ var _light_tex: GradientTexture2D
 func add_fire(p: Vector2) -> void:
 	if _dot_tex == null:
 		_dot_tex = _soft_dot(64)
+	if _light_tex == null:
 		_light_tex = _soft_dot(256)
 	var dot := _dot_tex
 	var light_tex := _light_tex
@@ -2097,6 +2114,7 @@ func ignite(c: Vector2i) -> void:
 func _small_fire(p: Vector2) -> Array:
 	if _dot_tex == null:
 		_dot_tex = _soft_dot(64)
+	if _light_tex == null:
 		_light_tex = _soft_dot(256)
 	var fire := SimpleParticles.new()
 	fire.texture = _dot_tex

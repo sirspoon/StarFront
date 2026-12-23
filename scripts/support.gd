@@ -44,6 +44,9 @@ var glow_lights: Array = []         # per team: the glow over its latest scar
 var glow_t := [99.0, 99.0]          # and how long that has been cooling
 var crust: Scars
 var glow: Scars
+var haze: Haze  # null on phones
+var white: Texture2D
+const HAZE_Z := 7
 var burn_t := 0.0
 var burnt := [0, 0]                 # test aid: men killed by the molten ground each side made
 var reroute: Array = []             # men still to look for a way round new molten ground
@@ -188,6 +191,43 @@ class Kestrel:
 			_spot(flash_at + Vector2(2, 0), Vector2(8, 6) * flash_size, Color(1.0, 0.95, 0.8, flash))
 
 
+## The air shimmering over scars still hot, above the men (scripts/heat_haze.gdshader). It bends a copy
+## of what's drawn below it; the screen is only copied while a hot scar is in view.
+class Haze:
+	extends Node2D
+	const TIME := 14.0  # seconds it lasts
+	const ROOM := 46.0  # how far past the scar's middle line it reaches
+	var sup: Support
+	var copy: BackBufferCopy
+
+	func _draw() -> void:
+		for mo in sup.molten:
+			var k := strength(mo)
+			if k > 0.0:
+				draw_set_transform(mo.a, mo.dir.angle())
+				var size := Vector2(mo.len + ROOM * 2.0, ROOM * 2.0) * float(mo.scale)
+				draw_texture_rect(sup.white, Rect2(Vector2(-ROOM, -ROOM) * float(mo.scale), size), false, Color(k, size.x / size.y, 0.0))
+		draw_set_transform(Vector2.ZERO)
+
+	static func strength(mo: Dictionary) -> float:
+		return clampf(1.0 - float(mo.t) / TIME, 0.0, 1.0)
+
+	func refresh() -> void:
+		var area := Rect2()
+		for mo in sup.molten:
+			if strength(mo) > 0.0:
+				var r := Rect2(mo.a, Vector2.ZERO).expand(mo.a + mo.dir * float(mo.len)).grow(ROOM * 1.5)
+				area = r if area.size == Vector2.ZERO else area.merge(r)
+		var view: Vector2 = get_viewport_rect().size / sup.main.camera.zoom
+		area = area.intersection(Rect2(sup.main.camera.get_screen_center_position() - view * 0.5, view))
+		var on := area.size.x > 0.0 and area.size.y > 0.0
+		visible = on
+		copy.visible = on
+		if on:
+			material.set_shader_parameter("zoom", sup.main.camera.zoom.x)
+			queue_redraw()
+
+
 func setup(m: Node) -> void:
 	main = m
 	z_index = -4  # the molten ground: on the ground, under the men
@@ -196,6 +236,8 @@ func setup(m: Node) -> void:
 	sky.z_as_relative = false
 	sky.z_index = 30
 	if main.map_view.enabled:
+		if main._dot_tex == null:
+			main._dot_tex = main._soft_dot(64)  # the explosions' puffs use it (see Effects)
 		var pic := CanvasTexture.new()
 		pic.diffuse_texture = preload("res://sprites/molten.png")
 		pic.normal_texture = preload("res://sprites/molten_n.png")
@@ -204,12 +246,34 @@ func setup(m: Node) -> void:
 		crust.material.set_shader_parameter("heat_tex", heat)
 		glow = _scars(heat, preload("res://scripts/molten_glow.gdshader"))
 		glow.hot = true
+		if not main.phone:  # (copying the screen is dear on a phone)
+			_make_haze()
 	add_child(sky)
 	for t in 2:
 		var k := Kestrel.new()
 		add_child(k)
 		kestrels.append(k)
 	_arm()
+
+
+func _make_haze() -> void:
+	white = PlaceholderTexture2D.new()
+	white.size = Vector2.ONE
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT  # (copying just a part comes out black in Compatibility)
+	copy.z_as_relative = false
+	copy.z_index = HAZE_Z
+	add_child(copy)
+	haze = Haze.new()
+	haze.sup = self
+	haze.copy = copy
+	haze.z_as_relative = false
+	haze.z_index = HAZE_Z
+	haze.material = ShaderMaterial.new()
+	haze.material.shader = preload("res://scripts/heat_haze.gdshader")
+	add_child(haze)
+	haze.hide()
+	copy.hide()
 
 
 func _scars(tex: Texture2D, shader: Shader) -> Scars:
@@ -227,6 +291,8 @@ func _scars(tex: Texture2D, shader: Shader) -> Scars:
 
 ## The strikes' lights, two to a side, made once and kept.
 func _make_lights() -> void:
+	if not hit_lights.is_empty():
+		return
 	for t in 2:
 		for list in [hit_lights, glow_lights]:
 			var l := PointLight2D.new()
@@ -336,11 +402,13 @@ func _warm_up() -> void:
 	elif warm == 5:
 		k.visible = false
 		k.scale = Vector2.ONE
-		molten.clear()
+		molten = molten.filter(func(mo): return mo.scale == 1.0)
 		for l in hit_lights + glow_lights:
 			l.enabled = false
 	crust.queue_redraw()
 	glow.queue_redraw()
+	if haze != null:
+		haze.refresh()
 
 
 func _process(dt: float) -> void:
@@ -373,6 +441,8 @@ func _process(dt: float) -> void:
 	if cooling and crust != null:
 		crust.queue_redraw()
 		glow.queue_redraw()
+	if haze != null and warm > 4 and (cooling or haze.visible):
+		haze.refresh()
 	_burn(dt)
 	if warm > 4:
 		_fade_lights(dt)
