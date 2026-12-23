@@ -174,6 +174,12 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   one squad and under another and prints who stood on it, who got off, and that paths go straight again once it's cold.
   `--demo-molten` (with `--shot-at=x,y --shot-zoom=3 --shot-nohud`) lays one down at 2.5 s with the camera on it; add Godot's
   `--write-movie dir/f.png` (before the `--`) to see it flow, bubble and shimmer. The shimmer (`Support.Haze`) copies the screen, so phones go without.
+- Smoke and dust (`scripts/smoke.gd`, node `main.smoke`): one node draws every puff with one picture (`python3 tools/make_smoke.py` ->
+  `sprites/smoke.png`). `Smoke.wind` is the battle's one wind (from the seed; `--wind=degrees` sets it, 0 right, 90 down): anything new that
+  drifts must use it. Smoke, flames and ash are unshaded: overlapping see-through puffs under the scene's lights each add the light
+  again, which made a white glare and cost ten times as much. `Smoke._glow_at` tints smoke near fires instead, with a limit.
+  Sight is blocked by `BattleMap.smoke_screens` ([from, to, radius], trailing downwind; `Grenades._process`). `--demo-smoke` (with
+  `--autotest --shot-at=1290,700 --shot-zoom=2 --lightfx=max --shot-time=14`, seed 4, foundry) lands a row of smoke beside a fire (film it with `--write-movie`).
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).

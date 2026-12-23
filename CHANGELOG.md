@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.32 (2026-12-23)
+- Fixed the white glare that hung over the battlefield with the lights on. It was smoke: every see-through puff of a smoke
+  screen caught the light of nearby fires again on top of the last, until it burnt out to white. Smoke now takes only a
+  warm tinge from fires near it, and flames keep their own colour.
+- That was slow to draw too. In a test with six smoke grenades beside a fire (without a graphics card), the smoke added
+  about 290 ms to each frame before and 30 ms now.
+- Destroyed vehicles burn out within about a minute instead of lighting up the ground for the rest of the battle, and trail
+  a plume of black smoke that greys, thins and dies away over two or three minutes.
+- Every battle has a wind, from its own direction, and all smoke, dust and ash goes with it.
+- Smoke grenades pour out smoke from where they land for 17 seconds. It trails off downwind, spreading and thinning, and the
+  last of it blows away once the grenade is spent. What blocks sight follows the smoke, so think about the wind when you
+  throw one. It hides a longer strip than before, for a shorter time (about 22 seconds instead of 26).
+- The scorched ground round a wreck fades out instead of ending in a hard circle.
+- The performance readout counts fires as well as flashes, and puffs of smoke.
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.

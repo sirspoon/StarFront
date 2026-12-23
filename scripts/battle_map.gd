@@ -268,17 +268,22 @@ func cover_vs(target_pos: Vector2, shooter_pos: Vector2) -> float:
 
 
 ## True if nothing solid lies between a and b.
-var smoke_screens: Array = []  # [centre, radius] of smoke screens, which block sight (set by Grenades)
+var smoke_screens: Array = []  # [from, to, radius] of smoke screens (as far as they've drifted), which block sight (set by Grenades)
+
+
+func in_smoke(p: Vector2) -> bool:
+	for s in smoke_screens:
+		if Geometry2D.get_closest_point_to_segment(p, s[0], s[1]).distance_squared_to(p) < float(s[2]) * float(s[2]):
+			return true
+	return false
 
 
 func los_clear(a: Vector2, b: Vector2) -> bool:
 	var d := b - a
 	if not smoke_screens.is_empty() and d.length_squared() > 40.0 * 40.0:
-		var l2 := d.length_squared()
 		for s in smoke_screens:
-			var c: Vector2 = s[0]
-			var k := clampf((c - a).dot(d) / l2, 0.0, 1.0)
-			if (a + d * k).distance_squared_to(c) < float(s[1]) * float(s[1]):
+			var near := Geometry2D.get_closest_points_between_segments(a, b, s[0], s[1])
+			if near[0].distance_squared_to(near[1]) < float(s[2]) * float(s[2]):
 				return false  # the smoke is in the way
 	var steps := int(d.length() / 6.0)
 	if steps < 2:
