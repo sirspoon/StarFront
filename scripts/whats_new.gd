@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEXT := """PROTOTYPE (before 1.0)
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about
+- Sworn infantry are a little less tough, to keep the two sides even
 - The Sworn swing their swords in sweeping cuts, chops and spins, and twirl them now and then on the march
 - Men lying down crawl on knees and elbows instead of sliding along
 - A new Kestrel gunship: a detailed armoured craft with turning fans, firing guns and its shadow on the ground

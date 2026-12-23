@@ -11,7 +11,7 @@ const TEXT := Color(0.86, 0.81, 0.7)
 const MAX_RANGE := 620.0  # the longest reach in the game: the range scale's full width
 const TARGETS := [
 	["light", "Light", {"armor": 0.15, "hp": 1}],
-	["medium", "Medium", {"armor": 0.5, "hp": 3}],
+	["medium", "Medium", {"armor": 0.5, "hp": 2}],
 	["heavy", "Heavy", {"armor": 0.75, "hp": 4}],
 	["vehicle", "Armour", {"vehicle": 7, "hp": 14}],  # a side-on tank
 ]

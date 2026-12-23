@@ -12,6 +12,8 @@
 - Two vehicles sent to the same spot no longer push at each other for ever.
 - Mortar gunners no longer pack up the mortar to hop into cover, and the computer's move out from under a roof to fire.
 - Battles between computers are quicker, as everyone gets to the fight.
+- Balance: with nobody jammed the Sworn won about three battles in four, so their brothers, cannoneers, breachers and
+  oathblades have 2 wounds instead of 3, and their champions 3 instead of 4. In test battles each side now wins about half.
 - Test aid: `--log-stuck` (with `--autotest`) prints units standing idle and men held up.
 
 ## v1.26 (2026-12-23)
