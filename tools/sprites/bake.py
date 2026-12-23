@@ -966,9 +966,7 @@ def bake_vehicle(name, pool, q):
 def bake_soldier(kind, pool, q):
     import infantry
     faction, r = infantry.SOLDIERS[kind]
-    gain = 1.3 if faction == "legion" else 1.25  # rounded bodies lose a lot to the slope shading
-    if kind in infantry.REWORKED:
-        gain = 1.15  # flatter plates, so less is lost
+    gain = 1.25 if faction == "legion" else 1.15  # rounded bodies lose a lot to the slope shading
     # heavy gunners also come apart for when the gun is set up: the man alone, and the gun alone
     variants = [(None, "soldier_" + kind), ("prone", "soldier_%s_prone" % kind)]
     if kind in infantry.HEAVY:

@@ -33,8 +33,8 @@ Mass conscript infantry raised from the hives.
 
 ### The Sworn
 Small orders of warrior-monks in heavy powered armour, each bound to a lifelong oath.
-- Bulky deep-red armour with bone-coloured trim, big rounded shoulder plates, helmets with
-  narrow glowing red eye-lenses, a power pack on the back with orange vents.
+- Jointed deep-red plate over a dark undersuit, close-fitting layered shoulder plates with steel edges,
+  beaked helmets with a narrow glowing red eye slit, a ribbed power pack on the back with orange vents.
 - Mass-reactive carbines (short, heavy guns with blue-white tracers) and rotor cannons.
 - Champions wear a tattered bone-coloured cape and carry oath scrolls on chains.
 - Emblem: a **broken chain inside a circle**.

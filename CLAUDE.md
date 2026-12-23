@@ -162,6 +162,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `soldier_<kind>_set` (no gun, hands forward on its grips) and `hwgun_<kind>` (the gun alone), drawn apart once set up. Every kind also gets `soldier_<kind>_prone` (lying flat, legs baked in, drawn from x = -3.7r: `Soldier.sprite_rect`;
   heavy gunners also `_prone_set`), used when `posture == "prone"` and for corpses. Mortar gunners get `_set` and `mortar_tube`
   (the set-up mortar). `--gallery-packed` lines the gallery up with heavy guns and mortars carried.
+  Men are built mostly from `Model.shell` (a rounded, tapering plate or limb). Torso, helmet and pack are made once and tipped
+  forward for lying down; arms reach from the shoulders to the weapon's grips (`SWORN_GRIPS`, `LEGION_GRIPS`).
   Sun shadows: the bake also writes `<name>_h.png` (height in red, 0.4 units a pixel, 30 units of padding); `SunShadow`
   (a child drawn behind its owner) casts them with `scripts/sun_shadow.gdshader` (fixed sun direction and slope in both).
   `--no-sun-shadows` (or the Options switch) turns them off.

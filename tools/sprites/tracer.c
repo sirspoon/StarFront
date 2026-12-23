@@ -151,7 +151,7 @@ static float hit_cylinder(const Prim *p, const float *o, const float *d, float *
     float baba = dot3(ba, ba), bard = dot3(ba, d), baoc = dot3(ba, oc);
     float ra = p->r, lba = sqrtf(baba);
     float k2 = baba - bard*bard;
-    if (k2 < 1e-7f * baba) {
+    if (k2 < 1e-5f * baba) {
         // looking along the axis: only a cap can be hit
         float rad[3]; for (int i = 0; i < 3; i++) rad[i] = oc[i] - ba[i]*baoc/baba;
         if (dot3(rad, rad) > ra*ra) return -1;
@@ -231,9 +231,18 @@ static inline float hit_prim(const Prim *p, const float *o, const float *d, floa
     switch (p->type) {
         case CONVEX: return hit_convex(p, o, d, n);
         case ELLIPSOID: return hit_ellipsoid(p, o, d, n);
-        case CAPSULE: return hit_capsule(p, o, d, n);
         case SHELL: return hit_shell(p, o, d, n);
-        default: return hit_cylinder(p, o, d, n);
+        default: {
+            // capsules and cylinders square the distance to the ray's start, and the camera is far
+            // off: start just outside the solid, or thin ones come out speckled
+            float half = 0.5f * sqrtf((p->b[0]-p->a[0])*(p->b[0]-p->a[0]) + (p->b[1]-p->a[1])*(p->b[1]-p->a[1]) + (p->b[2]-p->a[2])*(p->b[2]-p->a[2]));
+            float to[3]; for (int i = 0; i < 3; i++) to[i] = 0.5f * (p->a[i] + p->b[i]) - o[i];
+            float skip = dot3(to, d) - half - 1.5f * p->r - 0.5f;
+            if (skip < 0) skip = 0;
+            float s[3] = { o[0] + d[0]*skip, o[1] + d[1]*skip, o[2] + d[2]*skip };
+            float t = p->type == CAPSULE ? hit_capsule(p, s, d, n) : hit_cylinder(p, s, d, n);
+            return t < 0 ? -1 : t + skip;
+        }
     }
 }
 

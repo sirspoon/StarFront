@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.23 (2026-12-23)
+- Every infantry model rebuilt, standing and lying down (`tools/sprites/infantry.py`). The Sworn have jointed
+  plate, layered shoulder plates, a ribbed power pack and folded capes; the Legion have belted greatcoats with
+  shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.
+- Lying down is a proper firing position: propped on the elbows, legs apart with one drawn up, instead of a
+  tipped-over standing body on tube legs. A lying man's sword is in his hand, not at his back.
+- The sprite tracer has a new solid, the shell (a rounded, tapering plate or limb), and thin rods no longer
+  come out speckled white.
+- The pictures are the same sizes as before, one per man, so drawing them costs the same; the files are about
+  0.7 MB bigger in all.
+
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about
   3,600 of the 4,300 draw calls with the whole town in view); each roof is now painted once into an

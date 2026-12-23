@@ -1303,13 +1303,14 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 			draw_texture_rect(gun, Rect2(sprite_rect(gun).position + Vector2(gx, 0), gun.diffuse_texture.get_size() / SPRITE_PX), false)
 		draw_set_transform_matrix(tf)
 	draw_texture_rect(tex, rect, false)
+	var flat := prone_sprite()  # lying down, his off hand is out in front of him (tools/sprites/infantry.py PRONE_BLADE_HAND)
 	if kind == "raider" or kind == "raider_sgt":
 		var sg := kind == "raider_sgt"
-		_draw_blade(Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,
+		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,
 				Color(0.52, 0.52, 0.5), Color(0.24, 0.18, 0.12), sg)
 	elif kind == "oathblade" or kind == "blade_champion":
 		var great := kind == "blade_champion"
-		_draw_blade(Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
+		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
 				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
 	elif kind == "pyre_warden":
 		_draw_pilot_light(Vector2(r + (26.8 if prone_sprite() else 11.3), 3.6))
