@@ -98,7 +98,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `--gallery-pose=prone|crouch` lays them all down or kneels them.
 - Crawling (`scripts/crawl.gd`): a moving lying man's picture, shadow and outline are drawn on one shared bent grid (`Crawl.mesh_for`).
   Its joints (`_find_build`) must match the `prone` poses in `tools/sprites/infantry.py`; anything drawn on him in code goes through
-  `Crawl.point`. `--demo-crawl` (with `--autotest --shot-at=1400,630 --shot-zoom=4 --shot-nohud` and `--write-movie`) films every kind crawling.
+  `Crawl.point`. `--demo-crawl` (with `--autotest --shot-at=1400,630 --shot-zoom=4 --shot-nohud` and `--write-movie`) films every kind crawling, lying still, getting up and running.
+  Getting up (`Soldier.rise_t`: `Crawl.rise_mesh`, then the baked `_rise` and `_crouch` pictures) is for the drawing and his speed only: `posture` (how hard he is to hit) changes at once, and
+  drawing code asks `drawn_posture()` instead.
 - Swords (`scripts/swordplay.gd`): blows, parries, sway and flourishes are tables of poses (hand, blade angle, foreshortened length,
   body twist); `Soldier._draw_sword_arm` and `_draw_swung_blade` draw them on men standing or kneeling. It's for looks only and must use its own
   random numbers and never change the fight. The arm is `sprites/arm_*` (`bake.py arms`; lengths must match `Soldier.ARM_LENGTH`).

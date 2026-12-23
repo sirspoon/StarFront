@@ -8,6 +8,14 @@
 - In a spot too tight for any of that they shuffle round slowly, so they can't get trapped.
 - Test aids: `--test-wheels` and `--demo-wheels`.
 
+## v1.31 (2026-12-23)
+- Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
+  then stand (or stay kneeling, in cover), in a little under a second, instead of jumping from lying to standing. They pick up speed as they
+  get to their feet, so a man told to run while lying down takes a moment to get going. Going down is as quick as before.
+- They ease from lying still into the crawl and back out of it, over about half a second.
+- Every kind of soldier has a new picture for halfway up (`bake.py infantry --variant=rise`).
+- Test aid: `--demo-crawl` now also has them stop, lie still, get up and run.
+
 ## v1.30 (2026-12-23)
 - A third battlefield, Cinder Ridge (Options, Battlefield): open grassland that rolls across the whole map, rising to a
   long ridge in the middle with the Cinder Redoubt on it, two big bunkers back to back in a ring of trench. That's what
