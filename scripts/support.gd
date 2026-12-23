@@ -34,6 +34,7 @@ var wait := [0.0, 0.0]              # seconds until the next is ready
 var strikes: Array = []             # called: {team, kind, a, b, t (s since called)}
 var molten: Array = []              # scars: {a, dir, len (as far as the rods have landed), t (s since the last), from (0-1, where on the strip)}
 var planes: Array = []              # gunships in flight: {from, dir, s, len, a, b, team, fired, rockets}
+var kestrels: Array = []            # each side's gunship, made once (hidden when it isn't flying)
 var falling: Array = []             # rods on the way down: {pos, t, team}
 var kills := [0, 0]                 # test aid: men killed by each side's support
 var ai_think := 0.0
@@ -83,6 +84,110 @@ class Scars:
 		draw_set_transform(Vector2.ZERO)
 
 
+## The Legion's Kestrel gunship: baked pictures (tools/sprites/aircraft.py) of the craft and its two
+## lift fans, which turn under the open rings in its wings, its soft shadow on the ground far below,
+## and the glow of its nozzles and guns. Only the moonlight falls on it: the fires and flashes
+## under it would light it as if it lay on the ground.
+class Kestrel:
+	extends Node2D
+	const UPP := 0.25  # map units a pixel
+	const SHADOW_PAD := 8.0
+	const SIZE := Vector2(120, 112)
+	const FANS := [Vector2(-1, -24), Vector2(-1, 24)]
+	const NOZZLES := [Vector2(-26, -8.6), Vector2(-26, 8.6)]
+	const GUNS := [Vector2(32, -12.8), Vector2(55, 5.2), Vector2(32, 12.8)]
+	const PODS := [Vector2(18, -36.5), Vector2(18, 36.5), Vector2(13, -42.2), Vector2(13, 42.2)]
+	const SHADOW_FALL := Vector2(45, 53)  # how far off its shadow lies (the way SunShadow.SUN falls)
+	var shadow: Sprite2D
+	var fans: Array = []
+	var glow: Node2D
+	var spot: GradientTexture2D  # a soft round glow
+	var t := 0.0
+	var shots := 0     # which gun (and which pod) fires next
+	var rockets := 0
+	var flash_at := Vector2.ZERO
+	var flash := 0.0   # what's left of the last shot's flash, 1 to 0
+	var flash_size := 1.0
+
+	func _init() -> void:
+		z_as_relative = false
+		z_index = 30
+		visible = false
+		shadow = _sprite(preload("res://sprites/kestrel_shadow.png"), UPP * 2.0)
+		shadow.modulate = Color(1, 1, 1, 0.55)
+		shadow.z_as_relative = false
+		shadow.z_index = 4  # on the ground and the roofs, under the smoke and flashes
+		for f in FANS:
+			var fan := _sprite(preload("res://sprites/kestrel_rotor.png"), UPP)
+			fan.position = f
+			fans.append(fan)
+		var pic := CanvasTexture.new()
+		pic.diffuse_texture = preload("res://sprites/kestrel.png")
+		pic.normal_texture = preload("res://sprites/kestrel_n.png")
+		_sprite(pic, UPP)
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		grad.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
+		spot = GradientTexture2D.new()
+		spot.gradient = grad
+		spot.fill = GradientTexture2D.FILL_RADIAL
+		spot.fill_from = Vector2(0.5, 0.5)
+		spot.fill_to = Vector2(1.0, 0.5)
+		glow = Node2D.new()
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		glow.material = mat
+		glow.draw.connect(_draw_glow)
+		add_child(glow)
+
+	func _sprite(tex: Texture2D, upp: float) -> Sprite2D:
+		var s := Sprite2D.new()
+		s.texture = tex
+		s.scale = Vector2(upp, upp)
+		s.light_mask = 2
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(s)
+		return s
+
+	## Moves it to pos on heading dir, with a slight sway as it's thrown about by the air and its guns.
+	func fly(pos: Vector2, dir: Vector2, dt: float) -> void:
+		t += dt
+		visible = true
+		position = pos + dir.orthogonal() * sin(t * 2.3) * 1.6
+		rotation = dir.angle() + sin(t * 1.7 + 1.0) * 0.014
+		shadow.position = SHADOW_FALL.rotated(-rotation)
+		fans[0].rotation = t * 17.0
+		fans[1].rotation = -t * 17.0
+		flash = maxf(0.0, flash - dt * 18.0)
+		glow.queue_redraw()
+
+	## The next gun (or rocket pod) fires: where its muzzle is on the map.
+	func fire(rocket: bool) -> Vector2:
+		if rocket:
+			flash_at = PODS[rockets % PODS.size()]
+			rockets += 1
+		else:
+			flash_at = GUNS[shots % GUNS.size()]
+			shots += 1
+		flash = 1.0
+		flash_size = 1.7 if rocket else randf_range(0.8, 1.2)
+		return to_global(flash_at)
+
+	func _spot(c: Vector2, size: Vector2, col: Color) -> void:
+		glow.draw_texture_rect(spot, Rect2(c - size * 0.5, size), false, col)
+
+	func _draw_glow() -> void:
+		for i in NOZZLES.size():
+			var n: Vector2 = NOZZLES[i]
+			var f := 0.85 + 0.15 * sin(t * 61.0 + i * 2.0) * sin(t * 37.0 + i)
+			_spot(n - Vector2(7, 0), Vector2(30 * f, 7), Color(1.0, 0.36, 0.1, 0.5))
+			_spot(n - Vector2(1, 0), Vector2(9, 4.5), Color(1.0, 0.7, 0.4, 0.6 * f))
+		if flash > 0.0:
+			_spot(flash_at + Vector2(5, 0) * flash_size, Vector2(22, 9) * flash_size, Color(1.0, 0.62, 0.25, 0.9 * flash))
+			_spot(flash_at + Vector2(2, 0), Vector2(8, 6) * flash_size, Color(1.0, 0.95, 0.8, flash))
+
+
 func setup(m: Node) -> void:
 	main = m
 	z_index = -4  # the molten ground: on the ground, under the men
@@ -100,6 +205,10 @@ func setup(m: Node) -> void:
 		glow = _scars(heat, preload("res://scripts/molten_glow.gdshader"))
 		glow.hot = true
 	add_child(sky)
+	for t in 2:
+		var k := Kestrel.new()
+		add_child(k)
+		kestrels.append(k)
 	_arm()
 
 
@@ -212,6 +321,10 @@ func _warm_up() -> void:
 		return
 	warm += 1
 	var at: Vector2 = main.camera.get_screen_center_position()
+	var k: Kestrel = kestrels[0]
+	k.fly(at, Vector2.RIGHT, 0.0)
+	k.scale = Vector2(0.01, 0.01)
+	k.shadow.position = Vector2.ZERO
 	if warm == 1:
 		molten.append({"a": at, "dir": Vector2.RIGHT, "len": 0.0, "t": COOLING * 0.9, "from": 0.0, "scale": 0.01})
 		if main.light_fx.enabled_fx and main.light_fx.tex != null:
@@ -221,6 +334,8 @@ func _warm_up() -> void:
 				l.energy = 0.02
 				l.enabled = true
 	elif warm == 5:
+		k.visible = false
+		k.scale = Vector2.ONE
 		molten.clear()
 		for l in hit_lights + glow_lights:
 			l.enabled = false
@@ -285,6 +400,8 @@ func _fly(dt: float) -> void:
 	for p in planes.duplicate():
 		p.s += GUNSHIP_SPEED * dt
 		var pos: Vector2 = p.from + p.dir * p.s
+		var craft: Kestrel = kestrels[p.team]
+		craft.fly(pos, p.dir, dt)
 		# it fires on the line ahead of it: the rounds land a little in front of the nose
 		var along: float = p.s - p.lead + 110.0
 		if along >= 0.0 and along <= p.len:
@@ -292,7 +409,7 @@ func _fly(dt: float) -> void:
 			if p.gun_t <= 0.0:
 				p.gun_t = 0.03
 				var hit: Vector2 = p.a + p.dir * along + p.dir.orthogonal() * randf_range(-14, 14) + p.dir * randf_range(-10, 10)
-				main.effects.tracer(pos, hit, Color(1.0, 0.8, 0.45), 2.0)
+				main.effects.tracer(craft.fire(false), hit, Color(1.0, 0.8, 0.45), 2.0)
 				_hit(hit, k.cannon, p.team)
 				_light_hit(p.team, hit, 1.5, 170.0)
 				if randi() % 3 == 0:
@@ -301,11 +418,12 @@ func _fly(dt: float) -> void:
 				if along >= r * p.len:
 					p.rockets.erase(r)
 					var hit: Vector2 = p.a + p.dir * along + p.dir.orthogonal() * randf_range(-10, 10)
-					main.effects.tracer(pos, hit, Color(1.0, 0.6, 0.3), 3.0)
+					main.effects.tracer(craft.fire(true), hit, Color(1.0, 0.6, 0.3), 3.0)
 					_hit(hit, k.rocket, p.team)
 					_light_hit(p.team, hit, 2.6, 190.0)
 		if p.s > p.lead * 2.0 + p.len:
 			planes.erase(p)
+			craft.visible = false
 
 
 # ---------------------------------------------------------------- the bombardment
@@ -461,7 +579,8 @@ func _ai_call(team: int) -> void:
 
 # ---------------------------------------------------------------- drawing
 
-## Above everything (roofs included): strikes on the way, rods falling, gunships.
+## Above everything (roofs included): strikes on the way, rods falling. (The gunships
+## are their own nodes, above this.)
 func draw_sky(ci: CanvasItem) -> void:
 	var z: float = 1.0 / main.camera.zoom.x
 	var now: float = main.time
@@ -486,33 +605,3 @@ func draw_sky(ci: CanvasItem) -> void:
 		ci.draw_line(top, r.pos, Color(1.0, 0.6, 0.25, 0.35), 14.0 * z)
 		ci.draw_line(top, r.pos, Color(1.0, 0.97, 0.88, 0.95), 4.0 * z)
 		ci.draw_circle(r.pos, (5.0 + 22.0 * f) * z, Color(1.0, 0.9, 0.6, 0.3 * f))
-	# gunships: their shadow on the ground, and the aircraft itself
-	for p in planes:
-		var pos: Vector2 = p.from + p.dir * p.s
-		_draw_gunship(ci, pos + Vector2(28, 36), p.dir, true)
-		_draw_gunship(ci, pos, p.dir, false)
-
-
-## The Legion's Kestrel: a blunt armoured fuselage, stubby wings with a rocket pod and an engine
-## nacelle on each, twin tail booms, a cockpit glowing amber and the gunner's chin turret.
-func _draw_gunship(ci: CanvasItem, c: Vector2, dir: Vector2, shadow: bool) -> void:
-	ci.draw_set_transform(c, dir.angle(), Vector2(1.6, 1.6))
-	var body := Color(0.3, 0.32, 0.24) if not shadow else Color(0, 0, 0, 0.3)
-	var dark := Color(0.12, 0.13, 0.1) if not shadow else Color(0, 0, 0, 0.0)
-	var fus := PackedVector2Array([Vector2(26, 0), Vector2(18, -6), Vector2(-14, -6), Vector2(-26, -3), Vector2(-26, 3), Vector2(-14, 6), Vector2(18, 6)])
-	ci.draw_colored_polygon(fus, body)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(6, -6), Vector2(-4, -30), Vector2(-12, -30), Vector2(-10, -6)]), body)  # wings
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(6, 6), Vector2(-4, 30), Vector2(-12, 30), Vector2(-10, 6)]), body)
-	for sgn in [-1.0, 1.0]:
-		ci.draw_rect(Rect2(Vector2(-12, sgn * 22 - 3), Vector2(14, 6)), body.darkened(0.2) if not shadow else body)  # engine nacelles
-		ci.draw_line(Vector2(-22, sgn * 4), Vector2(-34, sgn * 9), body, 3.0)  # tail booms
-	ci.draw_rect(Rect2(Vector2(-38, -11), Vector2(5, 22)), body)
-	if not shadow:
-		ci.draw_polyline(fus + PackedVector2Array([fus[0]]), dark, 1.0)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(24, 0), Vector2(16, -4), Vector2(12, -4), Vector2(12, 4), Vector2(16, 4)]), Color(1.0, 0.7, 0.3, 0.9))  # cockpit
-		for sgn in [-1.0, 1.0]:
-			ci.draw_circle(Vector2(-12, sgn * 22), 3.0, Color(1.0, 0.55, 0.2, 0.8))  # engine glow
-			ci.draw_rect(Rect2(Vector2(-2, sgn * 15 - 2), Vector2(8, 4)), dark)  # rocket pods
-		ci.draw_circle(Vector2(22, 0), 2.2, dark)  # chin turret
-		ci.draw_line(Vector2(-6, -2), Vector2(4, 2), Color(0.75, 0.62, 0.32), 1.0)  # the Legion's mark
-	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)

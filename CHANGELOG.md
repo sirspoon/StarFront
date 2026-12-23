@@ -34,6 +34,11 @@
   A switch in Options ("Unit insignias when zoomed out") turns them off.
 - Much less to draw with the whole map in view: about 210 draw calls instead of 750 early in a battle.
 - Test aids: `--test-insignias`, `--insignias=0`.
+- The Legion's Kestrel gunship rebuilt as a ray-traced model like the vehicles (`tools/sprites/aircraft.py`), instead of
+  flat shapes: worn riveted armour, a stepped two-man cockpit, shoulder turbines, turning lift fans in the wings, wing
+  cannons, a nose rotor cannon and rocket pods. It has a new outline (one tail boom, cranked wings). Its shots leave
+  its guns and pods with muzzle flashes, its nozzles glow, and a soft shadow follows it over ground and roofs. The
+  blasts under it no longer turn it bright yellow. How it flies and hits is unchanged. New Support button icon to match.
 - Airstrikes no longer stall the game. A strike is dozens of blasts in a second or so, and each used to
   bring its own shadow-casting light (over 20 at once), smoke and roof repaint. Now one light runs down
   the line with the hits, one more glows over the ground they melt, only the bigger blasts smoke, a hit

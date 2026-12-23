@@ -178,6 +178,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   Sun shadows: the bake also writes `<name>_h.png` (height in red, 0.4 units a pixel, 30 units of padding); `SunShadow`
   (a child drawn behind its owner) casts them with `scripts/sun_shadow.gdshader` (fixed sun direction and slope in both).
   `--no-sun-shadows` (or the Options switch) turns them off.
+  Aircraft: `bake.py kestrel` bakes the Legion gunship from `tools/sprites/aircraft.py` (`kestrel`, `_n`, `kestrel_rotor` drawn
+  under the open fan rings, `kestrel_shadow`); `Support.Kestrel` draws it. Its sprites use light layer 2 (moon only), like the roofs.
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).

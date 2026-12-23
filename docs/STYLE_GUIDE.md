@@ -50,6 +50,8 @@ All tracked, heavy and old: riveted plates, patched armour, smoke and soot.
   fixed to the deck and a rotor cannon on the roof. Carries one talon.
 - **Verdict Tank (Sworn):** low and broad, with a domed turret, red sensor lenses and a fusion
   cannon ringed with glowing blue coils.
+- **Kestrel gunship (Legion):** an old armoured ground-attack craft: slab fuselage, stepped cockpit, two
+  shoulder turbines, cranked wings with a lift fan in each, one tail boom, guns and rocket pods. Worn olive, soot, bare steel.
 - Vehicle sprites: 8 or 16 directions for the hull, a separate turret sprite that rotates freely,
   track animation, a burnt-out wreck version.
 

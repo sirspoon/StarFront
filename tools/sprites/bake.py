@@ -985,12 +985,13 @@ def bake_soldier(kind, pool, q):
 def main():
     build_lib()
     sys.path.insert(0, HERE)
+    import aircraft
     import infantry
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     quick = "--quick" in sys.argv
     q = {"ss": 2, "ao": 6} if quick else {"ss": 3, "ao": 16}
     if not args:
-        args = list(VEHICLES) + ["infantry"]
+        args = list(VEHICLES) + ["infantry", "kestrel"]
     with Pool(os.cpu_count()) as pool:
         for name in args:
             if name == "infantry":
@@ -998,6 +999,8 @@ def main():
                     bake_soldier(kind, pool, q)
             elif name in infantry.SOLDIERS:
                 bake_soldier(name, pool, q)
+            elif name == "kestrel":
+                aircraft.bake_aircraft(pool, q)
             else:
                 bake_vehicle(name, pool, q)
 
