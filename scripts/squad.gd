@@ -110,12 +110,12 @@ func leader_bonus(s: Soldier) -> float:
 func avg_morale() -> float:
 	var v = vehicle()
 	if v != null:
-		var hp := 0
-		var mx := 0
+		var hp := 0.0
+		var mx := 0.0
 		for o in vehicles():
-			hp += maxi(o.hp, 0)
+			hp += maxf(o.hp, 0.0)
 			mx += o.max_hp
-		return float(hp) / maxi(mx, 1)
+		return hp / maxf(mx, 1.0)
 	var al := alive()
 	if al.is_empty():
 		return 0.0
@@ -536,7 +536,8 @@ func is_coherent() -> bool:
 
 
 ## Runs about once a second: stragglers rejoin the squad, and idle soldiers
-## caught in the open hop into nearby cover facing the threat.
+## caught in the open hop into nearby cover facing the threat (not mortar gunners: they'd
+## have to pack the mortar up).
 func think(main: Node, dt: float) -> void:
 	think_timer -= dt
 	if think_timer > 0.0 or vehicle() != null:
@@ -584,7 +585,7 @@ func think(main: Node, dt: float) -> void:
 		m.behind_low = ahead == BattleMap.T.LOW
 		m.corner_cover = ahead == BattleMap.T.WALL or ahead == BattleMap.T.WRECK
 		if threat == Vector2.ZERO or m.moving or m.state != Soldier.State.READY or m.burst_left > 0 or cur >= 0.55 \
-				or m.in_melee or m.charging != null or (gunner != null and m.data.get("loader", false)):
+				or m.in_melee or m.charging != null or m.mortar or (gunner != null and m.data.get("loader", false)):
 			continue
 		var best := cell
 		var best_score := cur

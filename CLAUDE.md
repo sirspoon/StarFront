@@ -18,8 +18,15 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 ## Code
 - Scenes are built in code from `scenes/main.tscn` -> `scripts/main.gd`, so there is little to edit in
   the editor. Classes use `class_name`. Map units: 1 cell = 16 px.
-- The art is placeholder, drawn with `_draw()`. Real sprites are expected to replace `Soldier._draw`
-  and the map drawing later (see the style guide).
+- Soldiers, vehicles and the things on the map are baked from 3D models in Python (see Sprites below); the rest is drawn with `_draw()`.
+- How the map gets its look: `MapPainter` paints the colours and `HeightPainter` (the same code with `relief` on) paints how high
+  everything stands, each with a cell of margin; `scripts/map_compose.gdshader` puts them together with sun shadows, shaded corners
+  and slopes. `Roofs` does the same for each roof. So anything new must be drawn in both: use `_sprite`, `_slab`, `_stain` and the
+  other helpers, which do it, or check `relief`. Heights are map units (`MapPainter.height`, up to about 15; walls 11).
+  The bare ground is `scripts/ground.gdshader`, blending the pictures from `python3 tools/make_ground.py [preview.png]`
+  (needs numpy, scipy, pillow; also makes the roofing) by a cover map from `MapView._make_ground`.
+  Props are `python3 tools/sprites/bake.py scenery` (`tools/sprites/scenery.py`, seconds): it packs `sprites/scenery.png` and
+  `scenery_h.png` (heights) and writes `scripts/scenery.gd` (where each is). Don't edit that file by hand.
 - The map is painted by `MapPainter` into 20x20-cell tiles at 2x resolution (`MapView`), repainted when
   `BattleMap.cells_changed` fires. Painting must stay deterministic per cell (hash-seeded), so a
   repaint only changes what was destroyed. Damage repaints 5x5-cell patches laid over the tiles,
@@ -107,6 +114,10 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `--demo-burn` sets alight the flammable cells near `--shot-at` (or the first park) and, 45 s later,
   prints how many are still burning and how many burnt away.
 - `--trenches=1` turns on the trench lines option for a test.
+- Wounds and hull points are floats (`Soldier.hp`; show them with `GameData.points`). Fire is damage over time: `Soldier.set_alight(dose, from)`
+  adds wounds to come, taken in `_tick_burn` (`GameData.BURN_SHARE`, `BURN_LEAST`); a weapon's `burn` is its share of that.
+  `--test-burn` (with `--autotest`, headless is fine) prints how long each kind burns and what it costs; `--gallery-burning` (with
+  `--gallery`) shows men alight. Test results end with a BURNS line.
 - `--shot-beam` waits until the Legion tank's lumen lance has been firing a few frames and centres on the
   beam; `--shot-tank --shot-team=0|1 --shot-zoom=5` for a close look at either tank.
 - `--log-mem` prints graphics memory, object / node / resource counts and map patches every 30 s of battle time,
@@ -141,6 +152,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   balance comparisons. Balance needs ~48 battles per setting to see a real difference.
 - `--test-follow` orders the player's squads to move every few seconds during a real battle and prints any
   soldier who didn't go, with his state.
+- `--log-stuck` (with `--autotest`, `scripts/stuck_log.gd`) prints units that stand idle away from the objective (STUCK), men and vehicles
+  who have somewhere to go but don't get there (HELD), and ends with a STUCKSUM line of seconds per kind and side.
 - `--test-touch` gives orders the way a phone does (tap, double-tap, hold-drag, hold) with nobody fighting;
   `--no-enemy` with `--test-follow` does the same for direct orders; `--test-reach` counts unreachable
   destination spots. All print anyone who did not move.

@@ -20,6 +20,8 @@ var recoil := 0.0
 var hull_kick := 0.0        # the whole vehicle rocking back when the main gun fires
 var cur_speed := 0.0        # it gathers speed and slows down rather than starting and stopping dead
 var reversing := false
+var drive_t := 0.0          # seconds since its progress was last checked while driving
+var drive_from := Vector2.ZERO
 var shaken := 0.0
 var track_phase := 0.0
 var last_track := Vector2.INF  # where the last track mark was laid
@@ -320,10 +322,10 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 			_mark_hit(from_pos, false)  # a gouge where it glanced off
 		return false
 	var before := float(hp) / max_hp
-	hp -= int(w.get("vdmg", w.dmg))
+	hp -= float(w.get("vdmg", w.dmg))  # (may be a fraction)
 	shaken = maxf(shaken, 2.5)
 	_mark_hit(from_pos, true)
-	var now_f := float(maxi(hp, 0)) / max_hp
+	var now_f := maxf(hp, 0.0) / max_hp
 	var side := signf((from_pos - position).rotated(-facing).y)
 	if side == 0.0:
 		side = 1.0
@@ -335,7 +337,7 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 		track_off = side
 		speed *= 0.8  # limping on a damaged track
 		_shed(side)
-	if hp <= 0:
+	if hp < 0.001:
 		_destroy(from)
 	return true
 
@@ -389,6 +391,7 @@ func take_aboard(s: Soldier) -> void:
 		s.board_vehicle = null
 		return
 	passengers.append(s)
+	s.douse()
 	s.state = State.EMBARKED
 	s.carrier = self
 	s.board_vehicle = null
@@ -490,6 +493,16 @@ func _drive(dt: float) -> void:
 	if (not final and dist < 12.0) or (final and dist < 3.0):
 		path_i += 1
 		return
+	# held up: another vehicle is on the spot, or it keeps missing it by a little. Near enough will do
+	drive_t += dt
+	if cur_speed < 0.5:
+		drive_t = 0.0  # setting off, or turning on the spot
+		drive_from = position
+	elif drive_t >= 1.5:
+		if position.distance_to(drive_from) < 5.0 and dist < length:
+			path_i += 1
+		drive_t = 0.0
+		drive_from = position
 	var ang := to.angle()
 	var top := speed * (1.35 if running else 1.0) * sqrt(map.speed_mult(position))
 	# a short move to somewhere behind it: back up rather than turning all the way round

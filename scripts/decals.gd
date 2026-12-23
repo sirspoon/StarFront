@@ -123,18 +123,8 @@ class Chunk:
 		for m in marks:
 			var p: Vector2 = m[0]
 			var r: float = m[1]
-			var rng := RandomNumberGenerator.new()
-			rng.seed = m[2]
-			for k in 3:
-				var pts := PackedVector2Array()
-				var rr := r * (1.0 - k * 0.3)
-				for i in 14:
-					pts.append(p + Vector2.from_angle(i * TAU / 14.0) * rr * rng.randf_range(0.7, 1.15))
-				draw_colored_polygon(pts, Color(0.04, 0.03, 0.02, 0.14))
-			for i in 6:
-				var a := rng.randf() * TAU
-				draw_line(p + Vector2.from_angle(a) * r * 0.3, p + Vector2.from_angle(a) * r * rng.randf_range(0.8, 1.3),
-						Color(0.04, 0.03, 0.02, 0.18), 1.5)
+			var v: int = absi(m[2])
+			MapPainter.lay(self, "scorch%d" % (v % 2), p, float(v % 628) * 0.01, Vector2.ONE * r * 2.6 * Scenery.PX / Scenery.AT["scorch0"].size.x, Color(0.035, 0.03, 0.026, 0.6))
 		for tr in tracks:
 			var a: Vector2 = tr[0]
 			var b: Vector2 = tr[1]
@@ -167,11 +157,11 @@ class Chunk:
 
 
 	func _draw_burn(p: Vector2, size: float, rng: RandomNumberGenerator) -> void:
-		_dot(p, size * 1.6, Color(0.05, 0.04, 0.03, 0.18))
-		_dot(p, size * 0.8, Color(0.03, 0.02, 0.02, 0.45))
-		for i in 4:
-			var a := rng.randf() * TAU
-			draw_line(p, p + Vector2.from_angle(a) * size * rng.randf_range(1.5, 2.6), Color(0.03, 0.02, 0.02, 0.3), 0.8)
+		var what := "smudge%d" % (rng.randi() % 3)
+		var across: float = Scenery.AT[what].size.x / Scenery.PX
+		var turn := rng.randf() * TAU
+		MapPainter.lay(self, what, p, turn, Vector2(5.4, rng.randf_range(3.6, 5.4)) * size / across, Color(0.04, 0.034, 0.03, 0.5))
+		MapPainter.lay(self, what, p, -turn, Vector2.ONE * 2.4 * size / across, Color(0.03, 0.026, 0.022, 0.8))  # the pit itself
 
 
 	## Droplets and streaks fanned out away from the shooter: the further a drop flew,

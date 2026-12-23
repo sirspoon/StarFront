@@ -4,9 +4,11 @@ extends Node2D
 ## away while any of the player's soldiers is inside it or just outside it, so the
 ## player can see in. Roofs are repainted when shells break them or walls fall.
 ## Each roof is a lot of small shapes (thousands of draw calls over a whole town), so
-## once the map is ready each is painted into an image of its own in one off-screen
-## viewport (made then and reused, see MapView's patch kit) and shown as one picture;
-## until then, and with no screen or the plain map, the shapes are drawn directly.
+## once the map is ready each is painted into an image of its own in one set of off-screen
+## viewports (made then and reused, see MapView's patch kit) and shown as one picture;
+## until then, and with no screen or the plain map, the shapes are drawn directly. Like the map's
+## tiles, a roof is painted twice, its colours and its heights, and map_compose.gdshader puts
+## the two together with shadows (past its edges too: they fall on the ground below).
 
 const C := BattleMap.CELL
 
@@ -17,8 +19,7 @@ var pieces: Array = []     # the live RoofPiece of each building (null once bake
 var bake_queue: Array = [] # buildings waiting to be painted into images
 var waiting := {}          # building -> [first, latest] hit (ms): damaged, to be painted again shortly
 var baking := false
-var kit: SubViewport       # the one viewport roofs are painted in
-var kit_holder: Node2D
+var kit := {}              # the viewports roofs are painted in: paint, heights, and final, the two put together
 const MARGIN_LT := 32.0    # px of room round a roof for what overhangs it: signs, and the
 const MARGIN_RB := 120.0   # long shadows of the spire and smokestacks (thrown down-right)
 var alpha: Array = []      # current opacity of each roof
@@ -124,16 +125,39 @@ func _make_kit() -> void:
 	for r: Rect2i in map.buildings:
 		biggest = biggest.max(Vector2(r.size * C) + Vector2(MARGIN_LT + MARGIN_RB, MARGIN_LT + MARGIN_RB))
 	var sc: float = main.map_view.SCALE
-	kit = SubViewport.new()
-	kit.size = Vector2i((biggest * sc).ceil())
-	kit.transparent_bg = true
-	kit.disable_3d = true
-	kit.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	kit.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
-	add_child(kit)
-	kit_holder = Node2D.new()
-	kit_holder.scale = Vector2(sc, sc)
-	kit.add_child(kit_holder)
+	var size := Vector2i((biggest * sc).ceil())
+	for what in ["paint", "heights", "final"]:
+		var vp := SubViewport.new()
+		vp.size = size
+		vp.transparent_bg = what != "heights"
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(vp)
+		kit[what] = vp
+		if what == "final":
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://scripts/map_compose.gdshader")
+			mat.set_shader_parameter("colour_tex", kit.paint.get_texture())
+			mat.set_shader_parameter("height_tex", kit.heights.get_texture())
+			mat.set_shader_parameter("unit", Vector2(sc, sc) / Vector2(size))
+			mat.set_shader_parameter("per_unit", MapPainter.PER_UNIT)
+			mat.set_shader_parameter("see_through", true)
+			mat.set_shader_parameter("detail", 2.2)
+			var all := ColorRect.new()
+			all.size = Vector2(size)
+			all.material = mat
+			vp.add_child(all)
+			continue
+		if what == "heights":  # what lies round and below the roof: far down
+			var below := ColorRect.new()
+			below.color = Color.BLACK
+			below.size = Vector2(size)
+			vp.add_child(below)
+		var holder := Node2D.new()
+		holder.name = "Holder"
+		holder.scale = Vector2(sc, sc)
+		vp.add_child(holder)
 
 
 func _bake_next() -> void:
@@ -154,17 +178,27 @@ func _bake(b: int) -> void:
 	var r: Rect2i = map.buildings[b]
 	var sc: float = main.map_view.SCALE
 	var origin := Vector2(r.position * C) - Vector2(MARGIN_LT, MARGIN_LT)
-	var painter := RoofPiece.new()
-	painter.roofs = self
-	painter.index = b
-	kit_holder.position = -origin * sc
-	kit_holder.add_child(painter)
-	kit.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var painters: Array = []
+	for what in ["paint", "heights"]:
+		var painter := RoofPiece.new()
+		painter.roofs = self
+		painter.index = b
+		painter.relief = what == "heights"
+		var holder: Node2D = kit[what].get_node("Holder")
+		holder.position = -origin * sc
+		holder.add_child(painter)
+		painters.append(painter)
+		kit[what].render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
-	if not is_instance_valid(kit):
+	if not is_instance_valid(kit.final):
 		return  # the battle was left mid-bake
-	var img := kit.get_texture().get_image()
-	painter.queue_free()
+	kit.final.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(kit.final):
+		return
+	var img: Image = kit.final.get_texture().get_image()
+	for painter in painters:
+		painter.queue_free()
 	# trim it to what was drawn and make its mipmaps on another thread: it's a big image
 	var job := {"img": img, "used": Rect2i()}
 	var task := WorkerThreadPool.add_task(_trim.bind(job))
@@ -204,7 +238,7 @@ func _process(dt: float) -> void:
 			waiting.erase(b)
 			if not bake_queue.has(b):
 				bake_queue.append(b)
-	if not baking and not bake_queue.is_empty() and kit != null:
+	if not baking and not bake_queue.is_empty() and not kit.is_empty():
 		_bake_next()
 	check_timer -= dt
 	if check_timer <= 0.0:
@@ -229,19 +263,62 @@ func hides(p: Vector2) -> bool:
 
 class RoofPiece:
 	extends Node2D
+	## One building's roof. With `relief` on it paints how high everything stands instead of its colours
+	## (see HeightPainter), so the two can be put together with shadows and shading.
 	var roofs: Roofs
 	var index := 0
+	var relief := false
 
-	const HOLE := Color(0.06, 0.05, 0.05, 0.9)
+	const HOLE := Color(0.05, 0.045, 0.04, 0.92)
+	const EAVE := 1.0   # heights: the edge of a roof, and how much a ridge rises above it
+	const RISE := 5.0
 
 	func _h(a: int, b: int, k: int) -> float:
 		return float(hash(Vector3i(a, b, k + roofs.map.map_seed)) % 10000) / 10000.0
+
+	func _z(z: float) -> Color:
+		var v := MapPainter.height(z)
+		return Color(v, v, v)
+
+	## A thing from the scenery sheet.
+	func _put(what: String, at: Vector2, turn := 0.0, grow := Vector2.ONE, tint := Color.WHITE) -> void:
+		MapPainter.lay(self, what, at, turn, grow, Color(1, 1, 1, tint.a) if relief else tint, "scenery_h" if relief else "scenery")
+
+	func _block(r: Rect2, col: Color, z: float) -> void:
+		draw_rect(r, _z(z) if relief else col)
+
+	## A soft stain, kept small enough to stay on the roof (off its edges and holes).
+	func _stain(p: Vector2, r: float, col: Color, seed_v: int, has: Callable) -> void:
+		if relief:
+			return
+		while r > 3.0:
+			var fits := true
+			for k in 8:
+				if not has.call(roofs.map.cell_of(p + Vector2.from_angle(k * TAU / 8.0) * r)):
+					fits = false
+					break
+			if fits:
+				_put("smudge%d" % (seed_v % 3), p, seed_v * 1.7, Vector2.ONE * r / 14.0, col)
+				return
+			r *= 0.7
+
+	## The shadow of something far taller than the roof: long, and fading as it goes.
+	func _long_shadow(at: Vector2, half: float, tip: float, throw: Vector2) -> void:
+		if relief:
+			return
+		var side := throw.normalized().orthogonal()
+		var near := Color(0, 0, 0, 0.42)
+		var far := Color(0, 0, 0, 0.16)
+		draw_polygon(PackedVector2Array([at + side * half, at - side * half, at + throw - side * tip, at + throw + side * tip]), PackedColorArray([near, near, far, far]))
 
 	## A broken roof edge from a to b, the hole lying in direction d: the edge wanders,
 	## biting into the roof here (dark, the torn slates' shadow) and leaving broken slates
 	## hanging out over the hole there. The ends depend only on the corner they sit on,
 	## so the edges of neighbouring cells join up.
-	func _ragged_edge(a: Vector2, b: Vector2, d: Vector2i, x: int, y: int, col: Color) -> void:
+	func _ragged_edge(a: Vector2, b: Vector2, d: Vector2i, x: int, y: int, col: Color, z: float) -> void:
+		var hole := _z(-6.0) if relief else HOLE
+		if relief:
+			col = _z(z)
 		var inward := -Vector2(d)
 		var n := 8
 		# the depth at each end belongs to the corner it sits on (a wide, slow wander shared
@@ -265,286 +342,217 @@ class RoofPiece:
 		for k in n:
 			var b0 := base[k]
 			var b1 := base[k + 1]
-			var c0 := HOLE if depth[k] > 0.0 else col
-			var c1 := HOLE if depth[k + 1] > 0.0 else col
+			var c0 := hole if depth[k] > 0.0 else col
+			var c1 := hole if depth[k + 1] > 0.0 else col
 			if (depth[k] > 0.0) == (depth[k + 1] > 0.0):
 				draw_primitive(PackedVector2Array([b0, prof[k], prof[k + 1], b1]), PackedColorArray([c0, c0, c0, c0]), none)
 			else:  # the edge crosses the cell's border: split where it does
 				var m := b0.lerp(b1, depth[k] / (depth[k] - depth[k + 1]))
 				draw_primitive(PackedVector2Array([b0, prof[k], m]), PackedColorArray([c0, c0, c0]), none)
 				draw_primitive(PackedVector2Array([m, prof[k + 1], b1]), PackedColorArray([c1, c1, c1]), none)
-		# the torn edge: a dark lip of broken slate, and its shadow falling into the hole
-		var shade := Color(0, 0, 0, 0.3)
-		for k in n:
-			draw_primitive(PackedVector2Array([prof[k], prof[k] + Vector2(d) * 3.5, prof[k + 1] + Vector2(d) * 3.5, prof[k + 1]]),
-				PackedColorArray([shade, Color(0, 0, 0, 0), Color(0, 0, 0, 0), shade]), none)
-		draw_polyline(prof, col.darkened(0.55), 1.0)
+		if not relief:
+			draw_polyline(prof, col.darkened(0.5), 0.8)  # the torn edge
 		# a rafter sometimes sticks out into the hole
 		if _h(x, y, 40 + d.x + d.y * 3) < 0.4:
 			var t := 0.3 + _h(x, y, 45 + d.x) * 0.4
 			var m := a.lerp(b, t) + inward * lerpf(e0, e1, t)
-			draw_line(m + inward * 3.0, m + Vector2(d) * (4.0 + _h(x, y, 47 + d.y) * 6.0), Color(0.3, 0.21, 0.13), 1.6)
-
+			draw_line(m + inward * 3.0, m + Vector2(d) * (4.0 + _h(x, y, 47 + d.y) * 6.0), _z(z - 1.0) if relief else Color(0.19, 0.145, 0.1), 1.6)
 
 	func _draw() -> void:
+		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		var map: BattleMap = roofs.map
 		var r: Rect2i = map.buildings[index]
 		var horiz := r.size.x >= r.size.y  # the ridge runs along the longer side
 		var ridge := (r.position.y + r.size.y * 0.5) * C if horiz else (r.position.x + r.size.x * 0.5) * C
+		var half := (r.size.y if horiz else r.size.x) * C * 0.5
 		var is_chapel := map.chapel.encloses(r)
 		var kind: String = map.building_kind[index] if index < map.building_kind.size() else "home"
-		var flat := kind == "shop" or kind == "office" or kind == "bunker"  # flat roofs: tar paper or concrete
-		var metal := kind == "industry" or kind == "warehouse" or kind.begins_with("factorium")  # corrugated iron on the works
-		var slate := Color(0.23, 0.235, 0.245) if not is_chapel else Color(0.31, 0.31, 0.3)  # chapel: old lead
+		var flat := kind == "shop" or kind == "office" or kind == "bunker"  # flat roofs: tarred felt or concrete
+		var made_of := "roof_slate"
+		var tone := Color(0.2, 0.196, 0.19)
 		match kind:
-			"tavern": slate = Color(0.3, 0.2, 0.17)  # old clay tiles
-			"shop": slate = Color(0.19, 0.19, 0.2)
-			"office": slate = Color(0.27, 0.26, 0.25)
-			"industry": slate = Color(0.33, 0.3, 0.27)
-			"warehouse": slate = Color(0.3, 0.31, 0.3)
-			"factorium", "factorium_wing": slate = Color(0.28, 0.27, 0.26)
-			"bunker": slate = Color(0.33, 0.33, 0.3)
-		slate = slate.lightened((_h(index, 0, 1) - 0.5) * 0.1)
+			"tavern":
+				made_of = "roof_clay"
+				tone = Color(0.235, 0.165, 0.137)
+			"shop", "office":
+				made_of = "roof_felt"
+				tone = Color(0.185, 0.182, 0.178) if kind == "shop" else Color(0.235, 0.228, 0.215)
+			"bunker":
+				made_of = "ground_grain"
+				tone = Color(0.29, 0.288, 0.26)
+			"industry", "warehouse", "factorium", "factorium_wing":
+				made_of = "roof_iron"
+				tone = Color(0.27, 0.262, 0.25) if kind == "industry" or kind == "warehouse" else Color(0.235, 0.228, 0.22)
+			_:
+				if is_chapel:
+					made_of = "roof_lead"
+					tone = Color(0.215, 0.212, 0.203)
+				elif _h(index, 0, 2) < 0.3:  # some homes are tiled in clay, browner than the taverns
+					made_of = "roof_clay"
+					tone = Color(0.235, 0.18, 0.15)
+		tone = tone.lightened((_h(index, 0, 1) - 0.5) * 0.08)
+		var tex := MapPainter.art(made_of)
+		var paint := Color(tone.r / 0.74, tone.g / 0.74, tone.b / 0.74) if kind != "bunker" else Color.WHITE
+		var shift := Vector2(_h(index, 3, 1), _h(index, 4, 1)).snapped(Vector2(1.0 / 32, 1.0 / 32))
 		var has := func(c: Vector2i) -> bool: return map.in_bounds(c) and map.roof_at(c) > 0.0 and r.has_point(c)
-		# shadow thrown on the ground beyond the eaves
+		var up := func(p: Vector2) -> float:  # how high the roof is at p
+			return EAVE if flat else EAVE + RISE * (1.0 - absf((p.y if horiz else p.x) - ridge) / half)
+		var covered: Array[Vector2i] = []
 		for x in range(r.position.x, r.end.x):
 			for y in range(r.position.y, r.end.y):
 				if has.call(Vector2i(x, y)):
-					draw_rect(Rect2(Vector2(x, y) * C + Vector2(5, 6), Vector2(C, C)), Color(0, 0, 0, 0.3))
-		# slates, then damage, then edges: nothing gets cut off at a cell border. The slates' base
-		# colour and grit go first, each in a pass of its own, so the whole roof's grit is one
-		# batch for the graphics card instead of alternating with the lines cell by cell.
-		for pass_no in [-2, -1, 0, 1, 2]:
-			for x in range(r.position.x, r.end.x):
-				for y in range(r.position.y, r.end.y):
-					var c := Vector2i(x, y)
-					if not has.call(c):
-						continue
-					var o := Vector2(c) * C
-					var centre := o + Vector2(C, C) * 0.5
-					# a pitched roof: the side facing the top-left catches the light
-					var lit: bool = (centre.y < ridge) if horiz else (centre.x < ridge)
-					var col := slate if flat else (slate.lightened(0.06) if lit else slate.darkened(0.12))
-					if pass_no == -2:
-						draw_rect(Rect2(o, Vector2(C, C)).grow(0.3), col)
-					elif pass_no == -1:
-						var mv = roofs.main.map_view
-						if mv.ground_grit != null:  # weathering: the same grit as the ground and walls
-							var g: Texture2D = mv.ground_grit
-							var gs := Vector2(g.get_width(), g.get_height())
-							var src := Rect2(Vector2(fposmod(o.x * 2.0, gs.x - 32.0), fposmod(o.y * 2.0, gs.y - 32.0)), Vector2(32, 32))
-							draw_texture_rect_region(g, Rect2(o, Vector2(C, C)), src, Color(1, 1, 1, 0.9))
-					elif pass_no == 0:
-						if metal:
-							# corrugated iron: ridges running down the slope, rust blooming through
-							var k2 := 0.0
-							while k2 < C:
-								var a2 := o + (Vector2(k2, 0) if horiz else Vector2(0, k2))
-								var b2 := a2 + (Vector2(0, C) if horiz else Vector2(C, 0))
-								draw_line(a2, b2, col.lightened(0.12), 0.6)
-								draw_line(a2 + (Vector2(1, 0) if horiz else Vector2(0, 1)), b2 + (Vector2(1, 0) if horiz else Vector2(0, 1)), col.darkened(0.25), 0.6)
-								k2 += 2.0
-							if _h(x, y, 7) < 0.25:
-								draw_circle(o + Vector2(_h(x, y, 8), _h(x, y, 9)) * C, 3.0 + _h(x, y, 11) * 4.0, Color(0.45, 0.22, 0.1, 0.35))
-						elif flat:
-							# tar paper or concrete: seams, gravel, puddle stains
-							draw_line(o + Vector2(0, 8), o + Vector2(C, 8), col.darkened(0.25), 0.5)
-							draw_line(o + Vector2(8, 0), o + Vector2(8, C), col.darkened(0.15), 0.4)
-							for k3 in 4:
-								draw_circle(o + Vector2(_h(x * 3 + k3, y, 12), _h(x, y * 3 + k3, 13)) * C, 0.5, col.lightened(0.2))
-							if _h(x, y, 14) < 0.12:
-								draw_circle(o + Vector2(8, 8), 5.0, Color(0.05, 0.05, 0.06, 0.25))
-						# courses of slates, staggered
-						for k in (0 if metal or flat else 4):
-							var along := k * 4.0
-							var off := 2.0 if (y * 4 + k) % 2 == 0 else 0.0
-							if horiz:
-								draw_line(o + Vector2(0, along), o + Vector2(C, along), col.darkened(0.35), 0.6)
-								var sx := off
-								while sx < C:
-									draw_line(o + Vector2(sx, along), o + Vector2(sx, along + 4), col.darkened(0.3), 0.4)
-									sx += 4.0
-							else:
-								draw_line(o + Vector2(along, 0), o + Vector2(along, C), col.darkened(0.35), 0.6)
-								var sy := off
-								while sy < C:
-									draw_line(o + Vector2(along, sy), o + Vector2(along + 4, sy), col.darkened(0.3), 0.4)
-									sy += 4.0
-						# moss, soot and slipped slates
-						if _h(x, y, 3) < 0.15:
-							draw_circle(o + Vector2(_h(x, y, 4), _h(x, y, 5)) * C, 2.0 + _h(x, y, 6) * 2.5, Color(0.2, 0.24, 0.16, 0.35))
-						# the ridge cap
-						if flat:
-							pass
-						elif horiz and absf(centre.y - ridge) < C * 0.5:
-							draw_rect(Rect2(o.x, ridge - 1.2, C, 2.4), slate.lightened(0.12))
-						elif not horiz and absf(centre.x - ridge) < C * 0.5:
-							draw_rect(Rect2(ridge - 1.2, o.y, 2.4, C), slate.lightened(0.12))
-					elif pass_no == 1:
-						var hp := map.roof_at(c)
-						if hp < 70.0:
-							# battered: soot spreading in soft blots, slates knocked askew showing the battens
-							var heavy := hp <= 40.0
-							for k in (3 if heavy else 2):
-								var sp := o + Vector2(_h(x, y, 60 + k), _h(x, y, 70 + k)) * C
-								var sr := 4.0 + _h(x, y, 80 + k) * 6.0
-								var room := Rect2(Vector2(r.position * C), Vector2(r.size * C))  # keep soot off the ground outside
-								sr = minf(sr, minf(minf(sp.x - room.position.x, room.end.x - sp.x), minf(sp.y - room.position.y, room.end.y - sp.y)))
-								for ring in 3:
-									draw_circle(sp, sr * (1.0 - ring * 0.3), Color(0.04, 0.03, 0.02, 0.12 if heavy else 0.08))
-							for k in (3 if heavy else 1):
-								var p := o + Vector2(_h(x, y, 10 + k), _h(x, y, 20 + k)) * (C - 4.0) + Vector2(2, 2)
-								var ang := _h(x, y, 90 + k) * TAU
-								var sz := 1.2 + _h(x, y, 100 + k) * 1.8
-								var pts := PackedVector2Array()
-								for v in 5:  # an irregular gap where slates have gone
-									var va := ang + v * TAU / 5.0 + (_h(x * 7 + v, y, 110 + k) - 0.5) * 0.9
-									pts.append(p + Vector2.from_angle(va) * sz * (0.6 + _h(x, y * 7 + v, 120 + k) * 0.7))
-								draw_colored_polygon(pts, Color(0.1, 0.09, 0.085, 0.8))
-								draw_line(p - Vector2.from_angle(ang) * sz, p + Vector2.from_angle(ang) * sz, Color(0.26, 0.19, 0.13, 0.7), 0.4)
-					else:
-						# edges: clean eaves at the building's edge, ragged broken edges round holes
-						var hole_side := {}
-						for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-							if has.call(c + d):
-								continue
-							var a: Vector2
-							var b: Vector2
-							match d:
-								Vector2i(1, 0):
-									a = o + Vector2(C, 0)
-									b = o + Vector2(C, C)
-								Vector2i(-1, 0):
-									a = o
-									b = o + Vector2(0, C)
-								Vector2i(0, 1):
-									a = o + Vector2(0, C)
-									b = o + Vector2(C, C)
-								_:
-									a = o
-									b = o + Vector2(C, 0)
-							if r.has_point(c + d):
-								hole_side[d] = true
-								_ragged_edge(a, b, d, x, y, col)
-							else:
-								draw_line(a, b, slate.darkened(0.5), 1.4)  # the eave
-						# a corner between two broken edges is bitten away rather than left square
-						for pair in [[Vector2i(1, 0), Vector2i(0, 1)], [Vector2i(1, 0), Vector2i(0, -1)], [Vector2i(-1, 0), Vector2i(0, 1)], [Vector2i(-1, 0), Vector2i(0, -1)]]:
-							if hole_side.has(pair[0]) and hole_side.has(pair[1]):
-								var corner: Vector2 = centre + Vector2(pair[0] + pair[1]) * C * 0.5
-								var s1: float = 3.0 + _h(x, y, 130 + pair[0].x + pair[1].y * 3) * 5.0
-								var s2: float = 3.0 + _h(x, y, 140 + pair[0].x + pair[1].y * 3) * 5.0
-								draw_primitive(PackedVector2Array([corner, corner - Vector2(pair[0]) * s1, corner - Vector2(pair[1]) * s2]),
-									PackedColorArray([HOLE, HOLE, HOLE]), PackedVector2Array())
-						# the inside corner of a hole: broken slates from both sides meet across it
-						for dd in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
-							var diag: Vector2i = c + dd
-							if r.has_point(diag) and not has.call(diag) and has.call(c + Vector2i(dd.x, 0)) and has.call(c + Vector2i(0, dd.y)):
-								var corner: Vector2 = centre + Vector2(dd) * C * 0.5
-								var s1: float = 3.0 + _h(x, y, 150 + dd.x + dd.y * 3) * 6.0
-								var s2: float = 3.0 + _h(x, y, 160 + dd.x + dd.y * 3) * 6.0
-								var sc := col
-								draw_primitive(PackedVector2Array([corner, corner + Vector2(dd.x, 0) * s1, corner + Vector2(0, dd.y) * s2]),
-									PackedColorArray([sc, sc, sc]), PackedVector2Array())
+					covered.append(Vector2i(x, y))
+		# the covering, laid down the slope on each side of the ridge
+		for c in covered:
+			var o := Vector2(c) * C
+			var parts := [Rect2(o, Vector2(C, C))]
+			if not flat:  # a cell the ridge runs through is half one side, half the other
+				var cut := ridge - (o.y if horiz else o.x)
+				if cut > 0.1 and cut < C - 0.1:
+					parts = [Rect2(o, Vector2(C, cut)), Rect2(o + Vector2(0, cut), Vector2(C, C - cut))] if horiz \
+							else [Rect2(o, Vector2(cut, C)), Rect2(o + Vector2(cut, 0), Vector2(C - cut, C))]
+			for part: Rect2 in parts:
+				var pts := PackedVector2Array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])
+				if relief:
+					var cols := PackedColorArray()
+					for p in pts:
+						cols.append(_z(up.call(p)))
+					draw_polygon(pts, cols)
+					continue
+				var uvs := PackedVector2Array()
+				for p in pts:
+					var q := p if flat else (Vector2(p.x, absf(p.y - ridge)) if horiz else Vector2(p.y, absf(p.x - ridge)))
+					var far_side := not flat and (part.get_center().y if horiz else part.get_center().x) > ridge
+					uvs.append(q / (128.0 if kind != "bunker" else 256.0) + shift + (Vector2(13.0 / 32, 0) if far_side else Vector2.ZERO))
+				if kind == "bunker":
+					draw_colored_polygon(pts, tone)
+				draw_colored_polygon(pts, paint, uvs, tex)
+		# weather: soot and damp in big soft patches, moss on the old slates
+		for c in covered:
+			var x := c.x
+			var y := c.y
+			if _h(x, y, 3) < 0.16:
+				var moss := made_of != "roof_iron" and _h(x, y, 6) < 0.4
+				_stain(Vector2(c) * C + Vector2(_h(x, y, 4), _h(x, y, 5)) * C, 8.0 + _h(x, y, 7) * 22.0,
+						Color(0.15, 0.165, 0.1, 0.4) if moss else Color(0.04, 0.036, 0.032, 0.42), x * 7 + y, has)
+			if made_of == "roof_iron" and _h(x, y, 9) < 0.09:
+				_stain(Vector2(c) * C + Vector2(_h(x, y, 14), _h(x, y, 15)) * C, 12.0 + _h(x, y, 17) * 26.0, Color(0.2, 0.105, 0.06, 0.42), x * 5 + y, has)
+		for c in covered:
+			var o := Vector2(c) * C
+			if not flat and absf((o.y if horiz else o.x) + C * 0.5 - ridge) < C * 0.5 + 0.1:
+				if (o.y if horiz else o.x) + C * 0.5 > ridge + 0.1 and has.call(c - (Vector2i(0, 1) if horiz else Vector2i(1, 0))):
+					pass  # (the cell on the other side of the ridge draws it)
+				else:
+					for k in 4:  # the ridge: capping tiles, end to end
+						var shade := tone.lightened(0.05).darkened(_h(c.x * 4 + k, c.y * 4 + k, 8) * 0.2)
+						var cap := Rect2(o.x + k * 4.0, ridge - 1.6, 4.0, 3.2) if horiz else Rect2(ridge - 1.6, o.y + k * 4.0, 3.2, 4.0)
+						_block(cap, shade.darkened(0.45), up.call(cap.get_center()))
+						_block(cap.grow_individual(-0.2, 0, -0.2, 0) if horiz else cap.grow_individual(0, -0.2, 0, -0.2), shade, EAVE + RISE + 0.9)
+			var hp := map.roof_at(c)
+			if hp < 70.0:
+				_battered(c, hp <= 40.0, has)
+		for c in covered:
+			_edges(c, r, tone, flat, up, has)
 		_decor(map, r, kind, has)
+
+
+	## Shell-battered: soot, and slates blown off, showing the battens.
+	func _battered(c: Vector2i, heavy: bool, has: Callable) -> void:
+		var o := Vector2(c) * C
+		var x := c.x
+		var y := c.y
+		for k in (3 if heavy else 2):
+			_stain(o + Vector2(_h(x, y, 60 + k), _h(x, y, 70 + k)) * C, 9.0 + _h(x, y, 80 + k) * 12.0, Color(0.03, 0.025, 0.02, 0.62 if heavy else 0.42), x * 3 + y + k, has)
+		for k in (4 if heavy else 2):
+			var p := o + Vector2(_h(x, y, 10 + k), _h(x, y, 20 + k)) * (C - 4.0) + Vector2(2, 2)
+			var ang := _h(x, y, 90 + k) * TAU
+			var sz := 1.0 + _h(x, y, 100 + k) * 2.4
+			var pts := PackedVector2Array()
+			for v in 7:  # an irregular gap where slates have gone
+				var va := ang + v * TAU / 7.0 + (_h(x * 7 + v, y, 110 + k) - 0.5) * 0.6
+				pts.append(p + Vector2.from_angle(va) * sz * (0.5 + _h(x, y * 7 + v, 120 + k) * 0.8))
+			draw_colored_polygon(pts, _z(-1.5) if relief else Color(0.07, 0.062, 0.055, 0.9))
+			if not relief:
+				draw_line(p - Vector2.from_angle(ang) * sz, p + Vector2.from_angle(ang) * sz, Color(0.17, 0.13, 0.095, 0.8), 0.5)
+
+
+	## Edges: eaves (or a flat roof's stone coping) at the building's edge, ragged broken edges round holes.
+	func _edges(c: Vector2i, r: Rect2i, tone: Color, flat: bool, up: Callable, has: Callable) -> void:
+		var o := Vector2(c) * C
+		var x := c.x
+		var y := c.y
+		var centre := o + Vector2(C, C) * 0.5
+		var z: float = up.call(centre)
+		var hole := _z(-6.0) if relief else HOLE
+		var hole_side := {}
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if has.call(c + d):
+				continue
+			var a := centre + (Vector2(d) + Vector2(d).orthogonal().abs() * -1.0) * C * 0.5
+			var b := centre + (Vector2(d) + Vector2(d).orthogonal().abs()) * C * 0.5
+			if r.has_point(c + d):
+				hole_side[d] = true
+				_ragged_edge(a, b, d, x, y, tone.darkened(0.12), z)
+			elif flat:
+				for k in 2:  # coping stones
+					var along := (b - a) * 0.5
+					var p0 := a + along * k
+					var stone := Rect2(p0, along).abs().expand(p0 - Vector2(d) * 2.6)
+					var shade := Color(0.29, 0.28, 0.26).darkened(_h(x * 2 + k, y, 9 + d.x * 2 + d.y) * 0.25)
+					_block(stone, shade.darkened(0.4), EAVE)
+					_block(stone.grow(-0.25), shade, EAVE + 2.0)
+			else:
+				_block(Rect2(a, b - a).abs().expand(a - Vector2(d) * 1.1), tone.darkened(0.42), EAVE - 0.5)  # the gutter
+		# a corner between two broken edges is bitten away rather than left square
+		for pair in [[Vector2i(1, 0), Vector2i(0, 1)], [Vector2i(1, 0), Vector2i(0, -1)], [Vector2i(-1, 0), Vector2i(0, 1)], [Vector2i(-1, 0), Vector2i(0, -1)]]:
+			if hole_side.has(pair[0]) and hole_side.has(pair[1]):
+				var corner: Vector2 = centre + Vector2(pair[0] + pair[1]) * C * 0.5
+				var s1: float = 3.0 + _h(x, y, 130 + pair[0].x + pair[1].y * 3) * 5.0
+				var s2: float = 3.0 + _h(x, y, 140 + pair[0].x + pair[1].y * 3) * 5.0
+				draw_primitive(PackedVector2Array([corner, corner - Vector2(pair[0]) * s1, corner - Vector2(pair[1]) * s2]),
+					PackedColorArray([hole, hole, hole]), PackedVector2Array())
+		# the inside corner of a hole: broken slates from both sides meet across it
+		for dd in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			var diag: Vector2i = c + dd
+			if r.has_point(diag) and not has.call(diag) and has.call(c + Vector2i(dd.x, 0)) and has.call(c + Vector2i(0, dd.y)):
+				var corner: Vector2 = centre + Vector2(dd) * C * 0.5
+				var s1: float = 3.0 + _h(x, y, 150 + dd.x + dd.y * 3) * 6.0
+				var s2: float = 3.0 + _h(x, y, 160 + dd.x + dd.y * 3) * 6.0
+				var sc := _z(z) if relief else tone.darkened(0.12)
+				draw_primitive(PackedVector2Array([corner, corner + Vector2(dd.x, 0) * s1, corner + Vector2(0, dd.y) * s2]),
+					PackedColorArray([sc, sc, sc]), PackedVector2Array())
+
 
 	## On top of the roof: chimneys, skylights and vents by what the building is, and a sign
 	## over the front for shops, taverns and works.
 	func _decor(map: BattleMap, r: Rect2i, kind: String, has: Callable) -> void:
 		for p in roofs.chimneys(index):
-			var big := kind == "industry"
-			var s := 7.0 if big else 5.0
-			draw_rect(Rect2(p - Vector2(s, s) * 0.5 + Vector2(3, 4), Vector2(s, s)), Color(0, 0, 0, 0.35))
-			draw_rect(Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), Color(0.4, 0.22, 0.16) if not big else Color(0.32, 0.2, 0.15))
-			draw_rect(Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), Color(0.12, 0.07, 0.05), false, 0.7)
-			draw_circle(p, s * 0.3, Color(0.04, 0.03, 0.03))  # the flue, sooty
+			if has.call(map.cell_of(p)):
+				_stain(p + Vector2(3, 3), 12.0, Color(0.03, 0.026, 0.022, 0.6), index, has)
+				_put("chimney1" if kind == "industry" else "chimney0", p)
 		if kind == "chapel":
 			_chapel_spire(map, r)
 		if kind == "factorium":
 			_factorium_crown(map, r)
 		if kind == "bunker":
-			# sandbags laid along the roof's edges (a gap at the doorway), and an armoured periscope cupola
-			var rr := Rect2(Vector2(r.position * C), Vector2(r.size * C))
-			var fr: int = map.building_front[index]
-			var back: int = [1, 0, 3, 2][fr]
-			var mids := [Vector2(rr.get_center().x, rr.position.y), Vector2(rr.get_center().x, rr.end.y),
-					Vector2(rr.position.x, rr.get_center().y), Vector2(rr.end.x, rr.get_center().y)]
-			var door: Vector2 = mids[back]
-			var corners := [[rr.position, Vector2(rr.end.x, rr.position.y)], [Vector2(rr.position.x, rr.end.y), rr.end],
-					[rr.position, Vector2(rr.position.x, rr.end.y)], [Vector2(rr.end.x, rr.position.y), rr.end]]
-			for edge in 4:
-				var a: Vector2 = corners[edge][0]
-				var b: Vector2 = corners[edge][1]
-				var along := (b - a).normalized()
-				var inward := (rr.get_center() - (a + b) * 0.5).normalized()
-				for row in 2:  # two staggered rows, like the sandbag walls
-					var n := int(a.distance_to(b) / 7.0)
-					for k in n:
-						var q := a.lerp(b, (k + 0.5 + row * 0.5) / (n + row * 0.5)) + inward * (4.0 + row * 4.5)
-						if edge == back and q.distance_to(door + inward * 4.0) < 9.0:
-							continue  # the doorway
-						_bag(q, along, Color(0.47, 0.42, 0.31).lightened((_h(index, k + edge * 10 + row * 50, 410) - 0.5) * 0.16 + row * 0.04))
-			# the doorway: a dark opening in the back wall under a concrete lintel, steps going down
-			var din := (rr.get_center() - door).normalized()
-			var dacross := din.orthogonal()
-			var hole := PackedVector2Array([door + dacross * 6.0, door - dacross * 6.0, door - dacross * 6.0 + din * 6.0, door + dacross * 6.0 + din * 6.0])
-			draw_colored_polygon(hole, Color(0.03, 0.03, 0.03))
-			for k in 3:  # steps down into the dark
-				var sp := door + din * (1.5 + k * 1.6)
-				draw_line(sp + dacross * 5.0, sp - dacross * 5.0, Color(0.32, 0.32, 0.3, 0.8 - k * 0.25), 0.8)
-			for sgn in [-1.0, 1.0]:  # door posts
-				draw_rect(Rect2(door + dacross * sgn * 7.0 - Vector2(1.5, 1.5), Vector2(3, 3)), Color(0.62, 0.62, 0.58))
-			# the roof juts out over the firing slit: a lit concrete ledge, the slit in shade beyond it
-			var band: Rect2
-			var lip: Rect2
-			match fr:
-				0:
-					band = Rect2(rr.position.x, rr.position.y - 5, rr.size.x, 5)
-					lip = Rect2(rr.position.x - 1, rr.position.y - 1, rr.size.x + 2, 5)
-				1:
-					band = Rect2(rr.position.x, rr.end.y, rr.size.x, 5)
-					lip = Rect2(rr.position.x - 1, rr.end.y - 4, rr.size.x + 2, 5)
-				2:
-					band = Rect2(rr.position.x - 5, rr.position.y, 5, rr.size.y)
-					lip = Rect2(rr.position.x - 1, rr.position.y - 1, 5, rr.size.y + 2)
-				_:
-					band = Rect2(rr.end.x, rr.position.y, 5, rr.size.y)
-					lip = Rect2(rr.end.x - 4, rr.position.y - 1, 5, rr.size.y + 2)
-			draw_rect(band, Color(0.01, 0.01, 0.01, 0.85))  # the slit in deep shade under the ledge
-			draw_rect(lip, Color(0.72, 0.71, 0.66))  # the ledge, catching the light
-			var lit_edge := Rect2(lip.position, Vector2(lip.size.x, 1.2) if fr < 2 else Vector2(1.2, lip.size.y))
-			draw_rect(lit_edge, Color(0.88, 0.87, 0.82))
-			draw_rect(lip, Color(0.25, 0.25, 0.23), false, 0.7)
-			var cp := rr.get_center()
-			draw_circle(cp + Vector2(2, 3), 5.0, Color(0, 0, 0, 0.4))
-			draw_circle(cp, 5.0, Color(0.28, 0.29, 0.26))
-			draw_arc(cp, 5.0, 0, TAU, 14, Color(0.1, 0.1, 0.09), 1.0)
-			draw_rect(Rect2(cp + Vector2(-1, -3.5), Vector2(2, 2)), Color(0.05, 0.05, 0.05))
+			_bunker_top(map, r)
 		if kind == "warehouse":
 			# a long strip of skylights down the ridge
 			var horiz := r.size.x >= r.size.y
 			var n := (r.size.x if horiz else r.size.y) - 4
 			for k in n:
 				var c := Vector2i(r.position.x + 2 + k, r.position.y + r.size.y / 2) if horiz else Vector2i(r.position.x + r.size.x / 2, r.position.y + 2 + k)
-				if not has.call(c) or k % 3 == 2:
-					continue
-				var rr := Rect2(Vector2(c) * C + Vector2(1, 4), Vector2(14, 8)) if horiz else Rect2(Vector2(c) * C + Vector2(4, 1), Vector2(8, 14))
-				draw_rect(rr, Color(0.22, 0.27, 0.3))
-				draw_rect(rr, Color(0.08, 0.08, 0.08), false, 0.7)
-				if _h(index, k, 403) < 0.3:
-					draw_rect(rr.grow(-2), Color(0.03, 0.03, 0.03))
+				if has.call(c) and k % 3 != 2:
+					_put("skylight%d" % (1 if _h(index, k, 403) < 0.4 else 0), Vector2(c) * C + Vector2(8, 8), 0.0 if horiz else PI * 0.5, Vector2(1.15, 0.95))
 		if kind == "shop" or kind == "office" or kind == "industry":
-			for k in 3:  # skylights: grimy glass in iron frames
+			for k in 5:
 				var c := Vector2i(r.position.x + 2 + int(_h(index, k, 400) * maxi(1, r.size.x - 4)), r.position.y + 2 + int(_h(k, index, 401) * maxi(1, r.size.y - 4)))
 				if not has.call(c):
 					continue
-				var rr := Rect2(Vector2(c) * C + Vector2(3, 3), Vector2(10, 10))
-				draw_rect(rr, Color(0.2, 0.25, 0.3))
-				draw_rect(rr, Color(0.08, 0.08, 0.08), false, 0.8)
-				draw_line(rr.get_center() - Vector2(5, 0), rr.get_center() + Vector2(5, 0), Color(0.08, 0.08, 0.08), 0.6)
-				draw_line(rr.position + Vector2(1, 1), rr.position + Vector2(5, 1), Color(0.5, 0.55, 0.6, 0.6), 0.6)
-				if _h(index, k, 402) < 0.4:
-					draw_rect(Rect2(rr.position + Vector2(5, 5), Vector2(5, 5)), Color(0.03, 0.03, 0.03))  # a smashed pane
+				if k < 3:
+					_put("skylight%d" % (1 if _h(index, k, 402) < 0.5 else 0), Vector2(c) * C + Vector2(8, 8), 0.0 if _h(k, index, 404) < 0.5 else PI * 0.5)
+				elif kind != "industry":
+					_put("vent", Vector2(c) * C + Vector2(8, 8), k * 1.0, Vector2.ONE * 0.9)
 		var nm: String = map.building_name[index] if index < map.building_name.size() else ""
 		if nm == "":
 			return
@@ -567,54 +575,81 @@ class RoofPiece:
 			_:
 				at = Vector2(r.end.x * C, rc.y + off)
 				outd = Vector2(1, 0)
-		var tip := at + outd * 9.0
-		draw_line(at + Vector2(1, 1.5), tip + Vector2(1, 1.5), Color(0, 0, 0, 0.4), 1.2)
-		draw_line(at, tip, Color(0.15, 0.13, 0.12), 1.0)  # the bracket
+		draw_line(at, at + outd * 9.0, _z(0.0) if relief else Color(0.11, 0.1, 0.09), 1.0)  # the bracket
 		var board := Rect2(at + outd * 3.0 - outd.orthogonal().abs() * 3.5, outd.abs() * 5.0 + outd.orthogonal().abs() * 7.0)
-		board.position = board.position.min(board.end)
-		var paint := Color(0.25, 0.15, 0.12) if kind == "tavern" else (Color(0.16, 0.2, 0.17) if kind == "shop" else Color(0.22, 0.22, 0.24))
-		draw_rect(Rect2(board.position + Vector2(1.5, 2), board.size), Color(0, 0, 0, 0.35))
-		draw_rect(board, paint)
-		draw_rect(board, Color(0.55, 0.45, 0.28), false, 0.6)
+		if outd.x + outd.y < 0.0:
+			board.position += outd * 5.0
+		var wood := Color(0.17, 0.115, 0.09) if kind == "tavern" else (Color(0.125, 0.145, 0.125) if kind == "shop" else Color(0.16, 0.16, 0.16))
+		_block(board, Color(0.26, 0.215, 0.145), 0.5)
+		_block(board.grow(-0.7), wood, 0.0)
 
 
-	## The chapel's crown: gilded cresting along the ridge, a pinnacle at each corner, and an
-	## octagonal tower at the west end rising to a spire with a gilded finial, its shadow
-	## thrown long across the roof and the square.
-	func _chapel_spire(map: BattleMap, r: Rect2i) -> void:
-		var gold := Color(0.78, 0.62, 0.3)
-		var lead := Color(0.31, 0.31, 0.3)
+	## The bunker's top: sandbags along its edges (a gap at the doorway), an armoured periscope cupola, and a
+	## ledge jutting out over the firing slit.
+	func _bunker_top(map: BattleMap, r: Rect2i) -> void:
+		var rr := Rect2(Vector2(r.position * C), Vector2(r.size * C))
+		var fr: int = map.building_front[index]
+		var back: int = [1, 0, 3, 2][fr]
+		var mids := [Vector2(rr.get_center().x, rr.position.y), Vector2(rr.get_center().x, rr.end.y),
+				Vector2(rr.position.x, rr.get_center().y), Vector2(rr.end.x, rr.get_center().y)]
+		var door: Vector2 = mids[back]
+		var corners := [[rr.position, Vector2(rr.end.x, rr.position.y)], [Vector2(rr.position.x, rr.end.y), rr.end],
+				[rr.position, Vector2(rr.position.x, rr.end.y)], [Vector2(rr.end.x, rr.position.y), rr.end]]
+		for edge in 4:
+			var a: Vector2 = corners[edge][0]
+			var b: Vector2 = corners[edge][1]
+			var along := (b - a).normalized()
+			var inward := (rr.get_center() - (a + b) * 0.5).normalized()
+			for row in 2:  # two staggered rows, like the sandbag walls
+				var n := int(a.distance_to(b) / 6.6)
+				for k in n:
+					var q := a.lerp(b, (k + 0.5 + row * 0.5) / (n + row * 0.5)) + inward * (4.0 + row * 4.3)
+					if edge == back and q.distance_to(door + inward * 4.0) < 9.0:
+						continue  # the doorway
+					var v := _h(index, k + edge * 10 + row * 50, 410)
+					_put("bag%d" % (int(v * 40.0) % 4), q, along.angle() + (v - 0.5) * 0.3, Vector2.ONE, Color.WHITE.darkened(v * 0.3))
+		# the doorway: a dark opening in the back wall under a concrete lintel, steps going down
+		var din := (rr.get_center() - door).normalized()
+		var dacross := din.orthogonal()
+		draw_colored_polygon(PackedVector2Array([door + dacross * 6.0, door - dacross * 6.0, door - dacross * 6.0 + din * 6.0, door + dacross * 6.0 + din * 6.0]),
+				_z(-4.0) if relief else Color(0.03, 0.03, 0.03))
+		if not relief:
+			for k in 3:  # steps down into the dark
+				var sp := door + din * (1.5 + k * 1.6)
+				draw_line(sp + dacross * 5.0, sp - dacross * 5.0, Color(0.2, 0.2, 0.185, 0.8 - k * 0.25), 0.8)
+		for sgn in [-1.0, 1.0]:  # door posts
+			_block(Rect2(door + dacross * sgn * 7.0 - Vector2(1.5, 1.5), Vector2(3, 3)), Color(0.33, 0.325, 0.3), 4.0)
+		var outd := (mids[fr] - rr.get_center()).normalized() as Vector2
+		var wide := (corners[fr][1] - corners[fr][0]) as Vector2
+		var band := Rect2(corners[fr][0], wide).expand(corners[fr][0] + outd * 5.0)
+		_block(band, Color(0.012, 0.012, 0.012, 0.85), -6.0)  # the slit in deep shade under the ledge
+		var n := int(wide.length() / 8.0)
+		for k in n:  # the ledge, cast in lengths
+			var p0: Vector2 = corners[fr][0] + wide * k / n
+			var piece := Rect2(p0 + outd * 1.0, wide / n).expand(p0 - outd * 4.0)
+			var shade := Color(0.345, 0.335, 0.305).darkened(_h(index, k, 411) * 0.14)
+			_block(piece, shade.darkened(0.2), 3.6)
+			_block(piece.grow(-0.2), shade, 3.8)
+		_put("cupola", rr.get_center(), outd.angle() + PI * 0.5)
+
+
+	## The chapel's crown: iron cresting along the ridge, a pinnacle at each corner, and an
+	## octagonal tower at the west end rising to a leaded spire, its shadow thrown long across the
+	## roof and the square.
+	func _chapel_spire(_map: BattleMap, r: Rect2i) -> void:
 		var rr := Rect2(Vector2(r.position * C), Vector2(r.size * C))
 		var cy := rr.get_center().y
-		# cresting: little gilded trefoils along the ridge
-		var x := rr.position.x + 40.0
+		var x := rr.position.x + 100.0
 		while x < rr.end.x - 24.0:
-			draw_circle(Vector2(x, cy), 1.6, gold.darkened(0.2))
-			draw_circle(Vector2(x - 1.5, cy - 1.2), 0.9, gold)
-			draw_circle(Vector2(x + 1.5, cy - 1.2), 0.9, gold)
-			x += 10.0
-		# pinnacles at the corners
+			if _h(int(x), 0, 430) > 0.15:
+				_block(Rect2(x - 0.7, cy - 2.6, 1.4, 5.2), Color(0.16, 0.15, 0.135), 8.0)
+				_block(Rect2(x - 0.9, cy - 0.9, 1.8, 1.8), Color(0.3, 0.25, 0.16), 9.5)
+			x += 8.0
 		for p in [rr.position + Vector2(6, 6), Vector2(rr.end.x - 6, rr.position.y + 6), Vector2(rr.position.x + 6, rr.end.y - 6), rr.end - Vector2(6, 6)]:
-			_cone(p, 5.0, 6, lead.lightened(0.05), Vector2(10, 14))
-			draw_circle(p, 1.0, gold)
-		# the tower and spire at the west end
+			_put("pinnacle", p)
 		var tc := Vector2(rr.position.x + 3.2 * C, cy)
-		var tr := 2.7 * C
-		var base := PackedVector2Array()
-		for k in 8:
-			base.append(tc + Vector2.from_angle(k * TAU / 8.0 + PI / 8.0) * tr)
-		draw_colored_polygon(base, Color(0.42, 0.4, 0.37))  # the tower's stone top
-		var bl := base.duplicate()
-		bl.append(base[0])
-		draw_polyline(bl, Color(0.15, 0.14, 0.13), 1.2)
-		for k in 8:  # belfry openings round the tower
-			var q := tc + Vector2.from_angle(k * TAU / 8.0) * tr * 0.92
-			draw_circle(q, 2.0, Color(0.05, 0.05, 0.06))
-		_cone(tc, tr * 0.82, 8, lead, Vector2(70, 90))
-		draw_circle(tc, 3.0, gold.darkened(0.25))  # the finial
-		draw_circle(tc - Vector2(0.8, 0.8), 1.6, gold.lightened(0.2))
-		draw_line(tc - Vector2(4, 0), tc + Vector2(4, 0), gold, 1.2)  # a gilded sunburst cross-piece
-		draw_line(tc - Vector2(0, 4), tc + Vector2(0, 4), gold, 1.2)
+		_long_shadow(tc, 38.0, 3.0, Vector2(78, 91))
+		_put("spire", tc)
 
 
 	## The Prime Factorium's roof: rows of sawtooth skylights (their glass mostly gone), a great
@@ -624,78 +659,25 @@ class RoofPiece:
 		var rr := Rect2(Vector2(r.position * C), Vector2(r.size * C))  # (the main hall)
 		var cy := rr.get_center().y
 		# sawtooth skylight rows across the machine hall (only where there's roof: not over the yard)
-		var k := 0
 		for cx in range(r.position.x + 11, r.end.x - 1, 3):
 			for cyy in range(r.position.y + 1, r.end.y - 1):
 				var cell := Vector2i(cx, cyy)
 				if map.roof_at(cell) <= 0.0:
 					continue
-				var o2 := Vector2(cell) * C
-				draw_rect(Rect2(o2.x + 4, o2.y, 7, C), Color(0.1, 0.11, 0.12))
-				if _h(cx, cyy, 41) < 0.35:  # a few panes still in, catching the moon
-					draw_rect(Rect2(o2.x + 5, o2.y + 5, 5, 6), Color(0.45, 0.5, 0.55, 0.7))
-				draw_line(Vector2(o2.x + 11, o2.y), Vector2(o2.x + 11, o2.y + C), Color(0.42, 0.41, 0.4), 1.4)
-			k += 1
-		# the drive-wheel emblem
-		var ec := Vector2(rr.position.x + 5.5 * C, cy)  # over the engine room
-		var brass := Color(0.72, 0.56, 0.26)
-		for i in 10:
-			var a := i * TAU / 10.0
-			draw_colored_polygon(PackedVector2Array([ec + Vector2.from_angle(a - 0.15) * 11, ec + Vector2.from_angle(a + 0.15) * 11,
-					ec + Vector2.from_angle(a + 0.1) * 15, ec + Vector2.from_angle(a - 0.1) * 15]), brass)
-		draw_circle(ec, 11.0, brass.darkened(0.1))
-		draw_circle(ec, 6.0, Color(0.15, 0.12, 0.09))
-		draw_circle(ec, 3.0, brass.lightened(0.15))
-		# smokestacks
+				var o := Vector2(cell) * C
+				if relief:
+					var lo := _z(3.0)
+					var hi := _z(9.0)
+					draw_polygon(PackedVector2Array([o + Vector2(2, 0), o + Vector2(12, 0), o + Vector2(12, C), o + Vector2(2, C)]), PackedColorArray([lo, hi, hi, lo]))
+					continue
+				draw_rect(Rect2(o.x + 2, o.y, 11, C), Color(0.15, 0.14, 0.13))
+				for k in 3:  # panes: broken, blind with soot, or still in
+					var v := _h(cx, cyy * 3 + k, 41)
+					var glass := Color(0.05, 0.048, 0.046) if v < 0.35 else Color(0.075, 0.08, 0.082).lightened((v - 0.35) * 0.09)
+					draw_rect(Rect2(o.x + 3.2, o.y + 0.5 + k * 5.33, 7.6, 4.4), glass)
+				draw_rect(Rect2(o.x + 11.4, o.y, 1.6, C), Color(0.21, 0.2, 0.187))
+		_put("emblem", Vector2(rr.position.x + 5.5 * C, cy), 0.2, Vector2.ONE * 1.05)  # over the engine room
 		for sy in [rr.position.y + 2.6 * C, rr.end.y - 2.6 * C]:
 			var sc := Vector2(rr.position.x + 2.6 * C, sy)
-			var sr := 1.6 * C
-			draw_colored_polygon(PackedVector2Array([sc + Vector2(-sr, -sr * 0.3), sc + Vector2(sr * 0.3, -sr), sc + Vector2(sr, sr * 0.3) + Vector2(60, 80),
-					sc + Vector2(-sr * 0.3, sr) + Vector2(60, 80)]), Color(0, 0, 0, 0.28))  # the long shadow
-			draw_circle(sc, sr, Color(0.36, 0.24, 0.18))
-			for band in [0.75, 0.9]:
-				draw_arc(sc, sr * band, 0, TAU, 20, Color(0.22, 0.14, 0.1), 1.0)
-			draw_circle(sc, sr * 0.6, Color(0.05, 0.04, 0.04))  # the sooty mouth
-			draw_arc(sc, sr, 0, TAU, 24, Color(0.1, 0.07, 0.05), 1.0)
-
-
-	## A pointed roof seen from above: facets meeting at the apex, lit from the top left, with a
-	## long shadow (the apex's shadow lands at `throw` from it).
-	func _cone(c: Vector2, rad: float, sides: int, col: Color, throw: Vector2) -> void:
-		var shadow := PackedVector2Array()
-		for k in sides:
-			var a := k * TAU / sides + PI / sides
-			var p := c + Vector2.from_angle(a) * rad
-			if Vector2.from_angle(a).dot(throw.normalized().orthogonal()) > 0.0:
-				shadow.append(p)
-		shadow.append(c + throw)
-		var hull := Geometry2D.convex_hull(PackedVector2Array(shadow + PackedVector2Array([c + Vector2.from_angle(PI / sides) * rad])))
-		draw_colored_polygon(hull, Color(0, 0, 0, 0.3))
-		var light := Vector2(-0.6, -0.8)
-		for k in sides:
-			var a0 := k * TAU / sides + PI / sides
-			var a1 := (k + 1) * TAU / sides + PI / sides
-			var mid := Vector2.from_angle((a0 + a1) * 0.5)
-			var shade := mid.dot(light)
-			var fc := col.lightened(0.25 * shade) if shade > 0.0 else col.darkened(-0.35 * shade)
-			draw_colored_polygon(PackedVector2Array([c, c + Vector2.from_angle(a0) * rad, c + Vector2.from_angle(a1) * rad]), fc)
-			draw_line(c, c + Vector2.from_angle(a0) * rad, col.darkened(0.4), 0.5)
-
-
-	## A sandbag seen from above: a fat, rounded bag lying along `along`, with its seam and a lit edge.
-	func _bag(p: Vector2, along: Vector2, col: Color) -> void:
-		var across := along.orthogonal()
-		var pts := PackedVector2Array()
-		for k in 14:
-			var a := k * TAU / 14.0
-			var cx := cos(a)
-			var cy := sin(a)
-			pts.append(p + along * signf(cx) * pow(absf(cx), 0.55) * 3.4 + across * signf(cy) * pow(absf(cy), 0.7) * 2.4)
-		var sh := PackedVector2Array()
-		for q in pts:
-			sh.append(q + Vector2(0.8, 1.0))
-		draw_colored_polygon(sh, Color(0, 0, 0, 0.38))
-		draw_colored_polygon(pts, col)
-		draw_line(p - along * 2.5, p + along * 2.5, col.darkened(0.25), 0.4)  # the stitched seam
-		draw_line(p - along * 3.0 - across * 1.1, p - along * 3.0 + across * 1.1, col.darkened(0.35), 0.5)  # tied end
-		draw_line(p - along * 2.5 - across * 2.0, p + along * 2.5 - across * 2.0, col.lightened(0.25), 0.5)
+			_long_shadow(sc, 24.0, 21.0, Vector2(72, 84))
+			_put("stack", sc)

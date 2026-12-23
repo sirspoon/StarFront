@@ -2,11 +2,12 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.26"
+const VERSION := "1.29"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
-## dmg = wounds to infantry. Against vehicles: pen is compared with the armour of the side hit
+## dmg = wounds to infantry (fractions are fine: 0.5 is half a wound); burn = wounds more from being set
+## alight, taken over the next few seconds (see Soldier.set_alight). Against vehicles: pen is compared with the armour of the side hit
 ## and vdmg is the hull damage if it gets through. blast = radius of the explosion (0 = none);
 ## wall = damage it does to walls in that blast (walls have 100, chapel walls 160).
 const WEAPONS := {
@@ -50,7 +51,7 @@ const WEAPONS := {
 	"heavy_mass_gun": {"name": "Heavy mass-reactive gun", "range": 600.0, "cooldown": 1.1, "burst": 10, "gap": 0.09,
 		"acc": 0.045, "ap": 0.45, "dmg": 2, "pen": 4, "vdmg": 2, "supp": 13.0, "tracer": Color(0.6, 0.85, 1.0), "width": 2.8},
 	"pyre_projector": {"name": "Pyre projector", "range": 115.0, "cooldown": 2.2, "burst": 1, "gap": 0.0,
-		"acc": 0.55, "ap": 0.5, "dmg": 1, "pen": 3, "vdmg": 1, "supp": 28.0, "flame": true, "cone": 0.35,
+		"acc": 0.55, "ap": 0.5, "dmg": 1.0, "burn": 2.0, "pen": 3, "vdmg": 1, "supp": 28.0, "flame": true, "cone": 0.35,
 		"tracer": Color(1.0, 0.55, 0.15), "width": 4.0},
 	"hail_cannon": {"name": "Hail cannon", "range": 380.0, "cooldown": 3.2, "burst": 10, "gap": 0.05,
 		"acc": 0.1, "ap": 0.4, "dmg": 1, "pen": 4, "vdmg": 1, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.6},
@@ -94,12 +95,28 @@ const HEAVY_LOOSE := 0.4    # ...and when firing it unbraced
 ## graze or tear through kit, frightening the man instead. Lower = longer, more tactical fights.
 ## (With ACCURACY and MELEE_LETHALITY these set the pace: computer-v-computer battles average
 ## about 8-9 minutes.)
-const LETHALITY := 0.3
+const LETHALITY := 0.3  # (flames, which burn everyone they catch, do this share of their harm instead)
 ## All shooting's chance to hit is scaled by this (lower = slower, longer battles; misses still
 ## frighten men, so fire still pins them down).
 const ACCURACY := 0.3
 ## Likewise for blows in close combat that would wound: the rest are fended off by kit or armour.
 const MELEE_LETHALITY := 0.3
+
+## Fire on a man: each second he takes this share of the burn still to come, and at least the
+## minimum (wounds a second), so a fresh fire hurts most and it all goes out in the end.
+const BURN_SHARE := 0.4
+const BURN_LEAST := 0.03
+
+
+## Wounds or hull points left, for showing: whole numbers plain, fractions to one place (and
+## never "0" while there is anything left).
+static func points(v: float) -> String:
+	if v <= 0.0:
+		return "0"
+	if absf(v - roundf(v)) < 0.05 and v >= 0.95:
+		return "%d" % roundi(v)
+	return "%.1f" % maxf(v, 0.1)
+
 
 ## nerve multiplies morale loss (higher = panics sooner). Optional traits for later units:
 ## "steadfast": true ignores being flanked or caught in crossfire; "flank_bonus": 1.5 makes
@@ -127,13 +144,13 @@ const SOLDIERS := {
 		"radius": 7.0, "weapon": "lumen_rifle", "mortar_loader": true, "grenades": {"he": 1}},
 	"mortar_sgt": {"name": "Mortar Sergeant", "hp": 1, "armor": 0.2, "speed": 42.0, "morale": 80.0, "nerve": 0.9,
 		"radius": 7.0, "weapon": "lumen_rifle", "leader": true, "mortar_loader": true, "grenades": {"he": 1, "smoke": 2}},
-	"brother": {"name": "Sworn Brother", "hp": 3, "armor": 0.5, "speed": 38.0, "morale": 95.0, "nerve": 0.5,
+	"brother": {"name": "Sworn Brother", "hp": 2, "armor": 0.5, "speed": 38.0, "morale": 95.0, "nerve": 0.5,
 		"radius": 10.0, "weapon": "mass_carbine", "grenades": {"he": 1, "ap": 1}},
-	"cannoneer": {"name": "Sworn Cannoneer", "hp": 3, "armor": 0.5, "speed": 34.0, "morale": 95.0, "nerve": 0.5,
+	"cannoneer": {"name": "Sworn Cannoneer", "hp": 2, "armor": 0.5, "speed": 34.0, "morale": 95.0, "nerve": 0.5,
 		"radius": 10.0, "weapon": "rotor_cannon", "grenades": {}},
-	"breacher": {"name": "Sworn Breacher", "hp": 3, "armor": 0.5, "speed": 38.0, "morale": 95.0, "nerve": 0.5,
+	"breacher": {"name": "Sworn Breacher", "hp": 2, "armor": 0.5, "speed": 38.0, "morale": 95.0, "nerve": 0.5,
 		"radius": 10.0, "weapon": "fusion_carbine", "grenades": {"ap": 1}},
-	"champion": {"name": "Sworn Champion", "hp": 4, "armor": 0.6, "speed": 38.0, "morale": 110.0, "nerve": 0.4,
+	"champion": {"name": "Sworn Champion", "hp": 3, "armor": 0.6, "speed": 38.0, "morale": 110.0, "nerve": 0.4,
 		"radius": 10.0, "weapon": "mass_carbine", "leader": true, "grenades": {"he": 1, "smoke": 2}},
 	"hw_gunner_s": {"name": "Sworn Heavy Gunner", "hp": 2, "armor": 0.4, "speed": 32.0, "morale": 95.0, "nerve": 0.5,
 		"radius": 10.0, "weapon": "heavy_mass_gun", "heavy": true, "grenades": {}},
@@ -143,9 +160,9 @@ const SOLDIERS := {
 		"radius": 12.0, "weapon": "pyre_projector", "melee": "gauntlet", "bastion": true, "grenades": {}},
 	"bastion": {"name": "Bastion Brother", "hp": 4, "armor": 0.75, "speed": 26.0, "morale": 120.0, "nerve": 0.3,
 		"radius": 12.0, "weapon": "hail_cannon", "melee": "gauntlet", "bastion": true, "grenades": {}},
-	"oathblade": {"name": "Sworn Oathblade", "hp": 3, "armor": 0.5, "speed": 47.0, "morale": 100.0, "nerve": 0.45,
+	"oathblade": {"name": "Sworn Oathblade", "hp": 2, "armor": 0.5, "speed": 47.0, "morale": 100.0, "nerve": 0.45,
 		"radius": 10.0, "weapon": "mass_pistol", "melee": "edict_blade", "charger": true, "grenades": {"he": 1, "ap": 1}},
-	"blade_champion": {"name": "Oathblade Champion", "hp": 4, "armor": 0.6, "speed": 47.0, "morale": 115.0, "nerve": 0.4,
+	"blade_champion": {"name": "Oathblade Champion", "hp": 3, "armor": 0.6, "speed": 47.0, "morale": 115.0, "nerve": 0.4,
 		"radius": 10.0, "weapon": "mass_pistol", "melee": "edict_greatblade", "charger": true, "leader": true, "grenades": {"he": 1, "smoke": 1, "ap": 1}},
 }
 

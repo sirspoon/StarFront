@@ -1,5 +1,48 @@
 # Changelog
 
+## v1.29 (2026-12-23)
+- The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
+  worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.
+- About 60 things on the map are now baked from 3D models, like the vehicles: sandbags, rubble, crates, barrels, furniture,
+  hedges and bushes, barbed wire, statues, factory machines, chimneys, wagons, and wrecks that match the real vehicles.
+- Everything on the map has a height, so walls, rubble and roofs cast shadows the same way the soldiers do, corners and
+  craters are shaded, and slopes catch the light.
+- Roofs are laid slates, clay tiles, rusting iron, tarred felt and lead, stained and patched, with torn edges round holes.
+- The sunburst in the chapel is worked into the carpet instead of running out over the tiles.
+- Blast marks are soft, streaked soot instead of hard-edged blobs.
+- For looks only: cover, sight and movement are as before. Loading and repairs after damage take about as long as before
+  (measured without a graphics card); graphics memory in the test battle went from 330 to 362 MB.
+- Fixed the plain map (`bake=0`), which stopped drawing at the first window, bush, hedge, wire or trench.
+
+## v1.28 (2026-12-23)
+- Damage can be a fraction of a wound (or of a vehicle's hull point), so weapons, armour and fires can be tuned in small
+  steps. Guns, blades and blasts do what they did before.
+- Fire burns over time. The Pyre Warden's jet hurts everyone it catches a little and sets them alight: they take most
+  of the harm over the next seven seconds or so, instead of a small chance of a whole wound at once. Another jet feeds the
+  fire. Armour keeps part of the heat off instead of stopping it altogether or not at all.
+- Molten ground burns steadily for as long as a man stands on it, and he carries some of the fire off with him. Burning
+  bushes, hedges and furniture set men alight too. Climbing into a carrier puts the fire out.
+- Men who are alight show small flames, and anyone wounded shows what he has left under him, down to part of a wound
+  (the Legion's men, who have only one, now show it too). The unit card and hull readouts show fractions.
+- Test aids: `--test-burn` prints how long each kind of soldier burns and what it costs him; `--gallery-burning` shows men
+  alight. Test results end with a BURNS line.
+
+## v1.27 (2026-12-23)
+- Squads no longer jam at corners. Each man had to stand on the exact same spot before heading on, so a squad shoved
+  itself off it over and over; and the rule that lets a held-up man squeeze past the others had stopped working when the
+  spacing check went to every other frame (v1.22). Men now go on to the next point once they're near enough with a clear
+  way, squeeze past when held up, and look for another way if that doesn't help. This helps your squads too.
+- The computer's units no longer stand facing an enemy they can't hit (one behind a wall, seen by others): after about nine
+  seconds without a shot they go and find one. Those holding the objective stay there.
+- The computer plans its moves along the real way there instead of in a straight line, which could end behind a wall.
+- Vehicles and men told to go somewhere with no way in go as near as they can instead of not moving.
+- Two vehicles sent to the same spot no longer push at each other for ever.
+- Mortar gunners no longer pack up the mortar to hop into cover, and the computer's move out from under a roof to fire.
+- Battles between computers are quicker, as everyone gets to the fight.
+- Balance: with nobody jammed the Sworn won about three battles in four, so their brothers, cannoneers, breachers and
+  oathblades have 2 wounds instead of 3, and their champions 3 instead of 4. In test battles each side now wins about half.
+- Test aid: `--log-stuck` (with `--autotest`) prints units standing idle and men held up.
+
 ## v1.26 (2026-12-23)
 - Swords are properly handled (`scripts/swordplay.gd`). The Oathblades and their Champion wind up and cut, there and
   back, chop from overhead, thrust and now and then whirl right round, with a faint blue blur behind the blade, and

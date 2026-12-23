@@ -128,6 +128,7 @@ var melee_kills := [0, 0]
 var assault_kills := [0, 0]  # kills by each side's assault squad (any weapon)
 var shots := [0, 0]
 var hits := [0, 0]
+var stuck_log: StuckLog = null  # test aid: --log-stuck
 
 
 func _ready() -> void:
@@ -209,6 +210,8 @@ func _ready() -> void:
 			_test_grenades()
 		if "--demo-flame" in args:
 			_demo_flame()
+		if "--test-burn" in args:
+			_test_burn()
 		if "--demo-molten" in args:
 			_demo_molten()
 		if "--demo-crawl" in args:
@@ -718,6 +721,10 @@ func _gallery(pose := "") -> void:
 		for s in row_men:
 			s.posture_lock = pose
 			s.posture = pose
+	if "--gallery-burning" in OS.get_cmdline_user_args():  # every other man wounded and alight
+		for i in range(0, row_men.size(), 2):
+			row_men[i].hp = row_men[i].max_hp * 0.6
+			row_men[i].set_alight(0.4, null)
 	for s in soldiers:
 		if seen.has(s.kind) and not s.is_vehicle:
 			if (s.heavy and s.setup_t > 0.0 or s.mortar and s.mortar_set > 0.0) and s.posture_lock == "":
@@ -909,6 +916,46 @@ func _demo_flame() -> void:
 	while true:
 		effects.flame(at - Vector2(55, 0), at + Vector2(60, 0), 0.35)
 		await get_tree().create_timer(1.0).timeout
+
+
+## Test aid (--test-burn, with --autotest): nobody fights; one of each kind of soldier is set alight as
+## one jet of the flamer would, and it prints how long each burned and what it cost him, and what a
+## second on fresh molten ground costs. Each is then left alight for a screenshot.
+func _test_burn() -> void:
+	for s in soldiers:
+		s.cooldown = 9999.0
+		s.melee_cd = 9999.0
+	for sq in squads:
+		sq.no_ai = true
+	support.left = [0, 0]
+	await get_tree().create_timer(1.0).timeout
+	var men: Array = []
+	var seen := {}
+	for s in soldiers:
+		if not s.is_vehicle and s.state != Soldier.State.EMBARKED and not seen.has(s.kind):
+			seen[s.kind] = true
+			men.append(s)
+	var w: Dictionary = GameData.WEAPONS.pyre_projector
+	var t0 := time
+	var out := {}
+	for s in men:
+		var harm: float = GameData.LETHALITY * (1.0 - s.armor * (1.0 - float(w.ap)))
+		s.scorch(float(w.dmg) * harm, null)
+		s.set_alight(float(w.burn) * harm, null)
+	while out.size() < men.size() and time - t0 < 60.0:
+		await get_tree().process_frame
+		for s in men:
+			if s.burn <= 0.0 and not out.has(s):
+				out[s] = time - t0
+	for s in men:
+		print("burn test: %s burned %.1f s, %s of %s wounds left" % [s.kind, out.get(s, -1.0), GameData.points(s.hp), GameData.points(s.max_hp)])
+	print("burn test: a second on fresh molten ground costs a conscript %.2f wounds, a brother %.2f" % [
+			Support.BURN * (1.0 - 0.5 * float(GameData.SOLDIERS.conscript.armor)), Support.BURN * (1.0 - 0.5 * float(GameData.SOLDIERS.brother.armor))])
+	if not Array(OS.get_cmdline_user_args()).any(func(x): return x.begins_with("--shot=")):
+		get_tree().quit()
+	for s in men:
+		s.hp = maxf(s.hp, 0.5)
+		s.set_alight(0.4, null)
 
 
 func _test_follow() -> void:
@@ -1376,6 +1423,8 @@ func start_battle(player_faction: String, watch := false) -> void:
 	if autotest or spectate:
 		ais.append(AICommander.new(self, 0))
 	hud.build_squad_cards()
+	if "--log-stuck" in OS.get_cmdline_user_args():
+		stuck_log = StuckLog.new(self)
 	started = true
 	if spectate:
 		hud.show_watch()
@@ -1648,6 +1697,8 @@ func _process(dt: float) -> void:
 				crossfire_time[s.team] += dt
 	for ai in ais:
 		ai.tick(dt)
+	if stuck_log != null:
+		stuck_log.tick(dt)
 	_update_burning(dt)
 	_update_objective(dt)
 	_check_end()
@@ -2091,7 +2142,7 @@ func beam_tick(v: Vehicle, sl: Dictionary, dt: float) -> void:
 			continue
 		s.add_suppression(float(w.supp) * 0.3 * maxf(dose, 0.6), time)
 		if randf() < 0.25 * dose * GameData.LETHALITY and randf() >= s.armor * (1.0 - float(w.ap)):
-			s.take_hit(int(w.dmg), v)
+			s.take_hit(float(w.dmg), v)
 	for k in 3:  # whatever burns at the far end catches
 		var c := map.cell_of(end + Vector2(randf_range(-10, 10), randf_range(-10, 10)))
 		if map.flammable(c) and randf() < 0.25 * maxf(dose, 0.5):
@@ -2213,14 +2264,15 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 			continue
 		e.add_suppression(float(w.supp) * (1.0 - d / reach * 0.4), time)
 		e.morale -= 3.0 * e.nerve  # men fear fire above all
-		var p: float = w.acc * (1.0 - map.cover_vs(e.position, shooter.position) * 0.35) * GameData.LETHALITY  # flames get round cover
+		var p: float = w.acc * (1.0 - map.cover_vs(e.position, shooter.position) * 0.35)  # flames get round cover
 		if e.posture == "prone":
 			p *= 0.85
 		if randf() < p:
 			hits[shooter.team] += 1
-			if randf() < e.armor * (1.0 - float(w.ap)):
-				continue  # his armour shrugs it off
-			e.take_hit(int(w.dmg), shooter)
+			# everyone it catches is hurt a little and set alight; armour keeps some of it off him
+			var harm: float = GameData.LETHALITY * randf_range(0.6, 1.4) * (1.0 - e.armor * (1.0 - float(w.ap)))
+			e.scorch(float(w.dmg) * harm, shooter)
+			e.set_alight(float(w.burn) * harm, shooter)
 
 
 var burning := {}       # cell -> {t: seconds left, nodes: [fire, smoke], light}
@@ -2294,6 +2346,36 @@ func _small_fire(p: Vector2) -> Array:
 	return [fire, smoke]
 
 
+var burn_deaths := 0  # test aid: men who burnt to death
+
+
+## Small flames on a man who is alight, moving with him (made once, then turned on and off).
+func show_flames(s: Soldier) -> void:
+	if not map_view.enabled:
+		return
+	if s.flames == null:
+		if _dot_tex == null:
+			_dot_tex = _soft_dot(64)
+		var f := SimpleParticles.new()
+		f.texture = _dot_tex
+		f.amount = 6 if phone else 12
+		f.lifetime = 0.45
+		f.emission_radius = s.radius * 0.6
+		f.direction = Vector2(0, -1)
+		f.spread = 30.0
+		f.gravity = Vector2(0, -50)
+		f.velocity_min = 6.0
+		f.velocity_max = 18.0
+		f.scale_min = 0.07
+		f.scale_max = 0.16
+		f.color_ramp = _ramp([Color(1, 0.95, 0.6, 0.9), Color(1, 0.5, 0.15, 0.75), Color(0.5, 0.1, 0.05, 0)])
+		f.z_index = 4
+		f.preprocess = 0.3
+		s.add_child(f)
+		s.flames = f
+	s.flames.emitting = true
+
+
 func _update_burning(dt: float) -> void:
 	burn_timer -= dt
 	if burn_timer > 0.0 or burning.is_empty():
@@ -2308,8 +2390,7 @@ func _update_burning(dt: float) -> void:
 		for s in soldiers:  # men caught in the flames
 			if s.is_alive() and not s.is_vehicle and s.state != Soldier.State.EMBARKED and s.position.distance_to(p) < 12.0:
 				s.add_suppression(10.0, time)
-				if randf() < 0.04 * GameData.LETHALITY:
-					s.take_hit(1, null)
+				s.set_alight(0.04 * GameData.LETHALITY, null)
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:  # it spreads, slowly
 			var n: Vector2i = c + d
 			var t := map.get_t(n)
@@ -2353,7 +2434,7 @@ func resolve_blow(attacker: Soldier, foe: Soldier, m: Dictionary, landed: bool) 
 	if show:
 		effects.puff(foe.position, Color(foe.colors.blood), 5.0)
 	spray_blood(foe, away, 0.8 + float(m.dmg) * 0.2)
-	foe.take_hit(int(m.dmg), attacker)
+	foe.take_hit(float(m.dmg), attacker)
 	if not foe.is_alive():
 		melee_kills[attacker.team] += 1
 
@@ -2670,8 +2751,11 @@ func _end(winner: int, reason: String) -> void:
 				factions[winner] if winner >= 0 else "draw", int(time), shots, hits,
 				left[0], left[1], dead[0], dead[1], fled[0], fled[1], vlost[0], vlost[1], walls_destroyed, int(100 * cover_time[0] / maxf(field_time[0], 1)), int(100 * cover_time[1] / maxf(field_time[1], 1)), cover_blocks, flank_shots, int(100 * crossfire_time[0] / maxf(field_time[0], 1)), int(100 * crossfire_time[1] / maxf(field_time[1], 1)), blows, melee_kills, assault_kills[0], assault_kills[1], grenades_thrown, heavy_kills, int(100 * heavy_set_time[0] / maxf(heavy_time[0], 1)), int(100 * heavy_set_time[1] / maxf(heavy_time[1], 1)), friendly_kills, bastion_kills, peeks, reason])
 		print("KILLS " + JSON.stringify(kill_sources))
+		print("BURNS %.2f wounds from burning, %d men burnt to death" % [Soldier.burn_lost, burn_deaths])
 		print("AI spread=[%d, %d] flank_share=[%d%%, %d%%]" % [ai_spread[0][0] / maxi(ai_spread[0][1], 1), ai_spread[1][0] / maxi(ai_spread[1][1], 1),
 				100 * flank_shots[0] / maxi(shots[0], 1), 100 * flank_shots[1] / maxi(shots[1], 1)])
+		if stuck_log != null:
+			stuck_log.report()
 		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too), burnt [%d, %d]" % [support.info(0).uses - support.left[0],
 				support.info(1).uses - support.left[1], support.kills[0], support.kills[1],
 				support.burnt[0], support.burnt[1]])

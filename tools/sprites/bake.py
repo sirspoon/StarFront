@@ -5,6 +5,7 @@ straight down by tracer.c, written to sprites/ as a colour image and a normal ma
     python3 tools/sprites/bake.py            # every model
     python3 tools/sprites/bake.py vigil      # one model
     python3 tools/sprites/bake.py vigil --quick   # fewer samples, for a fast look
+    python3 tools/sprites/bake.py scenery    # the battlefield's scenery (scenery.py)
 
 Needs numpy, scipy and pillow, and a C compiler (cc). One picture per part serves every
 heading: the game turns it, and the game's lights shade it through the normal map. Only
@@ -553,12 +554,13 @@ def main():
     sys.path.insert(0, HERE)
     import aircraft
     import infantry
+    import scenery
     import vehicles
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     quick = "--quick" in sys.argv
     q = {"ss": 2, "ao": 6} if quick else {"ss": 3, "ao": 16}
     if not args:
-        args = ["vehicles", "infantry", "kestrel"]
+        args = ["vehicles", "infantry", "kestrel", "scenery"]
     with Pool(os.cpu_count()) as pool:
         for name in args:
             if name == "vehicles":
@@ -576,6 +578,8 @@ def main():
                 bake_arms(pool, q)
             elif name in infantry.SOLDIERS:
                 bake_soldier(name, pool, q)
+            elif name == "scenery":
+                scenery.build(pool, q)
             elif name == "kestrel":
                 aircraft.bake_aircraft(pool, q)
             else:

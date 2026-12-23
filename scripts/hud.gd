@@ -564,12 +564,12 @@ func _refresh() -> void:
 			r.bar.value = sq.avg_morale()
 			var v = sq.vehicle()
 			if v != null:
-				var hp := 0
-				var mx := 0
+				var hp := 0.0
+				var mx := 0.0
 				for o in sq.vehicles():
-					hp += maxi(o.hp, 0)
+					hp += maxf(o.hp, 0.0)
 					mx += o.max_hp
-				r.label.text = "Hull %d/%d  %s" % [hp, mx, st]
+				r.label.text = "Hull %s/%s  %s" % [GameData.points(hp), GameData.points(mx), st]
 				if v.gun_mode() != "":
 					r.label.text += "  " + v.gun_mode()
 				if v.passengers.size() > 0:

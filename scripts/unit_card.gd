@@ -11,7 +11,7 @@ const TEXT := Color(0.86, 0.81, 0.7)
 const MAX_RANGE := 620.0  # the longest reach in the game: the range scale's full width
 const TARGETS := [
 	["light", "Light", {"armor": 0.15, "hp": 1}],
-	["medium", "Medium", {"armor": 0.5, "hp": 3}],
+	["medium", "Medium", {"armor": 0.5, "hp": 2}],
 	["heavy", "Heavy", {"armor": 0.75, "hp": 4}],
 	["vehicle", "Armour", {"vehicle": 7, "hp": 14}],  # a side-on tank
 ]
@@ -232,10 +232,10 @@ func _build(sq: Squad, others: int) -> void:
 			slowest = minf(slowest, float(m.data.speed))
 		var lvl := 1 if arm < 0.3 else (2 if arm < 0.7 else 3)
 		var an: String = ["", "Light", "Medium", "Heavy"][lvl]
-		var wounds: int = sq.members[0].max_hp
+		var wounds: float = sq.members[0].max_hp
 		top.add_child(_spacer(8))
-		top.add_child(_icon("armour", lvl, "%s armour%s" % [an, (", %d wounds each" % wounds) if wounds > 1 else ""]))
-		top.add_child(_label(an + (" ×%d" % wounds if wounds > 1 else ""), 13))
+		top.add_child(_icon("armour", lvl, "%s armour%s" % [an, (", %s wounds each" % GameData.points(wounds)) if wounds > 1.0 else ""]))
+		top.add_child(_label(an + (" ×%s" % GameData.points(wounds) if wounds > 1.0 else ""), 13))
 		top.add_child(_spacer(8))
 		var pl := _pace_level(slowest)
 		top.add_child(_icon("speed", pl, "Pace: %s (%d), the slowest man's" % [_pace_name(pl), int(slowest)]))
@@ -369,21 +369,21 @@ func _update(sq: Squad) -> void:
 	if v == null:
 		var ab := _aboard(sq)
 		men_lbl.text = "%d/%d%s" % [sq.alive().size() + ab, sq.start_size, " (%d in)" % ab if ab > 0 else ""]
-		var hp := 0
-		var max_hp := 0
+		var hp := 0.0
+		var max_hp := 0.0
 		for m in sq.members:
 			max_hp += m.max_hp
 			if m.is_alive():
-				hp += maxi(m.hp, 0)
-		health.set_values(float(hp) / maxf(1.0, max_hp), 1.0, "%d/%d" % [hp, max_hp])
+				hp += maxf(m.hp, 0.0)
+		health.set_values(hp / maxf(1.0, max_hp), 1.0, "%s/%s" % [GameData.points(hp), GameData.points(max_hp)])
 		morale.set_values(sq.avg_morale(), 1.0, "")
 	else:
-		var hp := 0
-		var mx := 0
+		var hp := 0.0
+		var mx := 0.0
 		for o in sq.vehicles():
-			hp += maxi(o.hp, 0)
+			hp += maxf(o.hp, 0.0)
 			mx += o.max_hp
-		health.set_values(float(hp) / maxi(mx, 1), 1.0, "%d/%d" % [hp, mx])
+		health.set_values(hp / maxf(mx, 1.0), 1.0, "%s/%s" % [GameData.points(hp), GameData.points(mx)])
 		if men_lbl != null:
 			if v.capacity > 0:
 				men_lbl.text = "%d/%d" % [v.passengers.size(), v.capacity]
@@ -437,7 +437,9 @@ func _weapon_info(w: Dictionary, nm: String) -> String:
 		parts.append("%d-shot bursts every %.1f s" % [int(w.burst), float(w.cooldown)])
 	else:
 		parts.append("a shot every %.1f s" % float(w.cooldown))
-	parts.append("damage %d" % int(w.dmg))
+	parts.append("damage %s" % String.num(float(w.dmg), 2))
+	if w.has("burn"):
+		parts.append("burning %s" % String.num(float(w.burn), 2))
 	parts.append("pierces %d%% of body armour" % int(round(float(w.ap) * 100.0)))
 	parts.append("pen %d vs vehicles" % int(w.get("pen", 0)))
 	if float(w.get("blast", 0.0)) > 0.0:
@@ -558,7 +560,7 @@ static func weapon_power(w: Dictionary, t: Dictionary) -> float:
 			return rate * 20.0 * 0.5 * float(w.get("dose", 1.0)) * pen * float(w.vdmg) / float(t.hp)
 		return rate * float(w.acc) * pen * float(w.get("vdmg", w.dmg)) / float(t.hp)
 	var wound := 1.0 - float(t.armor) * (1.0 - float(w.ap))
-	var kill := minf(float(w.dmg), float(t.hp)) / float(t.hp)
+	var kill := minf(float(w.dmg) + float(w.get("burn", 0.0)), float(t.hp)) / float(t.hp)
 	var many := 1.0 + float(w.get("blast", 0.0)) / 15.0
 	if w.get("flame", false):
 		many = 2.5

@@ -14,6 +14,9 @@ var timer := 1.0
 var goals := {}
 var old := false
 var lane := {}     # squad -> -1 (north), 0 (centre), 1 (south)
+var waits := {}    # squad or vehicle -> since when it has stood with nothing to shoot at, and where
+var hunting := {}  # vehicle -> when it last set off to find a shot
+const PATIENCE := 9.0  # seconds a unit stands without a shot before it goes to find one
 var support := {}  # squads that hang back as the base of fire (heavy guns, stubbers, mortars)
 
 
@@ -81,6 +84,31 @@ func _covered(sq: Squad) -> bool:
 	return mates == 0
 
 
+## The next bound towards goal: that far along the way there on foot (or on tracks), not in a
+## straight line. A straight line ends inside buildings, or behind the wall they're stuck at.
+func _step(from: Vector2, goal: Vector2, dist: float, wheels := false) -> Vector2:
+	var p: PackedVector2Array = main.map.find_vehicle_path(from, goal) if wheels else main.map.find_path(from, goal)
+	var at := from
+	for q in p:
+		var d := at.distance_to(q)
+		if d >= dist:
+			return at.move_toward(q, dist)
+		dist -= d
+		at = q
+	return at
+
+
+## Has this unit been stood about for a while with nothing to shoot at? (An enemy can be close
+## by and seen by others, yet behind a wall from here.) Not on the objective: there, they hold.
+func _idle(key, men: Array, at: Vector2) -> bool:
+	var w: Dictionary = waits.get_or_add(key, {"t": main.time, "at": at})
+	if at.distance_to(w.at) > 30.0 or main.map.objective_rect.grow(40.0).has_point(at) or men.any(func(m): return m.in_melee \
+			or m.charging != null or m.state != Soldier.State.READY or main.time - m.last_fire_time < 4.0):
+		w.t = main.time
+		w.at = at
+	return main.time - float(w.t) > PATIENCE
+
+
 func tick(dt: float) -> void:
 	if "--debug-assault" in OS.get_cmdline_user_args():
 		debug(dt)
@@ -119,18 +147,22 @@ func _think_vehicle(v: Vehicle) -> void:
 			v.halt()
 			v.unload()
 		elif not v.moving:
-			v.go_to(c.move_toward(goal, 400.0), true)
+			v.go_to(_step(c, goal, 400.0, true), true)
 		return
-	if d < v.main_range() * 0.85:
-		if v.moving:
+	var idle := _idle(v, [v], c)
+	if d < v.main_range() * 0.85 and not idle:
+		if v.moving and (main.time - float(hunting.get(v, -99.0)) > 12.0 or v.pick_target(v.slots[0].weapon, c) != null):
 			v.halt()
 		return
 	if v.moving:
 		return
 	if d < v.main_range() * 1.5:
-		v.go_to(c.move_toward(enemy.position, 150.0), false)
+		if idle:
+			hunting[v] = main.time  # keeps going until it has a shot
+			waits.erase(v)
+		v.go_to(_step(c, enemy.position, 150.0, true), false)
 	elif c.distance_to(goal) > 200.0:
-		v.go_to(c.move_toward(goal, 240.0), false)
+		v.go_to(_step(c, goal, 240.0, true), false)
 
 
 func _think(sq: Squad) -> void:
@@ -194,7 +226,8 @@ func _think(sq: Squad) -> void:
 
 ## Line infantry (and support), the new way: lanes, fire and movement, wide flanking.
 func _think_line(sq: Squad, ready: Array, c: Vector2) -> void:
-	if ready.any(func(m): return m.heavy):
+	var idle := _idle(sq, ready, c)
+	if ready.any(func(m): return m.heavy) and not idle:
 		if _think_heavy(sq, ready, c):
 			return
 	var rng: float = ready[0].weapon.range
@@ -203,15 +236,21 @@ func _think_line(sq: Squad, ready: Array, c: Vector2) -> void:
 	if enemy != null:
 		var d := c.distance_to(enemy.position)
 		sq.facing = (enemy.position - c).normalized()
+		if idle and d < rng * 2.0:
+			if sq.prone:
+				sq.set_prone(false)
+			waits.erase(sq)
+			sq.order_move(main.map, _step(c, enemy.position, 120.0), false)  # no shot from here: find one
+			return
 		if d < rng * 0.8:
 			if busy and sq.running:
 				sq.order_move(main.map, c, false)  # stop running and get into cover here
 			return
 		if support.has(sq):
 			if not busy and d < rng * 1.4:
-				sq.order_move(main.map, c.move_toward(enemy.position, minf(100.0, d - rng * 0.75)), false)
+				sq.order_move(main.map, _step(c, enemy.position, minf(100.0, d - rng * 0.75)), false)
 			elif not busy:
-				sq.order_move(main.map, c.move_toward(enemy.position, 140.0), false)
+				sq.order_move(main.map, _step(c, enemy.position, 140.0), false)
 			return
 		if d < rng * 2.0 and not busy:
 			# someone of ours already fighting this enemy? then come at them wide, from our lane's side
@@ -229,18 +268,18 @@ func _think_line(sq: Squad, ready: Array, c: Vector2) -> void:
 					want = -side
 				var flank_spot: Vector2 = enemy.position + want * rng * 0.8 - axis * 20.0
 				# a long way round: run the open stretches
-				sq.order_move(main.map, c.move_toward(flank_spot, 200.0), c.distance_to(flank_spot) > 260.0)
+				sq.order_move(main.map, _step(c, flank_spot, 200.0), c.distance_to(flank_spot) > 260.0)
 			elif _covered(sq):
-				sq.order_move(main.map, c.move_toward(enemy.position, 120.0), false)  # a bound forward, covered
+				sq.order_move(main.map, _step(c, enemy.position, 120.0), false)  # a bound forward, covered
 			return
 	if busy:
 		return
 	var wp := _waypoint(sq, c)
 	if c.distance_to(wp) < 50.0:
 		return
-	if enemy != null and not _covered(sq):
+	if enemy != null and not idle and not _covered(sq):
 		return  # wait for cover before the next bound
-	sq.order_move(main.map, c.move_toward(wp, 240.0), enemy == null and c.distance_to(wp) > 450.0)
+	sq.order_move(main.map, _step(c, wp, 240.0), enemy == null and c.distance_to(wp) > 450.0)
 
 
 ## Test aid: how widely each side's infantry spreads north-south (on the way in), every think.
@@ -279,10 +318,12 @@ func _think_mortar(sq: Squad, ready: Array, c: Vector2) -> void:
 			sq.order_move(main.map, c + (c - enemy.position).normalized() * 160.0, true)  # too close: fall back
 			return
 		if d < reach * 0.8:
+			if ready.all(func(m): return not m.mortar or main.map.roof_at(main.map.cell_of(m.position)) > 0.0):
+				sq.order_move(main.map, c + (c - enemy.position).normalized() * 70.0, false)  # no firing from under a roof
 			return
 	var goal := _goal(sq)
 	if c.distance_to(goal) > reach * 0.6:
-		sq.order_move(main.map, c.move_toward(goal, 200.0), false)
+		sq.order_move(main.map, _step(c, goal, 200.0), false)
 
 
 ## Assault troops close in on the nearest enemy foot soldiers, from cover to cover while
@@ -303,13 +344,13 @@ func _think_assault(sq: Squad, ready: Array, c: Vector2) -> void:
 		if not ready.any(func(m): return m.moving):
 			var goal := _goal(sq)
 			if c.distance_to(goal) > 50.0:
-				sq.order_move(main.map, c.move_toward(goal, 260.0), c.distance_to(goal) > 450.0)
+				sq.order_move(main.map, _step(c, goal, 260.0), c.distance_to(goal) > 450.0)
 		return
 	sq.facing = (enemy.position - c).normalized()
 	if bd < 190.0:
 		sq.order_move(main.map, enemy.position, true)  # go in hard for the last stretch
 	elif not ready.any(func(m): return m.moving):
-		sq.order_move(main.map, c.move_toward(enemy.position, minf(140.0, bd - 120.0)), false)  # cover to cover
+		sq.order_move(main.map, _step(c, enemy.position, minf(140.0, bd - 120.0)), false)  # cover to cover
 
 
 var dbg_t := 0.0

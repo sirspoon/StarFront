@@ -15,8 +15,8 @@ var data: Dictionary
 var weapon: Dictionary
 var colors: Dictionary
 
-var hp := 1
-var max_hp := 1
+var hp := 1.0  # wounds left; may be a fraction
+var max_hp := 1.0
 var armor := 0.0
 var speed := 40.0
 var radius := 7.0
@@ -42,7 +42,9 @@ var flash := 0.0
 var walk := 0.0
 var seen_by := [true, true]
 var is_vehicle := false
-var stall := 0.0      # how long he has been held up while trying to walk
+var stall := 0.0      # seconds since his progress was last checked while walking
+var want_step := 0.0  # how far he should have got in that time
+var stalls := 0       # checks in a row that found him held up
 var squeeze := 0.0    # squeezing past squad-mates (not pushed apart) for this long
 var progress_from := Vector2.ZERO
 var wait_for_squad := false  # got ahead of slower squad-mates: pausing for them
@@ -354,6 +356,10 @@ func tick(dt: float, now: float) -> void:
 			var helper := squad.members.any(func(o): return o != self and o.is_alive() and o.data.get("mortar_loader", false) and o.position.distance_to(position) < 40.0)
 			mortar_set = minf(1.0, mortar_set + dt / (MORTAR_SETUP if helper else MORTAR_SETUP * 1.5))
 	_update_posture(dt)
+	if burn > 0.0:
+		_tick_burn(dt)
+		if not is_alive():
+			return
 	if bleeding > 0.0:
 		bleeding -= dt
 		bleed_step -= dt
@@ -381,7 +387,7 @@ func refresh_look() -> void:
 		crawl = 0  # the bent picture can't be seen: don't redraw for each step
 	if crawl > 0:
 		crawl += Crawl.step_at(Crawl.build_for(self), walk) * 10
-	var k := hash([crawl, sword.look() if sword else 0, int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, hp,
+	var k := hash([crawl, sword.look() if sword else 0, int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, ceili(hp * 8.0),
 			flash > 0.0, int(swing * 4.0), int(walk * 0.6) if moving else -1, int(setup_t * 4.0) + int(mortar_set * 4.0) * 7, in_melee,
 			charging != null, squad.prone, reload_t > 0.0, main.camera.zoom.x < LOD_ZOOM, main.paused and team == main.player_team])
 	if k != _look or main.always_draw:
@@ -524,6 +530,16 @@ const MORTAR_SETUP := 10.0
 const MORTAR_PACK := 10.0
 
 
+## How near a man must come to a point on his way (not the last) before he heads for the next.
+const CORNER := 14.0
+
+
+func _restart_progress() -> void:
+	stall = 0.0
+	want_step = 0.0
+	progress_from = position
+
+
 func _follow_path(dt: float, fleeing: bool) -> void:
 	var scorched := on_hot_ground()
 	if scorched:
@@ -536,6 +552,7 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		return
 	if path_i >= path.size():
 		moving = false
+		_restart_progress()
 		if fleeing:
 			state = State.FLED
 			visible = false
@@ -544,11 +561,17 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 	if in_melee and not fleeing and not scorched and not (running and squad.running):
 		moving = false  # locked in a fight: he can't just walk off
 		return
-	var target := path[path_i]
-	var to := target - position
 	if wait_for_squad and not fleeing and not scorched:
 		moving = false
+		_restart_progress()
 		return
+	# near enough to a corner and the way to the next point is open: go on to that. (Needing to
+	# stand on the exact spot made whole squads jam, each man shoving the others off it.)
+	if path_i < path.size() - 1 and position.distance_squared_to(path[path_i]) < CORNER * CORNER \
+			and map.clear_walk(position, path[path_i + 1]):
+		path_i += 1
+	var target := path[path_i]
+	var to := target - position
 	var spd := speed * map.speed_mult(position)
 	if scorched:
 		spd *= 1.7  # nobody walks, or crawls, across molten ground
@@ -571,16 +594,22 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		facing = lerp_angle(facing, to.angle(), minf(1.0, dt * 8.0))
 	moving = true
 	walk += dt * spd * 0.25
-	# held up (by men standing in the way)? after a moment, squeeze past them
+	# held up (by men standing in the way)? Measured over a moment, not frame by frame: the
+	# spacing check only runs every other frame, so a man being shoved back still moves on the rest
 	squeeze = maxf(0.0, squeeze - dt)
-	if position.distance_to(progress_from) < step * 0.35:
-		stall += dt
-		if stall > 0.8:
-			squeeze = 1.2
-			stall = 0.0
-	else:
-		stall = maxf(0.0, stall - dt * 2.0)
-	progress_from = position
+	stall += dt
+	want_step += step
+	if stall >= 0.7:
+		if position.distance_to(progress_from) < want_step * 0.35:
+			squeeze = 1.2  # squeeze past them
+			stalls += 1
+			if stalls >= 4 and not fleeing and path_i < path.size():
+				stalls = 0
+				path = map.find_path(position, path[path.size() - 1])  # still stuck: look for another way
+				path_i = 0
+		else:
+			stalls = 0
+		_restart_progress()
 
 
 func _fight(dt: float, now: float) -> void:
@@ -859,20 +888,75 @@ func add_suppression(v: float, now: float) -> void:
 	last_hit_time = now
 
 
-func take_hit(dmg: int, from: Soldier) -> void:
+## dmg is in wounds, and may be a fraction of one.
+func take_hit(dmg: float, from: Soldier) -> void:
+	_lose(dmg, from)
+	if is_alive():
+		morale -= 10.0 * nerve
+		bleeding = 6.0  # a wounded man leaves a trail for a while
+		if faction == "legion":
+			main.sfx.play("legion_hurt", position, 0.0, 0.06)  # a yelp or a grunt as he's hit
+
+
+func _lose(dmg: float, from: Soldier) -> void:
 	hp -= dmg
-	if hp <= 0:
+	if hp < 0.001:  # (fractions don't always add up to exactly nothing)
+		hp = 0.0
 		state = State.DEAD
 		z_index = -1
 		burst_left = 0
 		moving = false
 		main.on_death(self, from)
 		queue_redraw()
-	else:
-		morale -= 10.0 * nerve
-		bleeding = 6.0  # a wounded man leaves a trail for a while
-		if faction == "legion":
-			main.sfx.play("legion_hurt", position, 0.0, 0.06)  # a yelp or a grunt as he's hit
+
+
+var burn := 0.0                # wounds still to come from the fire on him
+var burn_from: Soldier = null  # who set him alight (null: the ground, or a burning bush)
+var burn_strike := -1          # the side whose bombardment's molten ground did, or -1
+var flames: SimpleParticles = null
+
+
+## Set him alight, or feed the fire already on him: `dose` wounds more, over the next few seconds.
+func set_alight(dose: float, from: Soldier, strike := -1) -> void:
+	if not is_alive() or is_vehicle or dose <= 0.0:
+		return
+	if burn <= 0.0 and faction == "legion":
+		main.sfx.play("legion_hurt", position, 0.0, 0.06)
+	burn += dose
+	burn_from = from
+	burn_strike = strike
+	main.show_flames(self)
+
+
+## Burnt, by a jet of flame or the ground he stands on: his nerve suffers by how much it hurts,
+## without the shock of being shot.
+func scorch(dmg: float, from: Soldier) -> void:
+	morale -= 10.0 * dmg * nerve
+	_lose(dmg, from)
+
+
+func douse() -> void:
+	burn = 0.0
+	if flames != null:
+		flames.emitting = false
+
+
+func _tick_burn(dt: float) -> void:
+	var lost := minf(burn, maxf(burn * GameData.BURN_SHARE, GameData.BURN_LEAST) * dt)
+	morale -= (10.0 * lost + 0.5 * dt) * nerve
+	burn -= lost
+	burn_lost += lost
+	if burn < 0.0005:
+		douse()
+	_lose(lost, burn_from)
+	if not is_alive():
+		if burn_strike >= 0:
+			main.support.count_burnt(burn_strike)
+		main.burn_deaths += 1
+		douse()
+
+
+static var burn_lost := 0.0  # test aid: wounds taken from burning, all told
 
 
 # ---------------------------------------------------------------- drawing
@@ -998,10 +1082,17 @@ func _draw_body() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	if squad.prone and squad.selected:
 		draw_line(Vector2(-4, r + 7.0), Vector2(4, r + 7.0), Color(0.6, 0.8, 1.0, 0.8), 1.5)  # Down stance marker
-	if max_hp > 1 and (squad.selected or hp < max_hp):
-		for i in max_hp:
-			var c := Color(0.9, 0.85, 0.6) if i < hp else Color(0.2, 0.2, 0.2)
-			draw_rect(Rect2(Vector2(-max_hp * 2.5 + i * 5.0, radius + 4.0), Vector2(4, 2)), c)
+	if hp < max_hp or (max_hp > 1.0 and squad.selected):
+		# a pip a wound, part filled for part of one (a man with only one has a longer pip)
+		var pips := ceili(max_hp)
+		var w := 4.0 if pips > 1 else 8.0
+		for i in pips:
+			var at := Vector2(-pips * (w + 1.0) * 0.5 + i * (w + 1.0), radius + 4.0)
+			var full := clampf(hp - i, 0.0, 1.0)
+			if full < 1.0:
+				draw_rect(Rect2(at, Vector2(w, 2)), Color(0.2, 0.2, 0.2))
+			if full > 0.0:
+				draw_rect(Rect2(at, Vector2(maxf(w * full, 0.5), 2)), Color(0.9, 0.85, 0.6))
 	if state == State.PINNED:
 		draw_circle(Vector2(0, -radius - 6.0), 2.5, Color(1.0, 0.8, 0.2))
 	elif state == State.ROUTING:

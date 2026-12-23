@@ -314,12 +314,25 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var a := nearest_walkable(cell_of(from))
 	var b := nearest_walkable(cell_of(to))
-	var p := astar.get_point_path(a, b)
+	var p := astar.get_point_path(a, b, true)  # as near as he can get, if there's no way in
+	var arrives := p.size() > 0 and cell_of(p[p.size() - 1]) == cell_of(to)
 	if p.size() > 1:
 		p.remove_at(0)
-	if p.size() > 0 and walkable(cell_of(to)):
+	if arrives and walkable(cell_of(to)):
 		p[p.size() - 1] = to
 	return p
+
+
+## Can a man walk straight from one point to another close by (no walls, nor ground that's
+## slower or hotter than where he's going)?
+func clear_walk(from: Vector2, to: Vector2) -> bool:
+	var n := ceili(from.distance_to(to) / 4.0)
+	var worst := minf(SPEED[get_t(cell_of(from))], SPEED[get_t(cell_of(to))])
+	for i in range(1, n):
+		var c := cell_of(from.lerp(to, float(i) / n))
+		if not walkable(c) or SPEED[get_t(c)] < worst or (is_hot(c) and not is_hot(cell_of(from))):
+			return false
+	return true
 
 
 func vehicle_can_be_at(c: Vector2i) -> bool:
@@ -342,7 +355,7 @@ func nearest_vehicle_cell(c: Vector2i) -> Vector2i:
 func find_vehicle_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var a := nearest_vehicle_cell(cell_of(from))
 	var b := nearest_vehicle_cell(cell_of(to))
-	var p := vastar.get_point_path(a, b)
+	var p := vastar.get_point_path(a, b, true)  # as near as it can get, if there's no way through
 	if p.size() > 1:
 		p.remove_at(0)
 	return p
