@@ -210,6 +210,8 @@ func _ready() -> void:
 			_test_molten()
 		if "--test-strike-path" in args:
 			_test_strike_path()
+		if "--test-trench" in args:
+			_test_trench()
 		if "--test-mortar" in args:
 			_test_mortar()
 		if "--test-pace" in args:
@@ -255,6 +257,66 @@ func _ready() -> void:
 				sq.set_prone(true)
 	else:
 		hud.show_menu()
+
+
+## Test aid: puts a squad in the Down stance into the longest straight stretch of trench, prints the
+## cover a man there gets from each side (and from behind), then pins half of them and checks nobody
+## lies down. It prints where (for --shot-at), and quits unless a screenshot was asked for.
+func _test_trench() -> void:
+	var run: Array[Vector2i] = []
+	for x in range(20, BattleMap.W - 20):  # not under the edge of the picture
+		var here: Array[Vector2i] = []
+		for y in range(12, BattleMap.H - 12):
+			var c := Vector2i(x, y)
+			if map.get_t(c) == BattleMap.T.TRENCH:
+				here.append(c)
+				if here.size() > run.size():
+					run = here.duplicate()
+			else:
+				here.clear()
+	if run.size() < 4:
+		print("trench: no straight stretch on this map")
+		return
+	ais.clear()
+	var foe: Soldier = null
+	for s in soldiers:
+		if s.team != player_team:
+			foe = s if foe == null and not s.is_vehicle else foe
+			s.position = Vector2(BattleMap.W * BattleMap.CELL - 20.0, 20.0 + s.get_index() % 40 * 16.0)  # out of the way
+			s.halt()
+	var sq: Squad = _player_squads().filter(func(q): return q.vehicle() == null and q.carrier() == null and q.members.size() >= 5)[0]
+	var at := map.center_of(run[run.size() / 2])
+	for i in sq.members.size():
+		sq.members[i].halt()
+		sq.members[i].position = map.center_of(run[i % run.size()])
+	sq.set_prone(true)
+	print("trench: at %d,%d" % [at.x, at.y])
+	var m: Soldier = sq.members[0]
+	m.position = at
+	await get_tree().process_frame
+	m.position = at
+	m.in_trench = true
+	m.facing = 0.0
+	for t in [["across, in front", Vector2(200, 0)], ["across, behind, far", Vector2(-300, 0)], ["across, behind, close", Vector2(-50, 0)],
+			["along the trench, far", Vector2(0, -300)], ["in the trench beside him", Vector2(0, 28)], ["at 45 degrees", Vector2(140, 140)]]:
+		var from: Vector2 = at + t[1]
+		var rear := m.trench_rear(from)
+		print("trench: %-26s cover %.2f, from behind %.2f, so %.2f" % [t[0], map.cover_vs(at, from), rear, map.cover_vs(at, from) * (1.0 - 0.5 * rear)])
+	for i in sq.members.size():
+		if i % 2 == 0:
+			sq.members[i].suppression = 100.0
+	var t0 := time
+	var checks := 0
+	var flat := 0
+	while time - t0 < 6.0:
+		await get_tree().process_frame
+		for s in sq.members:
+			if s.is_alive() and map.get_t(map.cell_of(s.position)) == BattleMap.T.TRENCH:
+				checks += 1
+				flat += 1 if s.posture == "prone" else 0
+	print("trench: lying down in it %d of %d times looked" % [flat, checks])
+	if not "--shot=" in " ".join(OS.get_cmdline_user_args()):
+		get_tree().quit()
 
 
 ## Test aid: exercise the line and picked-soldier orders without the computer
@@ -2187,7 +2249,7 @@ func _update_spotting() -> void:
 		var quiet := time - s.last_fire_time > 4.0
 		var hidden := not s.is_vehicle and map.cell_cover(map.cell_of(s.position)) > 0.2 and quiet and not s.moving
 		var sight := SIGHT_HIDDEN if hidden else SIGHT
-		if not s.is_vehicle and s.posture == "prone" and quiet:
+		if not s.is_vehicle and (s.posture == "prone" or (s.in_trench and (s.squad.prone or s.state == Soldier.State.PINNED))) and quiet:
 			sight = minf(sight, SIGHT_HIDDEN if map.cell_cover(map.cell_of(s.position)) > 0.0 else 380.0)
 		for team in 2:
 			if team == s.team:
@@ -2233,10 +2295,14 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 	_fire_sound(shooter, w, muzzle)
 	var d := shooter.position.distance_to(target.position)
 	var p: float = w.acc * lerpf(1.0, 0.45, clampf(d / w.range, 0.0, 1.0)) * GameData.ACCURACY
+	var cover := 0.0
+	var rear := 0.0  # caught from behind in a trench
 	if target.is_vehicle:
 		p = minf(0.95, p * 1.6)  # big target, and it can't hide in a crater
 	else:
-		p *= 1.0 - map.cover_vs(target.exposed_pos(), shooter.position)
+		rear = target.trench_rear(shooter.position)
+		cover = map.cover_vs(target.exposed_pos(), shooter.position) * (1.0 - 0.5 * rear)
+		p *= 1.0 - cover
 	if map.hilly:  # shooting down on them is easier, and up at them harder
 		var hg := map.high_ground(shooter.position, target.position)
 		p *= 1.0 + (0.25 if hg > 0.0 else 0.15) * hg
@@ -2248,8 +2314,8 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		p *= 0.3 if shooter.running else 0.5  # assaulting: firing on the run
 	if target.charging != null:
 		p *= 0.75  # closing fast: hard to track
-	elif shooter.posture == "prone" and shooter.state != Soldier.State.PINNED:
-		p *= 1.25  # lying flat, braced: a steadier aim
+	elif (shooter.posture == "prone" or (shooter.in_trench and shooter.squad.prone and not shooter.moving)) and shooter.state != Soldier.State.PINNED:
+		p *= 1.25  # lying flat, or resting on the lip of a trench: a steadier aim
 	if shooter.state == Soldier.State.PINNED:
 		p *= 0.5
 	if not shooter.is_vehicle and shooter.peek_t > 0.0:
@@ -2262,7 +2328,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 	var flank := 0.0
 	if not target.is_vehicle:
 		flank = target.squad.note_fire(shooter.position - target.position, time)
-		if map.cover_vs(target.exposed_pos(), shooter.position) >= 0.25 or target.data.get("steadfast", false) or no_flank:
+		if cover >= 0.25 or target.data.get("steadfast", false) or no_flank:
 			flank = 0.0
 		flank *= float(shooter.data.get("flank_bonus", 1.0)) if not shooter.is_vehicle else 1.0
 		p *= 1.0 + 0.25 * flank
@@ -2273,8 +2339,8 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		var over := closeness(shooter, target.position)
 		p *= lerpf(0.7, GameData.CLOSE_VEHICLE_PRONE if fires_down(shooter) else GameData.CLOSE_PRONE, over)
 		var tt := map.get_t(map.cell_of(target.position))
-		if tt == BattleMap.T.RUBBLE or tt == BattleMap.T.CRATER or tt == BattleMap.T.TRENCH:
-			p *= lerpf(0.7, 1.0, over)  # ...and flat in rubble, a crater or a trench, very hard to hit
+		if tt == BattleMap.T.RUBBLE or tt == BattleMap.T.CRATER:
+			p *= lerpf(0.7, 1.0, over)  # ...and flat in rubble or a crater, very hard to hit
 	elif target.posture == "crouch":
 		p *= 0.9
 	var close := close_vehicle(shooter, target)
@@ -2342,7 +2408,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 				effects.puff(target.position, Color(target.colors.blood), 5.0)
 			if target.max_hp == 1 or randf() < 0.5:
 				spray_blood(target, away, 0.7 + float(w.dmg) * 0.2)
-			target.take_hit(w.dmg, shooter)
+			target.take_hit(float(w.dmg) * (1.0 + 0.5 * rear), shooter)
 	else:
 		# the miss lands somewhere: off cover or a wall it may glance, in the open it scorches the ground
 		var t_end := map.get_t(map.cell_of(end))
@@ -2596,6 +2662,7 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 			hits[shooter.team] += 1
 			# everyone it catches is hurt a little and set alight; armour keeps some of it off him
 			var harm: float = GameData.LETHALITY * randf_range(0.6, 1.4) * (1.0 - e.armor * (1.0 - float(w.ap)))
+			harm *= 1.0 + 0.5 * e.trench_rear(shooter.position)
 			e.scorch(float(w.dmg) * harm, shooter)
 			e.set_alight(float(w.burn) * harm, shooter)
 
