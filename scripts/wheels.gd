@@ -72,7 +72,8 @@ func drive(dt: float) -> float:
 	_watch_progress(dt, dist)
 	if v.path_i >= v.path.size():
 		return 0.0
-	var top := v.speed * (1.35 if v.running else 1.0) * sqrt(v.map.speed_mult(v.position))
+	var heading := Vector2.from_angle(v.facing) * (-1.0 if v.reversing else 1.0)
+	var top := v.speed * (1.35 if v.running else 1.0) * sqrt(v.map.speed_mult(v.position) * v.map.slope_mult(v.position, heading))
 	v.moving = true
 	if shuffle > 0.0:
 		return _shuffle(dt, target, top)
