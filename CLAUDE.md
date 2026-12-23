@@ -71,6 +71,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   results also print close-combat blows, melee kills and each assault squad's kills.
 - `--test-grenades` (with `--autotest`) orders a smoke screen out of a squad's reach and prints whether
   it moved up, threw both grenades and blocked sight, then has a carrier (loaded with smoke) smoke a spot off to its side (it should turn and fire there). `--no-ai-grenades`: the computer throws none.
+- `--player-specials` (with `--autotest`) makes side 0 use its grenades by the player's rules (`Grenades._auto`, `Vehicle._auto_launch`
+  with `ours`) instead of the computer's; `--autospecials=0` turns them off (side 0 should then throw none).
 - `--shot-menu` / `--shot-whatsnew` (with `--shot=file.png`, under xvfb, no `--autotest`) save the
   title screen, without or with the "What's new" box open.
 - `--shot-heavy` (with `--shot-team=0|1`) waits for a set-up heavy gun firing and centres on it. Test
@@ -143,29 +145,54 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - `--test-support` (with `--autotest`) calls the player's support at 30 s on the enemy's nearest men and centres any
   screenshot there (gunship at ~36 s, Sworn rods land at ~40 s). Test results end with a SUPPORT line: calls used and men
   killed by each side's strikes.
+- `--perf-support` (with `--autotest --fixed-fps 30`, under xvfb; `--perf-open` for open ground) sends a gunship and then
+  the rods down with the camera on them and prints frame times before, during and after each. Runs vary: compare several.
+- Molten ground: `python3 tools/make_molten.py [preview.png]` (needs numpy, scipy, pillow) makes `sprites/molten*.png`
+  (crust, normal map, and the heat map read by `scripts/molten_glow.gdshader`).
+  It burns men of either side for `Support.HOT` seconds: `BattleMap.hot` holds its cells, which paths, cover spots and
+  destinations avoid (`Soldier.avoid_heat`). `--test-molten` (with `--autotest`, headless is fine) lays a scar in front of
+  one squad and under another and prints who stood on it, who got off, and that paths go straight again once it's cold.
+  `--demo-molten` (with `--shot-at=x,y --shot-zoom=3 --shot-nohud`) lays one down at 2.5 s with the camera on it; add Godot's
+  `--write-movie dir/f.png` (before the `--`) to see it flow, bubble and shimmer. The shimmer (`Support.Haze`) copies the screen, so phones go without.
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).
+- Troop outlines (`TroopOutline`, the "outlines" option, O in battle): traced from the `<name>_h.png` height images.
+  `--outlines=1` turns them on for a screenshot; `--test-outlines` (with `--autotest`, under xvfb) presses O, the command bar's
+  button and the Options switch and prints how many outlines of each colour show.
 - `--test-pace` (under xvfb) gives three squads different paces and prints what the Pace button shows as each is selected.
 - `--test-carrier` checks one tap on a carrier selects it and a double tap boards the selected infantry.
 - `--test-orders` (with `--autotest`, headless is fine) runs a line order and a planned route and
   prints where the men ended up (and where the squad's best guns ended up) and whether the squad stayed in contact. `--shot-select` selects the
   player's squads for a screenshot (shows links and facing arrows).
-- Sprites: `python3 tools/sprites/bake.py [name] [--quick]` (needs numpy, scipy, pillow and cc) bakes vehicle models (Python
+- Sprites: `python3 tools/sprites/bake.py [name] [--quick]` (needs numpy, scipy, pillow and cc) bakes vehicle models (`tools/sprites/vehicles.py`: Python
   solids, ray traced straight down by `tools/sprites/tracer.c`) into `sprites/` (colour + `_n` normal map; set
   `mipmaps/generate=true` in a new image's .import). `python3 tools/sprites/preview.py vigil out.png` shows the result;
   `Vehicle.SPRITES` holds the rectangles each image is drawn over. `--no-sprites` draws the old way; `--demo-wreck`
   burns out every tank a second in (with `--shot-tank` to look at the wreck). `--shot-kind=outrider` (any vehicle kind)
   centres a screenshot on the first of that kind (with `--random-armies --seed=1` for an army that has Outriders).
+  `bake.py vehicles` bakes them all, with their hull guns (`vgun_*`, over `Vehicle.GUN_RECT`), 6 px a map unit. `<kind>_hurt` is the hull with
+  plates and tracks gone on both sides: `Vehicle._draw_sprite_hull` takes the damaged strips from it (`HURT_*` must match vehicles.py).
+  Models need sloping sides and tiers of different heights: straight-sided boxes look flat from above. `--gallery-vehicles`
+  (with `--autotest --shot=out.png --shot-at=1290,770 --shot-zoom=3.3 --shot-nohud --shot-noroofs`) lines them all up whole, damaged and wrecked.
   Infantry: `bake.py infantry` (or one kind, e.g. `bake.py brother`) bakes `sprites/soldier_<kind>.png` from
   `tools/sprites/infantry.py` (upper body only, 7 px per map unit, drawn over `Rect2(-2.3r, -1.45r, ...)` by
   `Soldier._draw_sprite_body`; legs, blades, tripods, mortars and flashes stay in code). Heavy gunners also get
-  `soldier_<kind>_set` (no gun, hands forward on its grips) and `hwgun_<kind>` (the gun alone), drawn apart once set up. Every kind also gets `soldier_<kind>_prone` (lying flat, legs baked in, drawn from x = -3.7r: `Soldier.sprite_rect`;
-  heavy gunners also `_prone_set`), used when `posture == "prone"` and for corpses. Mortar gunners get `_set` and `mortar_tube`
-  (the set-up mortar). `--gallery-packed` lines the gallery up with heavy guns and mortars carried.
+  `soldier_<kind>_set` (no gun, hands forward on its grips) and `hwgun_<kind>` (the gun alone), drawn apart once set up. Every kind also gets `soldier_<kind>_crouch` (kneeling, legs baked in, as they are in `_set`) and `soldier_<kind>_prone` (lying flat, legs baked in, drawn from x = -3.7r: `Soldier.sprite_rect`;
+  heavy gunners also `_prone_set`), used when `posture == "prone"` and for corpses. Mortar gunners get `_set`, `_prone_set` and `mortar_tube`
+  (the set-up mortar). Unset pictures always show the weapon carried, `_set` ones never show it. `--gallery-packed` lines the gallery up with heavy guns and mortars carried.
+  Men are built mostly from `Model.shell` (a rounded, tapering plate or limb). Torso, helmet and pack are made once and tipped
+  forward for lying down; arms reach from the shoulders to the weapon's grips (`SWORN_GRIPS`, `LEGION_GRIPS`).
   Sun shadows: the bake also writes `<name>_h.png` (height in red, 0.4 units a pixel, 30 units of padding); `SunShadow`
   (a child drawn behind its owner) casts them with `scripts/sun_shadow.gdshader` (fixed sun direction and slope in both).
   `--no-sun-shadows` (or the Options switch) turns them off.
+  Aircraft: `bake.py kestrel` bakes the Legion gunship from `tools/sprites/aircraft.py` (`kestrel`, `_n`, `kestrel_rotor` drawn
+  under the open fan rings, `kestrel_shadow`); `Support.Kestrel` draws it. Its sprites use light layer 2 (moon only), like the roofs.
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).
+- Insignias (`scripts/insignias.gd`): zoomed out past `Insignias.ZOOM_OUT` they stand in for the units (living men and
+  vehicles are faded out with `modulate`). One sheet, `python3 tools/sprites/insignia.py` (needs pillow) -> `sprites/insignia.png`,
+  one draw call for all. A new kind of unit needs an entry in `GameData.MARKS`, and a new mark a drawing there plus its name in
+  `Insignias.CELLS`. `--test-insignias` (with `--autotest`, headless is fine) checks clicking, boxing and zooming back in;
+  `--insignias=0` turns them off. Any `--shot-zoom` under 0.7 shows them.

@@ -25,6 +25,8 @@ var grenade_mode := false
 var cover_mode := false   # the Cover view (C): colours the ground by the cover it gives
 var cover_view: CoverView  # the next click / tap picks where to throw grenades
 var grenades_thrown := [0, 0]
+var auto_specials_on := true  # the "Automatic grenades" option
+var _test_specials := "--player-specials" in OS.get_cmdline_user_args()
 var heavy_kills := [0, 0]
 var friendly_kills := [0, 0]
 var peeks := [0, 0]  # men leaning out round cover to shoot
@@ -39,6 +41,7 @@ var smokes: Array = []  # lingering smoke emitters [node, time left]
 var decals: Node2D
 var units_layer: Node2D
 var overlay: Node2D
+var insignias: Insignias
 var camera: Camera2D
 var hud: HUD
 var soldiers: Array[Soldier] = []
@@ -146,6 +149,8 @@ func _ready() -> void:
 		elif a.begins_with("--shot-zoom="):
 			shot_zoom = float(a.trim_prefix("--shot-zoom="))
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	TroopOutline.load_option()
+	auto_specials_on = Settings.on("autospecials", true)
 	previous_stage = Settings.last_stage()
 	Settings.stage("starting (%s)" % Settings.summary())
 	touch_mode = "--touch" in args or DisplayServer.is_touchscreen_available() \
@@ -178,6 +183,8 @@ func _ready() -> void:
 			_perf_blast()
 		if "--test-orders" in args:
 			_test_orders()
+		if "--test-outlines" in args:
+			_test_outlines()
 		if "--test-carrier" in args:
 			_test_carrier()
 		if "--test-follow" in args:
@@ -188,18 +195,28 @@ func _ready() -> void:
 			_test_deploy()
 		if "--test-support" in args:
 			_test_support()
+		if "--perf-support" in args:
+			_perf_support()
+		if "--test-molten" in args:
+			_test_molten()
 		if "--test-mortar" in args:
 			_test_mortar()
 		if "--test-pace" in args:
 			_test_pace()
+		if "--test-insignias" in args:
+			_test_insignias()
 		if "--test-grenades" in args:
 			_test_grenades()
 		if "--demo-flame" in args:
 			_demo_flame()
+		if "--demo-molten" in args:
+			_demo_molten()
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
 			_gallery()
+		if "--gallery-vehicles" in args:
+			_gallery_vehicles()
 		if "--test-mass" in args:
 			_test_mass()
 		if "--test-touch" in args:
@@ -253,6 +270,39 @@ func _test_orders() -> void:
 	print("facing at end of route: squad faces %s, %d of %d men looking that way" % [sq.facing.snapped(Vector2(0.01, 0.01)), looking, sq.alive().size()])
 	sq.set_final_facing(Vector2(-1, 0))
 	print("facing with no route: squad now faces %s" % sq.facing)
+
+
+## Test aid: turns the troop outlines on and off with the O key and the Options switch, and counts
+## the outlines showing by colour (`wrong`: not the colour that man should have, or a dead man's).
+func _test_outlines() -> void:
+	var count := func(what: String) -> void:
+		await get_tree().create_timer(0.5).timeout
+		var n := {"white": 0, "green": 0, "red": 0, "wrong": 0}
+		for s in soldiers:
+			if s.outline == null or not s.outline.is_visible_in_tree():
+				continue
+			var c: Color = s.outline.color
+			var want := "red" if s.team != player_team else ("green" if s.squad.selected else "white")
+			var got: String = {TroopOutline.OWN: "white", TroopOutline.SELECTED: "green", TroopOutline.ENEMY: "red"}[c]
+			n[want if got == want and s.is_alive() else "wrong"] += 1
+		print("outlines %s: %s (saved: %s, button lit: %s)" % [what, n, Settings.saved("outlines", "never"), hud.touch_buttons["Outlines"].button_pressed])
+	await count.call("at the start")
+	for k in 3:
+		var e := InputEventKey.new()
+		e.keycode = KEY_O
+		e.pressed = true
+		Input.parse_input_event(e)
+		await count.call("after O")
+		if k == 0:
+			select_squad(_player_squads().filter(func(q): return q.members.any(func(m): return m.visible))[1], false)
+			await count.call("with a squad selected")
+	hud.touch_buttons["Outlines"].button_pressed = false
+	await count.call("after the bar's button")
+	hud.show_options()
+	var sw: CheckButton = hud.options_panel.find_children("*", "CheckButton", true, false).filter(func(c): return c.text.begins_with("Troop outlines"))[0]
+	sw.button_pressed = not sw.button_pressed
+	await count.call("after the Options switch")
+	get_tree().quit()
 
 
 ## Test aid: one tap on your carrier selects it; a double tap makes the selected infantry board.
@@ -323,6 +373,69 @@ func _test_support() -> void:
 var support_test_at = null
 
 
+## Test aid: molten ground between a squad of each side and where it's told to go, with nobody
+## fighting. Prints who crosses or stands on it, that a man left on it gets off, that a squad
+## ordered onto it stops beside it, and that the way is straight again once it has cooled.
+func _test_molten() -> void:
+	for s in soldiers:
+		s.cooldown = 9999.0
+		s.melee_cd = 9999.0
+	for sq in squads:
+		sq.no_ai = true
+	support.left = [0, 0]
+	await get_tree().create_timer(1.0).timeout
+	var walkers: Array = []
+	for t in 2:
+		walkers.append(squads.filter(func(q): return q.team == t and q.vehicle() == null and not q.has_mortars() and q.alive().size() > 3)[0])
+	var at := Vector2(420, 800)  # the most open stretch of ground
+	var fewest := 9999
+	for x in range(240, 2300, 40):
+		for y in range(260, 1340, 40):
+			var blocked := 0
+			for dx in range(-8, 9):
+				for dy in range(-12, 13):
+					blocked += 0 if map.get_t(map.cell_of(Vector2(x, y)) + Vector2i(dx, dy)) == BattleMap.T.OPEN else 1
+			if blocked < fewest:
+				fewest = blocked
+				at = Vector2(x, y)
+	var scar := {"a": at - Vector2(0, 90), "dir": Vector2.DOWN, "len": 180.0, "t": 0.0, "from": 0.0, "scale": 1.0}
+	for k in 2:
+		var i := 0
+		for m in walkers[k].members:
+			m.halt()
+			m.position = at + Vector2(-110 if k == 0 else 0, -30 + 12 * i)  # one squad beside it, one on it
+			i += 1
+	var direct: int = map.find_path(at + Vector2(-110, 0), at + Vector2(110, 0)).size()
+	walkers[0].order_move(map, at + Vector2(110, 0), false)
+	support.molten.append(scar)
+	support._heat_ground(scar, 1)
+	print("molten test: %d cells hot, straight path %d cells, now %d" % [map.hot.size(), direct,
+			map.find_path(at + Vector2(-110, 0), at + Vector2(110, 0)).size()])
+	var t0 := time
+	var stood := [0.0, 0.0]
+	var off := -1.0
+	var last := time
+	while time - t0 < 14.0:
+		await get_tree().process_frame
+		for k in 2:
+			for m in walkers[k].members:
+				if m.is_alive() and m.on_hot_ground():
+					stood[k] += time - last
+		if off < 0.0 and not walkers[1].members.any(func(m): return m.is_alive() and m.on_hot_ground()):
+			off = time - t0
+		last = time
+	print("molten test: squad with it in the way spent %.1f man-seconds on it, all %d of %d alive, %.0f from the goal" % [stood[0],
+			walkers[0].alive().size(), walkers[0].members.size(), walkers[0].center().distance_to(at + Vector2(110, 0))])
+	print("molten test: squad caught on it was off after %.1f s, %d of %d alive" % [off, walkers[1].alive().size(), walkers[1].members.size()])
+	walkers[0].order_move(map, at, false)
+	print("molten test: ordered onto it: %d men sent onto hot ground" % walkers[0].members.filter(func(m): return m.is_alive() and m.path.size() > 0 and map.is_hot(map.cell_of(m.path[m.path.size() - 1]))).size())
+	while time - t0 < support.HOT + 1.0:
+		await get_tree().process_frame
+	print("molten test: after %.0f s: %d cells hot, path %d cells" % [time - t0, map.hot.size(),
+			map.find_path(at + Vector2(-110, 0), at + Vector2(110, 0)).size()])
+	get_tree().quit()
+
+
 ## Test aid: the player's mortar team: a fire mission (HE) at a spot ahead, then smoke.
 func _test_mortar() -> void:
 	var sq: Squad = null
@@ -390,6 +503,34 @@ func _test_pace() -> void:
 		select_squad(inf[i], false)
 		out.append("%s=%s/%s run_toggle=%s" % [inf[i].name, pace_state(), hud.bar_icons.Pace.variant, run_toggle])
 	print("pace test: " + ";  ".join(out))
+
+
+## Test aid: zoom out 40 s into a battle and check that the insignias stand in for every living man,
+## that each can be clicked and boxed, and that zooming in brings the men back.
+func _test_insignias() -> void:
+	await get_tree().create_timer(40.0).timeout
+	paused = true
+	camera.zoom = Vector2(0.55, 0.55)
+	await get_tree().create_timer(1.5).timeout
+	var live := soldiers.filter(func(x): return x.is_alive())
+	var dead := soldiers.filter(func(x): return x.state == Soldier.State.DEAD)
+	print("insignia test: %d units marked; %d of %d living men hidden; %d of %d dead still drawn" % [insignias._at.size(),
+			live.filter(func(x): return x.modulate.a == 0.0).size(), live.size(), dead.filter(func(x): return x.modulate.a == 1.0).size(), dead.size()])
+	var clicked := 0
+	var boxed := 0
+	for sq in insignias._at:
+		var at: Vector2 = insignias._at[sq]
+		var hit := _soldier_at(at, sq.team)
+		clicked += int(hit != null and hit.squad == sq)
+		if sq.team == player_team:
+			_select(at - Vector2(9, 9), at + Vector2(9, 9), false)
+			boxed += int(sq.selected)
+	print("  clicking picks the right unit for %d; a small box round it selects %d of your %d" % [clicked, boxed,
+			insignias._at.keys().filter(func(q): return q.team == player_team).size()])
+	camera.zoom = Vector2(1.2, 1.2)
+	await get_tree().create_timer(1.0).timeout
+	print("  zoomed in: %d of %d living men drawn, %d insignias left" % [live.filter(func(x): return x.modulate.a == 1.0).size(), live.size(), insignias._at.size()])
+	get_tree().quit()
 
 
 func _test_grenades() -> void:
@@ -484,6 +625,22 @@ func restart(same: bool) -> void:
 	get_tree().reload_current_scene()
 
 
+## Lets the player's troops use grenades and launchers by themselves, or stops them, straight
+## away, and remembers the choice.
+func set_auto_specials(on: bool) -> void:
+	auto_specials_on = on
+	Settings.save_option("autospecials", on)
+
+
+## Turns the outlines round troops on or off straight away, and remembers the choice.
+func set_outlines(on: bool) -> void:
+	TroopOutline.enabled = on
+	Settings.save_option("outlines", on)
+	hud.sync_touch("Outlines", on)
+	for s in soldiers:
+		s.queue_redraw()
+
+
 ## Test aid: select every squad and order them all across the map at once, a few times,
 ## timing the order itself and the slowest frames that follow.
 func _test_mass() -> void:
@@ -562,6 +719,46 @@ func _gallery() -> void:
 	paused = true
 
 
+## Test aid: every kind of vehicle lined up round --shot-at, the battle paused: whole, then with a
+## plate and a track gone, then burnt out (each row with its turrets turned a little).
+func _gallery_vehicles() -> void:
+	shot_time = INF  # (the screenshot waits for the line-up)
+	while map_view.enabled and not map_view.ready_drawn:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	var at := Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	for s in soldiers:
+		s.visible = false
+	var kinds := ["vigil", "drudge", "verdict", "pilgrim", "outrider"]
+	for row in 3:
+		for i in kinds.size():
+			var team := 0 if (i < 2) == (factions[0] == "legion") else 1
+			var v := Vehicle.new()
+			var sq := Squad.new()
+			sq.team = team
+			sq.faction = factions[team]
+			v.setup_vehicle(self, sq, team, kinds[i])
+			sq.members.append(v)
+			v.position = at + Vector2((i - 2) * 92, (row - 1) * 66)
+			v.turret_angle = [0.0, -0.5, 0.4][row]
+			for sl in v.slots:
+				sl.angle = [0.0, 0.5, 0.0][row]
+			if row == 1:
+				v.plate_off = 1.0
+				v.track_off = -1.0
+			elif row == 2:
+				v.state = Soldier.State.DEAD
+			units_layer.add_child(v)
+	paused = true
+	await get_tree().create_timer(0.3).timeout
+	if shot_path != "":
+		_take_shot()
+
+
 ## Test aid: set alight everything that will burn near --shot-at (or the map centre).
 func _demo_burn() -> void:
 	var at := Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5
@@ -588,6 +785,20 @@ func _demo_burn() -> void:
 		if map.crushed[i] == 20:
 			charred += 1
 	print("demo burn after 45 s: %d still burning, %d cells burnt away" % [burning.size(), charred])
+
+
+## Test aid: a bombardment across --shot-at (or the objective) at 2.5 s, to look at the scar.
+func _demo_molten() -> void:
+	await get_tree().create_timer(2.5).timeout
+	var at := map.objective_rect.get_center()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	hud.visible = not "--shot-nohud" in OS.get_cmdline_user_args()
+	camera.position = at  # (watched from the start, for --write-movie)
+	camera.zoom = Vector2(shot_zoom, shot_zoom)
+	support._drop_rods({"team": 1, "kind": "orbital", "a": at - Vector2(150, 0), "b": at + Vector2(150, 0)})
 
 
 ## Test aid: a flame jet every second at --shot-at (or the map centre), to look at the drawing.
@@ -734,6 +945,57 @@ func _perf_blast() -> void:
 			await get_tree().process_frame
 
 
+## Test aid (with --autotest --fixed-fps 30, under xvfb): once the map and roofs are drawn, sends
+## the gunship and then the rods down a street of buildings (--perf-open: over open ground) with
+## the camera on them, and prints the frame times before and during each: the whole frame, the game's
+## own work, the drawing, and what's left (copying repairs into images).
+func _perf_support() -> void:
+	while not map_view.ready_drawn or (roofs != null and (roofs.baking or not roofs.bake_queue.is_empty())):
+		await get_tree().process_frame
+	for i in 60:
+		await get_tree().process_frame
+	ais.clear()  # no other strikes while measuring
+	var b: Rect2i = map.buildings[2]
+	var at := Vector2(b.get_center()) * BattleMap.CELL
+	if "--perf-open" in OS.get_cmdline_user_args():
+		at = Vector2(400, 300)
+	var marks := {"pre": 0, "post": 0}
+	RenderingServer.frame_pre_draw.connect(func(): marks.pre = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func(): marks.post = Time.get_ticks_usec())
+	for kd in ["gunship", "orbital"]:
+		var a := at - Vector2(0, 170)
+		var c := at + Vector2(0, 170)
+		var s := {"team": 0, "kind": kd, "a": a, "b": c, "t": 0.0}
+		for part in ["before", "strike", "after"]:
+			if part == "strike":
+				if kd == "gunship":
+					support._launch_gunship(s)
+				else:
+					support._drop_rods(s)
+			var rows: Array = []
+			var n: int = {"before": 60, "strike": 150, "after": 150}[part]
+			for i in n:
+				var t0 := Time.get_ticks_usec()
+				camera.position = at
+				camera.zoom = Vector2(1.6, 1.6)
+				await get_tree().process_frame
+				var t1 := Time.get_ticks_usec()
+				rows.append([(t1 - t0) / 1000.0, (marks.pre - t0) / 1000.0, (marks.post - marks.pre) / 1000.0, (t1 - marks.post) / 1000.0,
+						Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), float(light_fx.active.size() + support.hit_lights.filter(func(l): return l.enabled).size() + support.glow_lights.filter(func(l): return l.enabled).size())])
+			var out := []
+			for k in 6:
+				var col: Array = rows.map(func(r): return r[k])
+				col.sort()
+				var sum := 0.0
+				for v in col:
+					sum += v
+				out.append("%s mean %.1f p95 %.1f max %.1f" % [["frame", "game", "draw", "copy", "calls", "lights"][k], sum / n, col[int(n * 0.95)], col[-1]])
+			var worst: Array = rows.map(func(r): return r[0])
+			print("PERF worst at frame %d of %d" % [worst.find(worst.max()), n])
+			print("PERF %s %s: %s; patches %d smokes %d" % [kd, part, " | ".join(out), map_view.patches_done, smokes.size()])
+	get_tree().quit()
+
+
 func _demo_damage() -> void:
 	var ch := map.chapel
 	var x := ch.position.x * BattleMap.CELL + 8
@@ -827,6 +1089,10 @@ func _build_world(seed_value: int) -> void:
 	overlay.main = self
 	overlay.z_index = 10
 	add_child(overlay)
+	insignias = Insignias.new()
+	insignias.z_index = 11  # over the order markings, which would hide the marks
+	add_child(insignias)
+	insignias.setup(self)
 	cover_view = CoverView.new()
 	add_child(cover_view)
 	cover_view.setup(self)
@@ -896,6 +1162,7 @@ var _light_tex: GradientTexture2D
 func add_fire(p: Vector2) -> void:
 	if _dot_tex == null:
 		_dot_tex = _soft_dot(64)
+	if _light_tex == null:
 		_light_tex = _soft_dot(256)
 	var dot := _dot_tex
 	var light_tex := _light_tex
@@ -977,6 +1244,17 @@ func _add_ash() -> void:
 ## Does the computer command this side? (Its own side always; both when watching or testing.)
 func ai_controls(team: int) -> bool:
 	return team != player_team or autotest or spectate
+
+
+## Is this the player's own side, whose troops only throw grenades by themselves if the
+## "autospecials" option is on? (Test aid: --player-specials makes a test battle's side 0 act so.)
+func player_specials(team: int) -> bool:
+	return team == player_team and (not ai_controls(team) or _test_specials)
+
+
+## Should this side's squads and carriers use their grenades without being told?
+func auto_specials(team: int) -> bool:
+	return auto_specials_on and player_specials(team)
 
 
 func start_battle(player_faction: String, watch := false) -> void:
@@ -1403,7 +1681,7 @@ func _take_shot() -> void:
 		cover_mode = true
 		hud.show_cover_key(true)
 	paused = true
-	for i in 3:
+	for i in 12 if insignias.on and shot_zoom < Insignias.ZOOM_OUT else 3:  # (zoomed out: time for the insignias to fade in)
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	print("polygons skipped while painting: %d" % MapPainter.skipped)
@@ -1878,6 +2156,7 @@ func ignite(c: Vector2i) -> void:
 func _small_fire(p: Vector2) -> Array:
 	if _dot_tex == null:
 		_dot_tex = _soft_dot(64)
+	if _light_tex == null:
 		_light_tex = _soft_dot(256)
 	var fire := SimpleParticles.new()
 	fire.texture = _dot_tex
@@ -2090,15 +2369,19 @@ func effects_visible_at(p: Vector2) -> bool:
 
 
 ## High explosive: hurts and pins every soldier near the impact, friend or foe,
-## and knocks chunks out of nearby walls.
-func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool) -> void:
+## and knocks chunks out of nearby walls. Strikes from above (strike) land dozens at once: they
+## bring their own shared light, and only their bigger blasts leave smoke, one lot each.
+func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool, strike := false) -> void:
 	var r: float = w.blast
 	sfx.play("explosion_big" if r >= 40.0 else "explosion_small", at)
 	if show:
-		effects.explosion(at, r)
-		if r >= 30.0 or randf() < 0.5:
+		effects.explosion(at, r * (1.5 if strike and r >= 40.0 else 1.0), strike)
+		if r >= 30.0 or (not strike and randf() < 0.5):
 			add_smoke(at, 6.0 + r * 0.15, clampf(r / 30.0, 0.6, 1.5))  # the burst's smoke hangs about
-		light_fx.flash(at, Color(1.0, 0.6, 0.3), 2.4, r * 3.0 + 40.0, 0.6, true)
+		else:
+			effects.puff(at, Color(0.5, 0.46, 0.4), r * 0.7)
+		if not strike:
+			light_fx.flash(at, Color(1.0, 0.6, 0.3), 2.4, r * 3.0 + 40.0, 0.6, true)
 	decals.add_scorch(at, r * 0.7)
 	map.damage_roof(at, r, float(w.get("wall", 25.0)) * 1.1)
 	var shredded: Array = []  # bushes, hedges and wire close to the burst are blown apart
@@ -2114,7 +2397,7 @@ func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool) -> void:
 		var hit_wall := map.wall_near(at, r * 0.5 + BattleMap.CELL)
 		var fell := map.damage_walls(at, r, w.wall)
 		walls_destroyed += fell.size()
-		if hit_wall:
+		if hit_wall and not strike:
 			add_smoke(at, 20.0 + randf() * 15.0, 1.0)  # the shattered wall smoulders
 		if not fell.is_empty():
 			_dust_burst(map.center_of(fell[0]), 1.4)
@@ -2204,6 +2487,8 @@ func _take_over_gun(s: Soldier) -> void:
 	if best == null:
 		return
 	best.heavy = true
+	s.gun_taken = true
+	s.queue_redraw()
 	best.weapon = s.weapon
 	best.setup_t = 0.0
 	best.ammo = s.ammo
@@ -2286,8 +2571,9 @@ func _end(winner: int, reason: String) -> void:
 		print("KILLS " + JSON.stringify(kill_sources))
 		print("AI spread=[%d, %d] flank_share=[%d%%, %d%%]" % [ai_spread[0][0] / maxi(ai_spread[0][1], 1), ai_spread[1][0] / maxi(ai_spread[1][1], 1),
 				100 * flank_shots[0] / maxi(shots[0], 1), 100 * flank_shots[1] / maxi(shots[1], 1)])
-		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too)" % [support.info(0).uses - support.left[0],
-				support.info(1).uses - support.left[1], support.kills[0], support.kills[1]])
+		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too), burnt [%d, %d]" % [support.info(0).uses - support.left[0],
+				support.info(1).uses - support.left[1], support.kills[0], support.kills[1],
+				support.burnt[0], support.burnt[1]])
 		get_tree().quit()
 		return
 	var head := "DRAW"
@@ -2477,6 +2763,9 @@ func _player_squads() -> Array[Squad]:
 func _soldier_at(p: Vector2, team: int, extra := 8.0) -> Soldier:
 	var best: Soldier = null
 	var bd := INF
+	var marked := insignias.unit_at(p, team)
+	if marked != null:
+		return marked  # zoomed out: the unit whose insignia is there
 	for s in soldiers:
 		if s.team != team or not s.is_alive() or not s.visible:
 			continue
@@ -2577,6 +2866,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			cover_mode = not cover_mode
 			hud.sync_touch("Cover", cover_mode)
 			hud.show_cover_key(cover_mode)
+		elif k == KEY_O and started:
+			set_outlines(not TroopOutline.enabled)
 		elif k == KEY_T:
 			grenade_mode = not grenade_mode
 			hud.sync_touch("Grenade", grenade_mode)
@@ -2747,7 +3038,7 @@ func _select(a: Vector2, b: Vector2, add: bool) -> void:
 		return
 	var box := Rect2(a, b - a).abs()
 	for sq in _player_squads():
-		if sq.alive().any(func(m): return box.has_point(m.position)):
+		if sq.alive().any(func(m): return box.has_point(m.position)) or insignias.in_box(sq, box):
 			sq.selected = true
 
 
@@ -3229,6 +3520,8 @@ func touch_button(key: String, on: bool) -> void:
 		"Cover":
 			cover_mode = on
 			hud.show_cover_key(on)
+		"Outlines":
+			set_outlines(on)
 		"Halt":
 			for sq in _player_squads():
 				if sq.selected:

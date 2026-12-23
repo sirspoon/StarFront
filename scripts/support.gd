@@ -4,10 +4,14 @@ extends Node2D
 ## - the Legion's Kestrel gunship: a strafing run straight down the line a few seconds after
 ##   the call, cannon fire and rockets raking it (5 a battle, 60 s apart);
 ## - the Sworn's Oathfall bombardment: ten seconds after the call, a row of tungsten rods from
-##   orbit lands along the line, each a huge blast that leaves the ground molten, cooling over
-##   the next minute to scorched earth (3 a battle, 90 s apart).
+##   orbit lands along the line, each a huge blast that leaves a molten scar (3 a battle, 90 s apart).
+##   For 20 s the scar burns any man on it, of either side: men get off it, and paths go round
+##   it (`BattleMap.hot`). Then it cools to black glass that stays. Vehicles can cross it.
 ## Both hit whoever is there, friend or foe. The computer calls them on knots of the enemy,
 ## clear of its own men. Strikes on the way are marked on the map for both sides.
+## A strike is dozens of blasts in a second or so, so they share: one light runs along the line
+## with the hits (not one each), one more glows over the whole scar, and the scar is
+## one strip of a picture (tools/make_molten.py) drawn twice: the crust, then the heat in it.
 
 const KINDS := {
 	"gunship": {"name": "Kestrel gunship", "uses": 5, "cooldown": 60.0, "first": 40.0, "delay": 4.0, "max_len": 440.0,
@@ -17,6 +21,10 @@ const KINDS := {
 		"rods": 8, "rod": {"blast": 46.0, "dmg": 4, "ap": 0.95, "pen": 10, "vdmg": 8, "wall": 220.0, "supp": 70.0}},
 }
 const GUNSHIP_SPEED := 340.0
+const HOT := 20.0      # seconds a scar burns men who stand on it
+const COOLING := 34.0  # ...and until the last dull glow has gone
+const HOT_REACH := 28.0  # how far from its middle line it burns
+const BURN := 0.17     # the chance of a wound each half second on fresh molten ground (armour helps some)
 const ROD_FALL := 0.25  # seconds a rod is seen streaking straight down before it hits
 
 var main: Node
@@ -24,12 +32,24 @@ var kind := ["gunship", "orbital"]  # per team
 var left := [0, 0]                  # calls left
 var wait := [0.0, 0.0]              # seconds until the next is ready
 var strikes: Array = []             # called: {team, kind, a, b, t (s since called)}
-var molten: Array = []              # {pos, r, t, seed}
+var molten: Array = []              # scars: {a, dir, len (as far as the rods have landed), t (s since the last), from (0-1, where on the strip)}
 var planes: Array = []              # gunships in flight: {from, dir, s, len, a, b, team, fired, rockets}
+var kestrels: Array = []            # each side's gunship, made once (hidden when it isn't flying)
 var falling: Array = []             # rods on the way down: {pos, t, team}
 var kills := [0, 0]                 # test aid: men killed by each side's support
 var ai_think := 0.0
-var lights: Array = []              # glow of fresh molten ground: [PointLight2D, molten entry]
+var hit_lights: Array = []          # per team: the light that follows a strike's hits down the line
+var hit_e := [0.0, 0.0]             # and how bright it is now
+var glow_lights: Array = []         # per team: the glow over its latest scar
+var glow_t := [99.0, 99.0]          # and how long that has been cooling
+var crust: Scars
+var glow: Scars
+var haze: Haze  # null on phones
+var white: Texture2D
+const HAZE_Z := 7
+var burn_t := 0.0
+var burnt := [0, 0]                 # test aid: men killed by the molten ground each side made
+var reroute: Array = []             # men still to look for a way round new molten ground
 
 
 var sky: SkyLayer
@@ -43,6 +63,171 @@ class SkyLayer:
 		sup.draw_sky(self)
 
 
+## The molten scars: the crust (lit like the ground), or the heat glowing in it. Each is one stretch
+## of a strip that repeats along its length, growing down the line as the rods land.
+class Scars:
+	extends Node2D
+	const LONG := 480.0  # map units the strip covers before it repeats
+	const WIDE := 120.0
+	var sup: Support
+	var tex: Texture2D
+	var hot := false
+
+	func _draw() -> void:
+		for mo in sup.molten:
+			var heat := sup.heat_shown(mo.t)
+			if hot and heat <= 0.0:
+				continue
+			var size := Vector2(mo.len + WIDE, WIDE) * float(mo.scale)  # (half its width of room past each end)
+			var px := tex.get_size()
+			draw_set_transform(mo.a, mo.dir.angle())
+			draw_texture_rect_region(tex, Rect2(Vector2(-WIDE * 0.5 * mo.scale, -size.y * 0.5), size),
+					Rect2(mo.from * px.x, 0, (mo.len + WIDE) / LONG * px.x, px.y),
+					Color(heat, mo.from, (mo.len + WIDE) / LONG, clampf(1.0 - float(mo.t) / 0.5, 0.0, 1.0)), false, false)
+		draw_set_transform(Vector2.ZERO)
+
+
+## The Legion's Kestrel gunship: baked pictures (tools/sprites/aircraft.py) of the craft and its two
+## lift fans, which turn under the open rings in its wings, its soft shadow on the ground far below,
+## and the glow of its nozzles and guns. Only the moonlight falls on it: the fires and flashes
+## under it would light it as if it lay on the ground.
+class Kestrel:
+	extends Node2D
+	const UPP := 0.25  # map units a pixel
+	const SHADOW_PAD := 8.0
+	const SIZE := Vector2(120, 112)
+	const FANS := [Vector2(-1, -24), Vector2(-1, 24)]
+	const NOZZLES := [Vector2(-26, -8.6), Vector2(-26, 8.6)]
+	const GUNS := [Vector2(32, -12.8), Vector2(55, 5.2), Vector2(32, 12.8)]
+	const PODS := [Vector2(18, -36.5), Vector2(18, 36.5), Vector2(13, -42.2), Vector2(13, 42.2)]
+	const SHADOW_FALL := Vector2(45, 53)  # how far off its shadow lies (the way SunShadow.SUN falls)
+	var shadow: Sprite2D
+	var fans: Array = []
+	var glow: Node2D
+	var spot: GradientTexture2D  # a soft round glow
+	var t := 0.0
+	var shots := 0     # which gun (and which pod) fires next
+	var rockets := 0
+	var flash_at := Vector2.ZERO
+	var flash := 0.0   # what's left of the last shot's flash, 1 to 0
+	var flash_size := 1.0
+
+	func _init() -> void:
+		z_as_relative = false
+		z_index = 30
+		visible = false
+		shadow = _sprite(preload("res://sprites/kestrel_shadow.png"), UPP * 2.0)
+		shadow.modulate = Color(1, 1, 1, 0.55)
+		shadow.z_as_relative = false
+		shadow.z_index = 4  # on the ground and the roofs, under the smoke and flashes
+		for f in FANS:
+			var fan := _sprite(preload("res://sprites/kestrel_rotor.png"), UPP)
+			fan.position = f
+			fans.append(fan)
+		var pic := CanvasTexture.new()
+		pic.diffuse_texture = preload("res://sprites/kestrel.png")
+		pic.normal_texture = preload("res://sprites/kestrel_n.png")
+		_sprite(pic, UPP)
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		grad.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
+		spot = GradientTexture2D.new()
+		spot.gradient = grad
+		spot.fill = GradientTexture2D.FILL_RADIAL
+		spot.fill_from = Vector2(0.5, 0.5)
+		spot.fill_to = Vector2(1.0, 0.5)
+		glow = Node2D.new()
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		glow.material = mat
+		glow.draw.connect(_draw_glow)
+		add_child(glow)
+
+	func _sprite(tex: Texture2D, upp: float) -> Sprite2D:
+		var s := Sprite2D.new()
+		s.texture = tex
+		s.scale = Vector2(upp, upp)
+		s.light_mask = 2
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(s)
+		return s
+
+	## Moves it to pos on heading dir, with a slight sway as it's thrown about by the air and its guns.
+	func fly(pos: Vector2, dir: Vector2, dt: float) -> void:
+		t += dt
+		visible = true
+		position = pos + dir.orthogonal() * sin(t * 2.3) * 1.6
+		rotation = dir.angle() + sin(t * 1.7 + 1.0) * 0.014
+		shadow.position = SHADOW_FALL.rotated(-rotation)
+		fans[0].rotation = t * 17.0
+		fans[1].rotation = -t * 17.0
+		flash = maxf(0.0, flash - dt * 18.0)
+		glow.queue_redraw()
+
+	## The next gun (or rocket pod) fires: where its muzzle is on the map.
+	func fire(rocket: bool) -> Vector2:
+		if rocket:
+			flash_at = PODS[rockets % PODS.size()]
+			rockets += 1
+		else:
+			flash_at = GUNS[shots % GUNS.size()]
+			shots += 1
+		flash = 1.0
+		flash_size = 1.7 if rocket else randf_range(0.8, 1.2)
+		return to_global(flash_at)
+
+	func _spot(c: Vector2, size: Vector2, col: Color) -> void:
+		glow.draw_texture_rect(spot, Rect2(c - size * 0.5, size), false, col)
+
+	func _draw_glow() -> void:
+		for i in NOZZLES.size():
+			var n: Vector2 = NOZZLES[i]
+			var f := 0.85 + 0.15 * sin(t * 61.0 + i * 2.0) * sin(t * 37.0 + i)
+			_spot(n - Vector2(7, 0), Vector2(30 * f, 7), Color(1.0, 0.36, 0.1, 0.5))
+			_spot(n - Vector2(1, 0), Vector2(9, 4.5), Color(1.0, 0.7, 0.4, 0.6 * f))
+		if flash > 0.0:
+			_spot(flash_at + Vector2(5, 0) * flash_size, Vector2(22, 9) * flash_size, Color(1.0, 0.62, 0.25, 0.9 * flash))
+			_spot(flash_at + Vector2(2, 0), Vector2(8, 6) * flash_size, Color(1.0, 0.95, 0.8, flash))
+
+
+## The air shimmering over scars still hot, above the men (scripts/heat_haze.gdshader). It bends a copy
+## of what's drawn below it; the screen is only copied while a hot scar is in view.
+class Haze:
+	extends Node2D
+	const TIME := 14.0  # seconds it lasts
+	const ROOM := 46.0  # how far past the scar's middle line it reaches
+	var sup: Support
+	var copy: BackBufferCopy
+
+	func _draw() -> void:
+		for mo in sup.molten:
+			var k := strength(mo)
+			if k > 0.0:
+				draw_set_transform(mo.a, mo.dir.angle())
+				var size := Vector2(mo.len + ROOM * 2.0, ROOM * 2.0) * float(mo.scale)
+				draw_texture_rect(sup.white, Rect2(Vector2(-ROOM, -ROOM) * float(mo.scale), size), false, Color(k, size.x / size.y, 0.0))
+		draw_set_transform(Vector2.ZERO)
+
+	static func strength(mo: Dictionary) -> float:
+		return clampf(1.0 - float(mo.t) / TIME, 0.0, 1.0)
+
+	func refresh() -> void:
+		var area := Rect2()
+		for mo in sup.molten:
+			if strength(mo) > 0.0:
+				var r := Rect2(mo.a, Vector2.ZERO).expand(mo.a + mo.dir * float(mo.len)).grow(ROOM * 1.5)
+				area = r if area.size == Vector2.ZERO else area.merge(r)
+		var view: Vector2 = get_viewport_rect().size / sup.main.camera.zoom
+		area = area.intersection(Rect2(sup.main.camera.get_screen_center_position() - view * 0.5, view))
+		var on := area.size.x > 0.0 and area.size.y > 0.0
+		visible = on
+		copy.visible = on
+		if on:
+			material.set_shader_parameter("zoom", sup.main.camera.zoom.x)
+			queue_redraw()
+
+
 func setup(m: Node) -> void:
 	main = m
 	z_index = -4  # the molten ground: on the ground, under the men
@@ -50,8 +235,106 @@ func setup(m: Node) -> void:
 	sky.sup = self
 	sky.z_as_relative = false
 	sky.z_index = 30
+	if main.map_view.enabled:
+		if main._dot_tex == null:
+			main._dot_tex = main._soft_dot(64)  # the explosions' puffs use it (see Effects)
+		var pic := CanvasTexture.new()
+		pic.diffuse_texture = preload("res://sprites/molten.png")
+		pic.normal_texture = preload("res://sprites/molten_n.png")
+		var heat := preload("res://sprites/molten_heat.png")
+		crust = _scars(pic, preload("res://scripts/molten.gdshader"))
+		crust.material.set_shader_parameter("heat_tex", heat)
+		glow = _scars(heat, preload("res://scripts/molten_glow.gdshader"))
+		glow.hot = true
+		if not main.phone:  # (copying the screen is dear on a phone)
+			_make_haze()
 	add_child(sky)
+	for t in 2:
+		var k := Kestrel.new()
+		add_child(k)
+		kestrels.append(k)
 	_arm()
+
+
+func _make_haze() -> void:
+	white = PlaceholderTexture2D.new()
+	white.size = Vector2.ONE
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT  # (copying just a part comes out black in Compatibility)
+	copy.z_as_relative = false
+	copy.z_index = HAZE_Z
+	add_child(copy)
+	haze = Haze.new()
+	haze.sup = self
+	haze.copy = copy
+	haze.z_as_relative = false
+	haze.z_index = HAZE_Z
+	haze.material = ShaderMaterial.new()
+	haze.material.shader = preload("res://scripts/heat_haze.gdshader")
+	add_child(haze)
+	haze.hide()
+	copy.hide()
+
+
+func _scars(tex: Texture2D, shader: Shader) -> Scars:
+	var c := Scars.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	c.material = mat
+	c.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	c.sup = self
+	c.tex = tex
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(c)
+	return c
+
+
+## The strikes' lights, two to a side, made once and kept.
+func _make_lights() -> void:
+	if not hit_lights.is_empty():
+		return
+	for t in 2:
+		for list in [hit_lights, glow_lights]:
+			var l := PointLight2D.new()
+			l.texture = main.light_fx.tex
+			l.enabled = false
+			main.light_fx.add_child(l)
+			list.append(l)
+		var hl: PointLight2D = hit_lights[t]
+		hl.color = Color(1.0, 0.68, 0.38)
+		hl.height = 50.0
+		hl.shadow_filter = Light2D.SHADOW_FILTER_PCF5
+		hl.shadow_color = Color(0, 0, 0, 0.75)
+		hl.shadow_enabled = main.light_fx.shadows_ok
+		glow_lights[t].color = Color(1.0, 0.4, 0.13)
+		glow_lights[t].height = 14.0
+
+
+## A strike's hit lights up the ground: the side's one strike light jumps to it and flares again.
+func _light_hit(team: int, p: Vector2, energy: float, radius: float) -> void:
+	if not main.light_fx.enabled_fx or main.light_fx.tex == null or not main.effects_visible_at(p):
+		return
+	if hit_lights.is_empty():
+		_make_lights()
+	var l: PointLight2D = hit_lights[team]
+	l.position = p
+	l.texture_scale = radius / 128.0
+	# (a hit on a wall would be shut in by the wall's own shadow shape, lighting one square of it)
+	l.shadow_enabled = main.light_fx.shadows_ok and not main.map.is_wall(main.map.get_t(main.map.cell_of(p)))
+	hit_e[team] = maxf(hit_e[team], energy)
+	l.energy = main.light_fx.boosted(hit_e[team])
+	l.enabled = true
+
+
+func _fade_lights(dt: float) -> void:
+	for t in hit_lights.size():
+		hit_e[t] = move_toward(hit_e[t] * exp(-3.5 * dt), 0.0, dt * 0.3)
+		hit_lights[t].enabled = hit_e[t] > 0.0
+		hit_lights[t].energy = main.light_fx.boosted(hit_e[t])
+		glow_t[t] += dt
+		var heat := maxf(0.0, 1.0 - glow_t[t] / 16.0)
+		glow_lights[t].enabled = heat > 0.0
+		glow_lights[t].energy = main.light_fx.boosted(1.7 * heat)
 
 
 var _armed_for := ""
@@ -93,7 +376,43 @@ func call_strike(team: int, a: Vector2, b: Vector2) -> String:
 	return "%s inbound, %d s!" % [k.name, int(k.delay)]
 
 
+var warm := 0  # frames of warming up done
+
+
+## The graphics card builds each new kind of drawing the first time it's asked for, which stalled
+## the first strike of a battle for a moment. So while the battle is being set up, draw a speck of
+## a scar under a faint strike light in the middle of the view.
+func _warm_up() -> void:
+	if crust == null or warm > 4 or not main.map_view.ready_drawn:
+		return
+	warm += 1
+	var at: Vector2 = main.camera.get_screen_center_position()
+	var k: Kestrel = kestrels[0]
+	k.fly(at, Vector2.RIGHT, 0.0)
+	k.scale = Vector2(0.01, 0.01)
+	k.shadow.position = Vector2.ZERO
+	if warm == 1:
+		molten.append({"a": at, "dir": Vector2.RIGHT, "len": 0.0, "t": COOLING * 0.9, "from": 0.0, "scale": 0.01})
+		if main.light_fx.enabled_fx and main.light_fx.tex != null:
+			_make_lights()
+			for l in [hit_lights[0], glow_lights[0]]:
+				l.position = at
+				l.energy = 0.02
+				l.enabled = true
+	elif warm == 5:
+		k.visible = false
+		k.scale = Vector2.ONE
+		molten = molten.filter(func(mo): return mo.scale == 1.0)
+		for l in hit_lights + glow_lights:
+			l.enabled = false
+	crust.queue_redraw()
+	glow.queue_redraw()
+	if haze != null:
+		haze.refresh()
+
+
 func _process(dt: float) -> void:
+	_warm_up()
 	if main.paused or not main.started or main.over or main.deploying:
 		return
 	if main.time < 1.0:
@@ -115,24 +434,24 @@ func _process(dt: float) -> void:
 		if r.t <= 0.0:
 			falling.erase(r)
 			_rod_lands(r)
-	for mo in molten.duplicate():
+	var cooling := false
+	for mo in molten:
+		cooling = cooling or mo.t <= COOLING
 		mo.t += dt
-		if mo.t > 70.0:
-			molten.erase(mo)
-	for l in lights.duplicate():
-		var heat := 1.0 - float(l[1].t) / 20.0
-		if heat <= 0.0:
-			l[0].queue_free()
-			lights.erase(l)
-		else:
-			l[0].energy = main.light_fx.boosted(2.2 * heat)
+	if cooling and crust != null:
+		crust.queue_redraw()
+		glow.queue_redraw()
+	if haze != null and warm > 4 and (cooling or haze.visible):
+		haze.refresh()
+	_burn(dt)
+	if warm > 4:
+		_fade_lights(dt)
 	ai_think -= dt
 	if ai_think <= 0.0:
 		ai_think = 3.0
 		for t in 2:
 			if main.ai_controls(t) and ready_for(t):
 				_ai_call(t)
-	queue_redraw()
 	sky.queue_redraw()
 
 
@@ -151,6 +470,8 @@ func _fly(dt: float) -> void:
 	for p in planes.duplicate():
 		p.s += GUNSHIP_SPEED * dt
 		var pos: Vector2 = p.from + p.dir * p.s
+		var craft: Kestrel = kestrels[p.team]
+		craft.fly(pos, p.dir, dt)
 		# it fires on the line ahead of it: the rounds land a little in front of the nose
 		var along: float = p.s - p.lead + 110.0
 		if along >= 0.0 and along <= p.len:
@@ -158,18 +479,21 @@ func _fly(dt: float) -> void:
 			if p.gun_t <= 0.0:
 				p.gun_t = 0.03
 				var hit: Vector2 = p.a + p.dir * along + p.dir.orthogonal() * randf_range(-14, 14) + p.dir * randf_range(-10, 10)
-				main.effects.tracer(pos, hit, Color(1.0, 0.8, 0.45), 2.0)
-				_hit(hit, k.cannon, p.team, false)
+				main.effects.tracer(craft.fire(false), hit, Color(1.0, 0.8, 0.45), 2.0)
+				_hit(hit, k.cannon, p.team)
+				_light_hit(p.team, hit, 1.5, 170.0)
 				if randi() % 3 == 0:
 					main.sfx.play("rotor", hit, -2.0, 0.1)
 			for r in p.rockets.duplicate():
 				if along >= r * p.len:
 					p.rockets.erase(r)
 					var hit: Vector2 = p.a + p.dir * along + p.dir.orthogonal() * randf_range(-10, 10)
-					main.effects.tracer(pos, hit, Color(1.0, 0.6, 0.3), 3.0)
-					_hit(hit, k.rocket, p.team, false)
+					main.effects.tracer(craft.fire(true), hit, Color(1.0, 0.6, 0.3), 3.0)
+					_hit(hit, k.rocket, p.team)
+					_light_hit(p.team, hit, 2.6, 190.0)
 		if p.s > p.lead * 2.0 + p.len:
 			planes.erase(p)
+			craft.visible = false
 
 
 # ---------------------------------------------------------------- the bombardment
@@ -179,44 +503,111 @@ func _drop_rods(s: Dictionary) -> void:
 	var n: int = k.rods
 	# evenly spaced from one end of the line to the other (a short line packs them close), and
 	# they walk down it fast, one after another
+	var scar := {"a": s.a, "dir": (s.b - s.a).normalized(), "len": 0.0, "t": 0.0, "from": randf(), "scale": 1.0}
 	for i in n:
 		var f := float(i) / maxf(1.0, n - 1)
-		falling.append({"pos": s.a.lerp(s.b, f), "t": ROD_FALL + 0.09 * i, "team": s.team, "idx": i})
+		falling.append({"pos": s.a.lerp(s.b, f), "t": ROD_FALL + 0.09 * i, "team": s.team, "scar": scar})
+	if main.light_fx.enabled_fx and main.light_fx.tex != null and main.map_view.enabled:
+		# one long glow laid over the whole scar, lit when the first rod lands
+		if glow_lights.is_empty():
+			_make_lights()
+		var gl: PointLight2D = glow_lights[s.team]
+		gl.position = (s.a + s.b) * 0.5
+		gl.rotation = (s.b - s.a).angle()
+		gl.scale = Vector2(s.a.distance_to(s.b) * 0.5 + 80.0, 95.0) / 128.0
 
 
 func _rod_lands(r: Dictionary) -> void:
 	var p: Vector2 = r.pos
-	_hit(p, KINDS.orbital.rod, r.team, true)
+	_hit(p, KINDS.orbital.rod, r.team)
 	main.shake(p, 9.0)
 	main.sfx.play("explosion_big", p, 6.0, 0.05)
 	if main.effects_visible_at(p):
-		main.effects.explosion(p, 70.0)
 		main.effects.debris(p, 18)
-		# eight of these land within a second: each is bright, but not all at full blast,
-		# and only every other one throws shadows
-		var idx: int = int(r.get("idx", 0))
-		main.light_fx.flash(p, Color(1.0, 0.8, 0.55), 2.6, 260.0, 0.7, idx % 2 == 0)
-	var mo := {"pos": p, "r": 30.0 + randf() * 8.0, "t": 0.0, "seed": randi()}
-	molten.append(mo)
-	if main.light_fx.enabled_fx and main.light_fx.tex != null and lights.size() < (2 if Settings.is_phone() else 6):
-		var l := PointLight2D.new()
-		l.texture = main.light_fx.tex
-		l.color = Color(1.0, 0.45, 0.15)
-		l.texture_scale = 1.1
-		l.height = 10.0
-		l.position = p
-		main.light_fx.add_child(l)
-		lights.append([l, mo])
+	_light_hit(r.team, p, 3.4, 300.0)
+	var scar: Dictionary = r.scar
+	if not molten.has(scar):
+		molten.append(scar)
+	scar.len = p.distance_to(scar.a)
+	scar.t = 0.0
+	_heat_ground(scar, r.team)
+	glow_t[r.team] = 0.0
+
+
+# ---------------------------------------------------------------- molten ground
+
+## How brightly a scar glows t seconds after its last rod: bright while it burns, a dull red by
+## the time it's safe, then dark.
+func heat_shown(t: float) -> float:
+	if t < HOT:
+		return lerpf(1.0, 0.2, pow(t / HOT, 0.9))
+	return 0.2 * clampf(1.0 - (t - HOT) / (COOLING - HOT), 0.0, 1.0)
+
+
+## The cells under the scar, as far as the rods have landed, burn from now on.
+func _heat_ground(scar: Dictionary, team: int) -> void:
+	scar.team = team
+	var a: Vector2 = scar.a
+	var b: Vector2 = a + scar.dir * float(scar.len)
+	var r := Rect2(a, Vector2.ZERO).expand(b).grow(HOT_REACH)
+	var fresh: Array = []
+	var from := main.map.cell_of(r.position) as Vector2i
+	var to := main.map.cell_of(r.end) as Vector2i
+	for x in range(from.x, to.x + 1):
+		for y in range(from.y, to.y + 1):
+			var c := Vector2i(x, y)
+			var p: Vector2 = main.map.center_of(c)
+			if main.map.in_bounds(c) and Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) <= HOT_REACH:
+				if not main.map.hot.has(c):
+					fresh.append(c)
+				main.map.hot[c] = scar
+	if not fresh.is_empty():
+		main.map.refresh_heat(fresh)
+		reroute = main.soldiers.filter(func(s): return s.is_alive() and not s.is_vehicle)
+
+
+## Men on molten ground are burnt, less as it cools, and get off it; scars gone cold let go of
+## their ground. Vehicles' tracks and hulls keep it off their crews.
+func _burn(dt: float) -> void:
+	if main.map.hot.is_empty():
+		return
+	for i in mini(4, reroute.size()):  # a few a frame: a path takes a moment to find
+		var m: Soldier = reroute.pop_back()
+		if is_instance_valid(m) and m.is_alive():
+			m.avoid_heat()
+	burn_t -= dt
+	if burn_t > 0.0:
+		return
+	burn_t = 0.5
+	for s in main.soldiers:
+		if not s.is_alive() or s.is_vehicle or not s.on_hot_ground():
+			continue
+		var scar: Dictionary = main.map.hot[main.map.cell_of(s.position)]
+		if s.path_i >= s.path.size():
+			s.avoid_heat()
+		s.morale -= 2.0 * s.nerve
+		if randf() < BURN * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor)):
+			s.take_hit(1, null)
+			if not s.is_alive():
+				kills[scar.team] += 1
+				burnt[scar.team] += 1
+	for mo in molten:
+		if mo.t >= HOT and mo.has("team"):
+			mo.erase("team")
+			var cold: Array = main.map.hot.keys().filter(func(c): return is_same(main.map.hot[c], mo))
+			for c in cold:
+				main.map.hot.erase(c)
+			main.map.refresh_heat(cold)
 
 
 ## A strike's blast: men and walls (the usual burst), and vehicles caught in it (from above:
 ## the thin top and rear armour).
-func _hit(at: Vector2, w: Dictionary, team: int, big: bool) -> void:
+func _hit(at: Vector2, w: Dictionary, team: int) -> void:
 	var before := 0
 	for o in main.soldiers:
 		if o.is_alive():
 			before += 1
-	main._blast(at, w, null, main.effects_visible_at(at))
+	main._blast(at, w, null, main.effects_visible_at(at), true)
 	for v in main.soldiers:
 		if v.is_vehicle and v.is_alive() and v.position.distance_to(at) < float(w.blast) * 0.5 + v.radius:
 			v.receive_hit(w, v.position - Vector2.from_angle(v.facing) * 20.0, null)
@@ -258,33 +649,8 @@ func _ai_call(team: int) -> void:
 
 # ---------------------------------------------------------------- drawing
 
-func _draw() -> void:
-	# molten ground: white-hot, then orange, then a dull red crust, cooling to scorch
-	for mo in molten:
-		var heat := clampf(1.0 - float(mo.t) / 55.0, 0.0, 1.0)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = mo.seed
-		var r: float = mo.r
-		var hot := Color(1.0, 0.95, 0.7).lerp(Color(1.0, 0.45, 0.1), clampf((1.0 - heat) * 2.0, 0.0, 1.0)).lerp(Color(0.4, 0.06, 0.02), clampf((1.0 - heat) * 1.4 - 0.4, 0.0, 1.0))
-		var pts := PackedVector2Array()
-		for i in 16:
-			pts.append(mo.pos + Vector2.from_angle(i * TAU / 16.0) * r * rng.randf_range(0.75, 1.1))
-		draw_colored_polygon(pts, Color(0.06, 0.04, 0.03, 0.8))  # the blasted pit
-		var glow := Color(hot, 0.85 * heat + 0.1 * (1.0 - heat))
-		for k in 3:
-			var inner := PackedVector2Array()
-			var rr := r * (0.8 - k * 0.22)
-			for i in 12:
-				inner.append(mo.pos + Vector2.from_angle(i * TAU / 12.0 + k) * rr * rng.randf_range(0.7, 1.05))
-			draw_colored_polygon(inner, Color(glow, glow.a * (0.6 + k * 0.2)))
-		for i in 7:  # glowing cracks running out into the cooling crust
-			var a := rng.randf() * TAU
-			var p0: Vector2 = mo.pos + Vector2.from_angle(a) * r * 0.3
-			var p1: Vector2 = mo.pos + Vector2.from_angle(a + rng.randf_range(-0.3, 0.3)) * r * rng.randf_range(1.0, 1.5)
-			draw_line(p0, p1, Color(hot, 0.9 * heat), 1.4)
-
-
-## Above everything (roofs included): strikes on the way, rods falling, gunships.
+## Above everything (roofs included): strikes on the way, rods falling. (The gunships
+## are their own nodes, above this.)
 func draw_sky(ci: CanvasItem) -> void:
 	var z: float = 1.0 / main.camera.zoom.x
 	var now: float = main.time
@@ -309,33 +675,3 @@ func draw_sky(ci: CanvasItem) -> void:
 		ci.draw_line(top, r.pos, Color(1.0, 0.6, 0.25, 0.35), 14.0 * z)
 		ci.draw_line(top, r.pos, Color(1.0, 0.97, 0.88, 0.95), 4.0 * z)
 		ci.draw_circle(r.pos, (5.0 + 22.0 * f) * z, Color(1.0, 0.9, 0.6, 0.3 * f))
-	# gunships: their shadow on the ground, and the aircraft itself
-	for p in planes:
-		var pos: Vector2 = p.from + p.dir * p.s
-		_draw_gunship(ci, pos + Vector2(28, 36), p.dir, true)
-		_draw_gunship(ci, pos, p.dir, false)
-
-
-## The Legion's Kestrel: a blunt armoured fuselage, stubby wings with a rocket pod and an engine
-## nacelle on each, twin tail booms, a cockpit glowing amber and the gunner's chin turret.
-func _draw_gunship(ci: CanvasItem, c: Vector2, dir: Vector2, shadow: bool) -> void:
-	ci.draw_set_transform(c, dir.angle(), Vector2(1.6, 1.6))
-	var body := Color(0.3, 0.32, 0.24) if not shadow else Color(0, 0, 0, 0.3)
-	var dark := Color(0.12, 0.13, 0.1) if not shadow else Color(0, 0, 0, 0.0)
-	var fus := PackedVector2Array([Vector2(26, 0), Vector2(18, -6), Vector2(-14, -6), Vector2(-26, -3), Vector2(-26, 3), Vector2(-14, 6), Vector2(18, 6)])
-	ci.draw_colored_polygon(fus, body)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(6, -6), Vector2(-4, -30), Vector2(-12, -30), Vector2(-10, -6)]), body)  # wings
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(6, 6), Vector2(-4, 30), Vector2(-12, 30), Vector2(-10, 6)]), body)
-	for sgn in [-1.0, 1.0]:
-		ci.draw_rect(Rect2(Vector2(-12, sgn * 22 - 3), Vector2(14, 6)), body.darkened(0.2) if not shadow else body)  # engine nacelles
-		ci.draw_line(Vector2(-22, sgn * 4), Vector2(-34, sgn * 9), body, 3.0)  # tail booms
-	ci.draw_rect(Rect2(Vector2(-38, -11), Vector2(5, 22)), body)
-	if not shadow:
-		ci.draw_polyline(fus + PackedVector2Array([fus[0]]), dark, 1.0)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(24, 0), Vector2(16, -4), Vector2(12, -4), Vector2(12, 4), Vector2(16, 4)]), Color(1.0, 0.7, 0.3, 0.9))  # cockpit
-		for sgn in [-1.0, 1.0]:
-			ci.draw_circle(Vector2(-12, sgn * 22), 3.0, Color(1.0, 0.55, 0.2, 0.8))  # engine glow
-			ci.draw_rect(Rect2(Vector2(-2, sgn * 15 - 2), Vector2(8, 4)), dark)  # rocket pods
-		ci.draw_circle(Vector2(22, 0), 2.2, dark)  # chin turret
-		ci.draw_line(Vector2(-6, -2), Vector2(4, 2), Color(0.75, 0.62, 0.32), 1.0)  # the Legion's mark
-	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)

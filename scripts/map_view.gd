@@ -25,6 +25,7 @@ var tiles_done := 0
 var sprites := {}  # Vector2i tile -> Sprite2D
 var occluders := {}  # row -> Array of LightOccluder2D: walls cast shadows from lights
 var dirty := {}
+var dirty_rows := {}  # rows whose walls' shadow shapes need remaking
 var baking := false
 var ground_big: Texture2D
 var ground_fine: Texture2D
@@ -324,12 +325,8 @@ func _on_cells_changed(cells: Array) -> void:
 		if ch is FlatMap:
 			ch.queue_redraw()
 			return
-	var rows := {}
 	for c in cells:
-		rows[c.y] = true
-	if Settings.on("shadows", not Settings.is_phone()):
-		for y in rows:
-			_build_occluders(y)
+		dirty_rows[c.y] = true
 	for c in cells:
 		# walls are drawn raised and cast shadows, so neighbouring patches may need it too
 		for d in [Vector2i(0, 0), Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2), Vector2i(2, 2)]:
@@ -339,6 +336,12 @@ func _on_cells_changed(cells: Array) -> void:
 
 
 func _process(_dt: float) -> void:
+	if not dirty_rows.is_empty():
+		# once a frame, however many blasts landed in it
+		if Settings.on("shadows", not Settings.is_phone()):
+			for y in dirty_rows:
+				_build_occluders(y)
+		dirty_rows.clear()
 	if baking or not ready_drawn or dirty.is_empty() or kit.is_empty():
 		return
 	baking = true

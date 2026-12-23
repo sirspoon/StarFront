@@ -1,5 +1,82 @@
 # Changelog
 
+## v1.24 (2026-12-23)
+- Your troops use their grenades by themselves, as the computer's do: tank-breakers at armour and frags at
+  infantry within reach, thrown from where they stand (they never leave their orders for it) and held back when
+  their own men are close to the target. Carriers fire HE salvos at a knot of enemies ahead and smoke when hit
+  by something that could hurt them. Smoke grenades, mortar smoke and airstrikes still wait for your order.
+- New option "Automatic grenades", on to begin with; it changes at once, without restarting the battle.
+  `--autospecials=0|1`; `--player-specials` makes the player's side of a test battle use these rules.
+- Every vehicle rebuilt with real depth (`tools/sprites/vehicles.py`): armour that slopes in as it rises, in tiers, with
+  bolted and overlapping plates, instead of flat boxes with a grid drawn on them. The Vigil has a tall faceted turret,
+  engine fans and exhaust drums; the Drudge a raised troop roof with long doors and firing ports; the Sworn's have rounded
+  lames over the tracks and bone prows, the Verdict a dome of lapping petals; the Outrider bare suspension, a roll cage
+  and a properly armoured driver and gunner.
+- Tracks are separate links that run round their wheels; the Outrider's tyres have real lugs that turn.
+- Hull guns (stubber, rotor cannon) are pictures of their own that swing on their mounts.
+- Battle damage is part of the model: a lost skirt plate shows the track and brackets behind it, a broken track trails its
+  links, and a buggy's lost wheel leaves the bare hub (its shadow and outline lose the wheel too). Wrecks are scorched and
+  rusting with hatches and doors blown open, rather than near black.
+- Vehicle pictures are 6 pixels to a map unit instead of 4: about 25 MB more graphics memory if every kind is on the field.
+- Test aid: `--gallery-vehicles` lines up every vehicle whole, damaged and burnt out.
+- Every infantry model rebuilt, standing and lying down (`tools/sprites/infantry.py`). The Sworn have jointed
+  plate, layered shoulder plates, a ribbed power pack and folded capes; the Legion have belted greatcoats with
+  shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.
+- Lying down is a proper firing position: propped on the elbows, legs apart with one drawn up, instead of a
+  tipped-over standing body on tube legs. A lying man's sword is in his hand, not at his back.
+- Close combat troops stand out from the rest: Trench Raiders in brown coats with a steel back plate, an armoured
+  blade arm and a red band across a dark helmet; Oathblades with bone-coloured helms and shoulder plates and a
+  bone half cape behind the sword arm (their Champion a full one). Zoomed far out they keep those colours.
+- Kneeling men have their own pictures (one knee down, the other up in front, leaning into the weapon) instead of the
+  standing one squashed with legs drawn under it; gunners kneel at their set-up weapons the same way.
+- The Pyre Warden's fuel tanks are bright orange.
+- Heavy guns and mortars look carried until they're set up, lying down too (over the shoulder, along his back), and are
+  never shown twice: the mortar's base plate leaves his back once it's down, a lying mortar man has his own
+  set-up picture, and a gunner who falls leaves his set-up weapon standing (or has none if another man took it).
+- The sprite tracer has a new solid, the shell (a rounded, tapering plate or limb), and thin rods no longer
+  come out speckled white.
+- Still one picture per man, the same sizes as before, and a kneeling man takes three fewer draw calls. The new kneeling
+  pictures add about 2.5 MB to the files (with the rest) and up to ~23 MB of graphics memory if every kind is on the field.
+- New option "Troop outlines", off to begin with: a bright line round every soldier and vehicle, white for
+  yours, green for whatever is selected, red for enemies your men can see. It isn't darkened by the night
+  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O or
+  the outlined-man button on the command bar in battle.
+  While it's on, it replaces the faint rings round your men and the green selection rings.
+- `scripts/troop_outline.gd` and `.gdshader` trace the line from each picture's height image, so new or
+  redrawn soldiers get one without extra work. `--outlines=1` / `?outlines=1`; `--test-outlines` checks the switches.
+- Zoomed out, each unit's men or vehicles are replaced by one insignia that stays the same size on
+  screen: a cut-cornered plate for the Legion, a pointed chapel window for the Sworn, with a mark for the
+  kind of unit. White rim yours, green selected, red the enemy; a bar for how much is left (yours only), a
+  yellow dot when pinned or shaken, white when running. Small dots show where the men are. Insignias
+  can be clicked, tapped and boxed like the units, and move apart rather than cover each other.
+  A switch in Options ("Unit insignias when zoomed out") turns them off.
+- Much less to draw with the whole map in view: about 210 draw calls instead of 750 early in a battle.
+- Test aids: `--test-insignias`, `--insignias=0`.
+- The Legion's Kestrel gunship rebuilt as a ray-traced model like the vehicles (`tools/sprites/aircraft.py`), instead of
+  flat shapes: worn riveted armour, a stepped two-man cockpit, shoulder turbines, turning lift fans in the wings, wing
+  cannons, a nose rotor cannon and rocket pods. It has a new outline (one tail boom, cranked wings). Its shots leave
+  its guns and pods with muzzle flashes, its nozzles glow, and a soft shadow follows it over ground and roofs. The
+  blasts under it no longer turn it bright yellow. How it flies and hits is unchanged. New Support button icon to match.
+- Airstrikes no longer stall the game. A strike is dozens of blasts in a second or so, and each used to
+  bring its own shadow-casting light (over 20 at once), smoke and roof repaint. Now one light runs down
+  the line with the hits, one more glows over the ground they melt, only the bigger blasts smoke, a hit
+  building's roof is repainted once the blasts stop (with its image work on another thread), and walls'
+  shadow shapes are remade once a frame. What the graphics card needs for a strike is built while the
+  battle loads, not at the first strike.
+- The Sworn bombardment's molten ground redrawn: one ragged scar of broken slag plates, molten rock
+  glowing in the cracks between them, cooling from yellow through red, from the edges inwards, to black
+  crust that stays for the rest of the battle (`tools/make_molten.py` makes the pictures).
+- Molten ground is dangerous: for 20 seconds after the last rod it burns any man on it, of either side (worst while
+  it's fresh; armour helps), so a bombardment can be used to close off an area. Men caught on it run off it, even pinned
+  ones, and both sides' troops go round it unless the way round is very long. Men ordered onto it stop beside it.
+  Vehicles can cross it. Its glow now fades to a dull red by the time it's safe, and the Cover view shows it in orange.
+- Fresh molten ground is alive: for the first several seconds the melt creeps along the scar and bubbles swell and burst in
+  it, slowing as it sets, and the air above it shimmers with heat for about 14 seconds (no shimmer on phones, to save power).
+- Strikes' explosions billow (soft fire and dust) instead of being flat discs.
+- Test aid: `--perf-support` prints frame times before, during and after each kind of strike.
+- Cover view: neighbouring squares of the same kind are joined into one shape, with a line only round its
+  outside. The lines stay a full pixel wide zoomed out, so none go missing.
+
 ## v1.23 (2026-12-23)
 - Menus fit the screen. Options, What's new and the Muster list now scroll between a fixed title and
   fixed buttons, so Apply, Cancel and Close are always in view (on a phone Options ran off the top and

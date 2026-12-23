@@ -5,7 +5,19 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- A new Kestrel gunship: a detailed armoured craft with turning fans, firing guns and its shadow on the ground
+- Your troops throw frags and tank-breakers and fire carrier launchers by themselves (switch in Options)
+- Clearer Cover view: walls, sandbags and rubble show as whole shapes instead of separate squares
+- Fresh molten ground flows and bubbles, and the air shimmers above it
+- Every vehicle remodelled with real depth: sloped, layered armour, moving track links, and damage and wrecks to match
+- Molten ground burns anyone on it for about 20 seconds, so a bombardment can close off an area; troops go round it
+- Smoother airstrikes, with billowing explosions, and orbital rods that leave a cracked molten scar which cools to black
 - Menus that fit the screen and scroll properly, with quicker buttons in Options
+- Kneeling men have proper poses; the Pyre Warden's fuel tanks are orange
+- Close combat troops have their own look; heavy guns and mortars are carried until they're set up
+- Every soldier remodelled: jointed armour, proper coats, packs and helmets, and natural poses lying down
+- Troop outlines, to pick men out on dark ground: yours white, selected green, enemies in sight red (button on the command bar, O, or Options)
+- Zoom out and each unit becomes a clear insignia: white yours, green selected, red the enemy
 - Faster drawing (roofs especially) and a performance readout in Options
 - Mortars and heavy guns carried on the shoulder; mortars shown properly set up on base plate and bipod
 - Lying-down men tightened up: proper legs, arms out to the weapon held well forward

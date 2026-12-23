@@ -4,6 +4,7 @@ extends Node2D
 ## cover, including walls that can be shot down. Drawing is done by MapView/MapPainter.
 
 signal cells_changed(cells: Array)  # terrain changed (a wall was damaged or fell)
+signal cells_changed_heat  # some ground became molten, or cooled
 signal roof_changed(building: int)  # part of a building's roof was damaged or fell in
 
 const CELL := 16
@@ -129,6 +130,45 @@ func walkable(c: Vector2i) -> bool:
 
 func speed_mult(p: Vector2) -> float:
 	return SPEED[get_t(cell_of(p))]
+
+
+## Molten ground (see Support): cell -> the scar it belongs to. Men burn on it, so paths go
+## round it where they can, and nobody is given a spot on it.
+var hot := {}
+const HOT_WEIGHT := 9.0  # a step across it counts as this many
+
+
+func is_hot(c: Vector2i) -> bool:
+	return hot.has(c)
+
+
+## Cells that have just become molten, or cooled: how much paths avoid them follows.
+func refresh_heat(cells: Array) -> void:
+	for c in cells:
+		_refresh_astar(c)
+	cells_changed_heat.emit()
+
+
+## The nearest cell to stand on that isn't molten.
+func nearest_cool(p: Vector2) -> Vector2i:
+	var c := nearest_walkable(cell_of(p))
+	if not hot.has(c):
+		return c
+	var best := c
+	var bd := INF
+	for r in range(1, 8):
+		if bd < (r - 1) * CELL:
+			break  # nothing further out can be nearer
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				var n := c + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) != r or hot.has(n) or not walkable(n) or get_t(n) == T.LOW:
+					continue
+				var d := center_of(n).distance_to(p)
+				if d < bd:
+					bd = d
+					best = n
+	return best
 
 
 func terrain_name(p: Vector2) -> String:
@@ -430,7 +470,7 @@ func _refresh_astar(c: Vector2i) -> void:
 	var t := get_t(c)
 	astar.set_point_solid(c, solid(t))
 	if not solid(t):
-		astar.set_point_weight_scale(c, 1.0 / SPEED[t])
+		astar.set_point_weight_scale(c, (1.0 / SPEED[t]) * (HOT_WEIGHT if hot.has(c) else 1.0))
 
 
 func _refresh_vastar(c: Vector2i) -> void:

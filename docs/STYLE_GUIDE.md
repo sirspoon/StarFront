@@ -33,8 +33,8 @@ Mass conscript infantry raised from the hives.
 
 ### The Sworn
 Small orders of warrior-monks in heavy powered armour, each bound to a lifelong oath.
-- Bulky deep-red armour with bone-coloured trim, big rounded shoulder plates, helmets with
-  narrow glowing red eye-lenses, a power pack on the back with orange vents.
+- Jointed deep-red plate over a dark undersuit, close-fitting layered shoulder plates with steel edges,
+  beaked helmets with a narrow glowing red eye slit, a ribbed power pack on the back with orange vents.
 - Mass-reactive carbines (short, heavy guns with blue-white tracers) and rotor cannons.
 - Champions wear a tattered bone-coloured cape and carry oath scrolls on chains.
 - Emblem: a **broken chain inside a circle**.
@@ -50,6 +50,8 @@ All tracked, heavy and old: riveted plates, patched armour, smoke and soot.
   fixed to the deck and a rotor cannon on the roof. Carries one talon.
 - **Verdict Tank (Sworn):** low and broad, with a domed turret, red sensor lenses and a fusion
   cannon ringed with glowing blue coils.
+- **Kestrel gunship (Legion):** an old armoured ground-attack craft: slab fuselage, stepped cockpit, two
+  shoulder turbines, cranked wings with a lift fan in each, one tail boom, guns and rocket pods. Worn olive, soot, bare steel.
 - Vehicle sprites: 8 or 16 directions for the hull, a separate turret sprite that rotates freely,
   track animation, a burnt-out wreck version.
 

@@ -115,9 +115,11 @@ func setup(m: Node) -> void:
 			+ "V gun setting: beam / pulse, AP / HE, carrier HE / smoke\n" \
 			+ "C cover view: green low cover, blue windows,\n" \
 			+ "   white standing walls, yellow rubble, red wire\n" \
+			+ "O outlines: yours white, selected green, enemy red\n" \
 			+ "T then click: grenades. At armour: tank-breakers,\n" \
 			+ "   at infantry: frags, at open ground: smoke screen.\n" \
 			+ "   Carriers fire a salvo of their loaded round there\n" \
+			+ "   They also use them unasked (switch in Options)\n" \
 			+ "1-9: select squads\n" \
 			+ "Space: pause (orders still work)\n" \
 			+ "WASD / arrows / screen edge / middle-drag: scroll\n" \
@@ -183,7 +185,7 @@ func _build_touch_bar() -> void:
 	# orders for what's selected (only those that apply are shown), then a gap, then the
 	# buttons that are always there
 	for spec in [["Pace", false], ["Gun", false], ["Target", true], ["Grenade", true], ["Unload", false], ["Face", true], ["Halt", false],
-			["|", false], ["Support", true], ["Cover", true], ["Squads", true], ["Pause", true], ["Menu", false]]:
+			["|", false], ["Support", true], ["Cover", true], ["Outlines", true], ["Squads", true], ["Pause", true], ["Menu", false]]:
 		if spec[0] == "|":
 			var gap := VSeparator.new()
 			gap.custom_minimum_size = Vector2(10, 0)
@@ -212,6 +214,7 @@ func _build_touch_bar() -> void:
 		else:
 			b.pressed.connect(func(): main.touch_button(key, true))
 	touch_buttons["Squads"].set_pressed_no_signal(true)
+	sync_touch("Outlines", TroopOutline.enabled)
 	bar_panel = panel
 	_context_buttons()
 
@@ -220,14 +223,14 @@ var bar_panel: PanelContainer
 var bar_icons := {}
 var last_sel_sig := ""
 var bar_gap: Control
-const HINTS := {"Pace": "R/G", "Target": "F", "Support": "Q", "Halt": "H", "Unload": "U", "Gun": "V", "Grenade": "T", "Cover": "C", "Pause": "Space", "Menu": "Esc"}
+const HINTS := {"Pace": "R/G", "Target": "F", "Support": "Q", "Halt": "H", "Unload": "U", "Gun": "V", "Grenade": "T", "Cover": "C", "Outlines": "O", "Pause": "Space", "Menu": "Esc"}
 const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (faster, charge into close combat, but fire less and easier to hit); or lying down (much harder to hit, crawl when moving)",
 		"Gun": "Switch the gun setting: a tank's main gun (beam / pulse, AP / HE), or the round a carrier's launchers fire (HE / smoke)",
 		"Grenade": "Then tap a spot: infantry throw frags at men, tank-breakers at armour, smoke on open ground; carriers fire a salvo of the loaded round",
 		"Target": "Then tap a spot: the mortars shell it (no sight needed). Halt or a move order ends the mission",
 		"Unload": "Passengers get out", "Face": "Then drag: which way the squad faces", "Halt": "Stop and forget orders",
 		"Support": "Call in support from above: press, then draw a line on the map. Hits everyone on the line",
-		"Cover": "Show where the cover is", "Squads": "Show the squad list", "Pause": "Pause (orders still work)", "Menu": "Restart, options, controls"}
+		"Cover": "Show where the cover is", "Outlines": "Outlines round troops: yours white, selected green, enemies in sight red", "Squads": "Show the squad list", "Pause": "Pause (orders still work)", "Menu": "Restart, options, controls"}
 
 
 ## A button's words: what it's set to now where it's a choice ("Pace: Run"), plus the key on a PC.
@@ -692,6 +695,9 @@ func show_options() -> void:
 			["normals", "Raised, lit surfaces (normal maps)", true],
 			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
+			["outlines", "Troop outlines (yours white, selected green, enemy red)", false],
+			["autospecials", "Automatic grenades (your troops and carriers use them unasked)", true],
+			["insignias", "Unit insignias when zoomed out", true],
 			["sound", "Sound", true],
 			["perfhud", "Performance readout (frame times, for testing)", false]]:
 		var c := CheckButton.new()
@@ -701,6 +707,10 @@ func show_options() -> void:
 		c.custom_minimum_size = Vector2(0, row_h)
 		list.add_child(c)
 		checks[o[0]] = c
+		if o[0] == "outlines":
+			c.toggled.connect(main.set_outlines)  # needs no restart, so it doesn't wait for Apply
+		elif o[0] == "autospecials":
+			c.toggled.connect(main.set_auto_specials)  # (nor does this)
 	v.add_child(scroll)
 	var prev: String = main.previous_stage
 	if prev != "" and prev != "ran fine" and not prev.begins_with("menu up"):

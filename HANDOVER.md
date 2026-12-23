@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.22, 9 Dec 2026)
+# StarFront handover (as of v1.24, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the
@@ -6,7 +6,7 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
 
 ## Done recently (v1.09 to v1.22)
 - **Ray-traced sprites**: vehicles and infantry are 3D models in Python (`tools/sprites/`), ray traced from
-  above by `tracer.c` into colour, normal-map and height images. Bake: `python3 tools/sprites/bake.py [name|infantry] [--quick]`.
+  above by `tracer.c` into colour, normal-map and height images. Bake: `python3 tools/sprites/bake.py [name|vehicles|infantry] [--quick]`.
 - **Sun shadows** cast from the height images (`scripts/sun_shadow.gdshader`); a switch in Options.
 - **Infantry look**:
   - Sworn armour redesigned (realistic plates).
@@ -22,6 +22,10 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
   - The spacing check uses a grid and runs every other frame.
   - "Performance readout" in Options (also `--perf-hud`).
   - Test aids: `--log-draws`, `--live-roofs`, `--hide-patches`, `--hide-particles`, `--gallery-packed`.
+
+- **Airstrikes (v1.24)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
+  the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); the molten scar is a baked
+  strip plus a glow shader. It burns men on it for 20 s, and everyone routes round it (`Support._burn`, `BattleMap.hot`).
 
 ## Key findings
 - In GL Compatibility only rectangles batch: every circle, thick line or polygon is its own draw call, so

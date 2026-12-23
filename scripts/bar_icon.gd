@@ -117,11 +117,13 @@ func _icon(c: Color) -> void:
 				for k in 12:
 					pts.append(Vector2(9, 18) + Vector2.from_angle(k * TAU / 12.0) * (5.5 if k % 2 == 0 else 2.5))
 				draw_colored_polygon(pts, c)
-			else:  # a gunship from above
-				draw_colored_polygon(PackedVector2Array([Vector2(12, 2), Vector2(14.5, 6), Vector2(14.5, 18), Vector2(12, 21), Vector2(9.5, 18), Vector2(9.5, 6)]), c)
-				draw_colored_polygon(PackedVector2Array([Vector2(9.5, 9), Vector2(2, 13), Vector2(2, 15), Vector2(9.5, 13)]), c)
-				draw_colored_polygon(PackedVector2Array([Vector2(14.5, 9), Vector2(22, 13), Vector2(22, 15), Vector2(14.5, 13)]), c)
-				draw_rect(Rect2(8, 19, 8, 2), c)
+			else:  # the Kestrel gunship from above: cranked wings with a fan in each, a tail boom
+				draw_colored_polygon(PackedVector2Array([Vector2(12, 1), Vector2(13.6, 5), Vector2(13.8, 13), Vector2(12.6, 21), Vector2(11.4, 21), Vector2(10.2, 13), Vector2(10.4, 5)]), c)
+				draw_rect(Rect2(8, 20, 8, 2), c)
+				for sx in [-1.0, 1.0]:
+					draw_colored_polygon(PackedVector2Array([Vector2(12 + sx * 1.5, 7), Vector2(12 + sx * 6.5, 8), Vector2(12 + sx * 11, 12), Vector2(12 + sx * 11, 14.5), Vector2(12 + sx * 1.5, 14.5)]), c)
+					if c == W:
+						draw_arc(Vector2(12 + sx * 5.0, 11), 2.3, 0, TAU, 14, EDGE, 1.2)
 		"Target":  # a target reticle: ring, cross hairs, a dot at the centre
 			draw_arc(Vector2(12, 12), 7.5, 0, TAU, 24, c, 2.0)
 			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -170,6 +172,10 @@ func _icon(c: Color) -> void:
 				draw_line(Vector2(3, 3 + k * 4.5), Vector2(21, 3 + k * 4.5), c, 1.3)
 			for cell in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 2), Vector2i(3, 1), Vector2i(1, 3), Vector2i(3, 3)]:
 				draw_rect(Rect2(3 + cell.x * 4.5, 3 + cell.y * 4.5, 4.5, 4.5), c)
+		"Outlines":  # a man's head and shoulders, just the outline
+			draw_arc(Vector2(12, 7.5), 4.2, 0, TAU, 24, c, 2.0)
+			draw_polyline(PackedVector2Array([Vector2(3.5, 21), Vector2(4.5, 16.5), Vector2(8, 14.5), Vector2(16, 14.5),
+					Vector2(19.5, 16.5), Vector2(20.5, 21), Vector2(3.5, 21)]), c, 2.0)
 		"Squads":  # three heads: the squad list
 			for k in 3:
 				var x := 5.0 + k * 7.0
