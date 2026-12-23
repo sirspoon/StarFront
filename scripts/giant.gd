@@ -248,8 +248,10 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 			_shield_down()
 		elif visible:
 			var at := position + shield.rim(way).rotated(facing)
-			main.sfx.play("ricochet", at, -2.0, 0.15)
-			main.light_fx.flash(at, shield.colour, 1.4, 90.0, 0.2)
+			var hard := int(w.get("pen", 0)) >= 5
+			if shield.buzz():
+				main.sfx.play("shield_zap", at, 0.0 if hard else -7.0, 0.12)
+				main.light_fx.flash(at, shield.colour, 1.8 if hard else 0.8, 130.0 if hard else 80.0, 0.25)
 		return false
 	var p := parts.struck(way)
 	var arm: int = armour_facing(from_pos) if p.is_empty() else int(p.armour)
@@ -350,12 +352,14 @@ func _gun_dead(sl: Dictionary) -> bool:
 
 
 func _gun_from(sl: Dictionary) -> Vector2:
+	if sl.turret:
+		return position + (spr.get("turret_at", Vector2.ZERO) as Vector2).rotated(facing)
 	return position + (sl.mount as Vector2).rotated(facing)
 
 
 func _mount_pos(sl: Dictionary) -> Vector2:
 	if sl.turret:
-		return position + (spr.get("turret_at", Vector2.ZERO) as Vector2).rotated(facing) + Vector2.from_angle(turret_angle) * float(spr.get("muzzle", 60.0))
+		return _gun_from(sl) + Vector2.from_angle(turret_angle) * float(spr.get("muzzle", 60.0))
 	return _gun_from(sl) + Vector2.from_angle(_gun_angle(sl)) * 14.0 * float(sl.scale)
 
 

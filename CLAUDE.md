@@ -248,7 +248,7 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Giants (`scripts/giant.gd`, `Giant extends Vehicle`; so far the Legion's Goliath): any entry in `GameData.VEHICLES` with "parts" is one (make vehicles with
   `Vehicle.make`). Its pieces are meant for the Sworn's giants too: `VehicleParts` (parts that break, each with its own armour), `EnergyShield` ("shield"), firing ports
   ("ports", `Soldier.fight_from_port`), and `BattleMap.find_giant_path` / `flatten` / `occupied` (drive through buildings; others path round it). It's a long
-  box, not a circle: use `hull_gap(p)` and `aim_point(from)`, never the distance to `position`, for how near it is or what to shoot at.
+  box, not a circle (its turret stands forward of the middle, "turret_at"): use `hull_gap(p)` and `aim_point(from)`, never the distance to `position`, for how near it is or what to shoot at.
   Models: `tools/sprites/giants.py` (`bake.py giants`, 5 px a unit; `<kind>_tracks` holds the track strips, rolling and broken).
   `--goliath` (with `--autotest`) adds one to the Legion's test force; `--log-giants` prints where it is and its state every 20 s.
   With both `--goliath` and: `--test-goliath` (headless, about 40 s) checks boarding, ports, driving through the objective, the shield and each part breaking;

@@ -81,19 +81,19 @@ def giant_link(m, tw):
 G_L, G_W, G_TW, G_H = 190.0, 112.0, 23.0, 17.0
 G_GAP = -52.0                      # a broken track has lost everything behind this
 PORTS, PORT_X, PORT_STEP = 15, -43.0, 6.4   # firing ports a side (GameData.VEHICLES.goliath.ports)
-SPONSONS = ((59.0, 46.0), (-64.0, 46.0))  # the side guns (GameData.VEHICLES.goliath.weapons)
-PYLONS = ((71.0, 27.0), (-52.0, 27.0))    # the shield's projectors (Vehicle.SPRITES)
+SPONSONS = ((59.0, 55.0), (-64.0, 46.0))  # the side guns (GameData.VEHICLES.goliath.weapons)
+PYLONS = ((75.0, 28.5), (-52.0, 27.0))    # the shield's projectors (Vehicle.SPRITES)
 
 
 def goliath_hull(m):
     """The Goliath: a slab of a hull slung between two enormous tracks, a gallery of firing ports along
-    each flank, a stepped keep amidships carrying the turret's ring, engines and stacks behind, a long
-    glacis with the sunburst, and a toothed ram for going through walls."""
+    each flank, a tall keep right at the front carrying the turret's ring, a lower deck behind it with the great
+    sunburst hatch, then engines and stacks, and a toothed ram for going through walls."""
     giant_tracks(m, G_L, G_W, G_TW, G_H, G_GAP)
     m.box((-86.0, -33.5, 3.0), (84.0, 33.5, 17.0), "under", chamfer=2.0)
     # the main deck, cut away at the front corners
-    tier(m, -89.0, 90.0, 35.0, 13.0, -85.0, 56.0, 32.0, 25.0, "paint", cut=9.0, cut_t=5.0)
-    a, b = (90.0, 13.0), (56.0, 25.0)
+    tier(m, -89.0, 90.0, 35.0, 13.0, -85.0, 81.0, 32.0, 25.0, "paint", cut=9.0, cut_t=5.0)
+    a, b = (90.0, 13.0), (81.0, 25.0)
     _ram(m)
     _glacis(m, a, b)
     for s in (-1, 1):
@@ -101,10 +101,11 @@ def goliath_hull(m):
         _sponsons(m, s)
         _track_guards(m, s)
     _keep(m)
+    _after_deck(m)
     _engines(m)
     for x, y in PYLONS:
         for s in (-1, 1):
-            _pylon(m, x, s * y, 25.0 if x < 0 else 19.5)
+            _pylon(m, x, s * y, 25.0)
 
 
 def _ram(m):
@@ -127,31 +128,16 @@ def _ram(m):
 
 
 def _glacis(m, a, b):
-    """The long sloping front: appliqué plates, the great sunburst, the driver's cowl, spare links, lamps."""
-    for y, t, w, d, mat in ((-23.0, 0.28, 8.0, 5.6, "paint_hi"), (23.0, 0.28, 8.0, 5.6, "paint"), (-22.0, 0.74, 8.0, 6.0, "paint_lo"),
-                            (22.0, 0.74, 8.0, 6.0, "primer")):
-        with slope(m, y, a, b, t):
-            plate(m, -d, d, -w, w, 1.2, mat, bevel=0.7)
-    with slope(m, 0, a, b, 0.36):
-        m.frustum((0, 0, -0.6), (0, 0, 1.5), 12.6, 11.4, "bronze", sides=20)
-        m.cyl((0, 0, 1.0), (0, 0, 1.7), 10.4, "paint_dark")
-        with m.group((0, 0, 1.9)):
-            m.emblem(9.6, "sunburst", thick=0.8)
-        for k in range(12):
-            q = math.tau * k / 12
-            m.ellipsoid((11.6 * math.cos(q), 11.6 * math.sin(q), 1.3), (0.7, 0.7, 0.7), "bolt")
-    # the driver's cowl between the sunburst and the keep, its row of visor slits lit
-    m.convex([(x, y, z) for x, w, z in ((53.0, 11.0, 24.0), (68.0, 9.0, 20.0), (55.0, 8.4, 30.0), (62.5, 7.4, 29.0)) for y in (-w, w)], "paint_hi")
-    m.box((56.0, -6.6, 28.8), (60.6, 6.6, 30.4), "paint_lo", chamfer=0.6)
-    for y in (-6.0, -3.0, 0.0, 3.0, 6.0):
-        with m.group((65.4, y, 25.4), ry=58):
-            m.box((-1.0, -1.1, -0.2), (1.0, 1.1, 0.7), "void" if m.wreck else "lamp")
+    """The short steep front under the keep: applique plates, lamps and a towing cable."""
+    for y, mat in ((-21.0, "paint_hi"), (0.0, "paint_lo"), (21.0, "paint")):
+        with slope(m, y, a, b, 0.5):
+            plate(m, -5.4, 5.4, -9.0, 9.0, 1.2, mat, bevel=0.7)
     for s in (-1, 1):
-        lamp(m, 83.0, s * 28.0, 19.0, 2.6)
-        lamp(m, 83.0, s * 21.4, 19.0, 2.0)
+        lamp(m, 88.0, s * 27.0, 17.5, 2.6)
+        lamp(m, 88.0, s * 10.5, 17.5, 2.0)
         m.shell((88.0, s * 9.0, 11.0), (95.0, s * 9.0, 10.0), (2.0, 2.0), (1.4, 1.6), "edge", p=3)
     if not m.wreck:
-        cable(m, [(84.0, -17.0, 17.0), (81.0, -13.0, 18.4), (80.0, 0.0, 18.8), (81.0, 13.0, 18.4), (84.0, 17.0, 17.0)], 0.7)
+        cable(m, [(90.0, -17.0, 15.0), (88.0, -13.0, 17.4), (87.4, 0.0, 18.2), (88.0, 13.0, 17.4), (90.0, 17.0, 15.0)], 0.7)
 
 
 def _gallery(m, s):
@@ -196,6 +182,9 @@ def _sponsons(m, s):
     """The barbettes at the four corners, for the side guns (pictures of their own: they traverse)."""
     for x, y in SPONSONS:
         at = s * y
+        if x > 0:  # the front pair stand right out over the tracks, in casemates of their own
+            m.convex([(x + dx, s * yy, z) for dx, yy, z in ((-13.0, 32.0, 17.6), (13.0, 32.0, 17.6), (-13.0, 51.0, 17.6), (13.0, 51.0, 17.6), (-7.0, 61.0, 17.6), (7.0, 61.0, 17.6),
+                                                             (-11.0, 32.0, 25.4), (11.0, 32.0, 25.4), (-11.0, 50.0, 23.4), (11.0, 50.0, 23.4), (-6.0, 58.4, 22.6), (6.0, 58.4, 22.6))], "paint")
         tier(m, x - 10.5, x + 10.5, 4.0, 17.0, x - 9.0, x + 9.0, 3.0, 19.5, "under")
         with m.group((x, at, 0)):
             m.prism_xy([(9.4 * math.cos(math.tau * (k + 0.5) / 8) * 1.08, 9.4 * math.sin(math.tau * (k + 0.5) / 8)) for k in range(8)], 18.0, 25.0, "paint_lo", inset=1.4)
@@ -229,26 +218,56 @@ def _track_guards(m, s):
         crate(m, -83.6, -78.0, -46.0, -38.0, 20.0, 24.4, "ammo_box")
 
 
+KEEP_X = 42.0  # the middle of the turret's ring (Vehicle.SPRITES.goliath.turret_at)
+
+
 def _keep(m):
-    """The keep amidships: two stepped tiers with sloping walls, slit windows lit from inside, and the
-    turret's great ring."""
-    lo, hi = (31.0, 24.0), (25.6, 35.0)
-    tier(m, -52.0, 52.0, lo[0], lo[1], -47.0, 45.0, hi[0], hi[1], "paint_lo", cut=7.0, cut_t=5.0)
+    """The keep at the front: a tall block with sloping walls and cut corners, slit windows lit from inside,
+    the driver's row of visors looking out under the gun, and the turret's great ring."""
+    lo, hi = (31.0, 24.0), (26.4, 40.0)
+    tier(m, 4.0, 80.0, lo[0], lo[1], 11.0, 73.0, hi[0], hi[1], "paint_lo", cut=14.0, cut_t=11.0)
     for s in (-1, 1):
-        for k in range(4):
-            x = -44.0 + k * 22.4
+        for k in range(2):
+            x = 19.5 + k * 22.4
             with side(m, 0, s, lo, hi, 0.5):
-                plate(m, x, x + 17.6, -4.4, 4.0, 1.1, ("paint", "paint_hi", "paint", "primer")[(k + (s > 0) * 2) % 4], bevel=0.7)
+                plate(m, x, x + 20.0, -6.6, 6.0, 1.1, ("paint", "paint_hi", "primer")[(k + (s > 0) * 2) % 3], bevel=0.7)
             for j in range(3):
-                with side(m, x + 4.0 + j * 4.8, s, lo, hi, 0.58):
-                    m.box((-0.55, -1.9, 0.6), (0.55, 1.9, 1.35), "void" if m.wreck else "lamp")
-    with slope(m, 0, (52.0, 24.0), (45.0, 35.0), 0.5):
-        plate(m, -4.4, 4.4, -15.0, 15.0, 1.1, "paint_hi", bevel=0.7)
-    m.frustum((-6.0, 0, 34.0), (-6.0, 0, 36.6), 27.4, 25.6, "edge", sides=20)
-    m.frustum((-6.0, 0, 36.0), (-6.0, 0, 37.4), 24.6, 24.0, "paint_dark", sides=20)
+                with side(m, x + 4.6 + j * 5.4, s, lo, hi, 0.58):
+                    m.box((-0.6, -2.6, 0.6), (0.6, 2.6, 1.35), "void" if m.wreck else "lamp")
+    with slope(m, 0, (80.0, 24.0), (73.0, 40.0), 0.42):
+        plate(m, -6.0, 6.0, -13.0, 13.0, 1.1, "paint_hi", bevel=0.7)
+        m.box((-1.7, -11.2, 0.8), (1.7, 11.2, 1.9), "paint_lo", chamfer=0.5)
+        for y in (-8.0, -4.0, 0.0, 4.0, 8.0):
+            m.box((-0.9, -1.4, 1.6), (0.9, 1.4, 2.3), "void" if m.wreck else "lamp")
+    m.frustum((KEEP_X, 0, 39.0), (KEEP_X, 0, 41.6), 27.4, 25.6, "edge", sides=20)
+    m.frustum((KEEP_X, 0, 41.0), (KEEP_X, 0, 42.4), 24.6, 24.0, "paint_dark", sides=20)
     for k in range(20):
         q = math.tau * k / 20
-        m.ellipsoid((-6.0 + 26.0 * math.cos(q), 26.0 * math.sin(q), 36.4), (0.8, 0.8, 0.7), "bolt")
+        m.ellipsoid((KEEP_X + 26.0 * math.cos(q), 26.0 * math.sin(q), 41.4), (0.8, 0.8, 0.7), "bolt")
+
+
+def _after_deck(m):
+    """The lower deck behind the keep: the great round hatch with the sunburst over the troop hold, a stair up
+    to the keep each side of a door, small hatches, vents and lashed stores."""
+    tier(m, -52.0, 8.0, 29.0, 24.0, -49.5, 8.0, 26.0, 29.0, "paint_lo", cut=4.0, cut_t=3.0)
+    cx = -22.0
+    m.frustum((cx, 0, 28.0), (cx, 0, 31.4), 19.0, 17.4, "edge", sides=24)
+    m.frustum((cx, 0, 31.0), (cx, 0, 32.6), 16.6, 15.6, "bronze", sides=24)
+    m.cyl((cx, 0, 32.0), (cx, 0, 32.9), 14.4, "paint_dark")
+    with m.group((cx, 0, 33.0)):
+        m.emblem(11.4, "sunburst", thick=0.9)
+    for k in range(16):
+        q = math.tau * k / 16
+        m.ellipsoid((cx + 18.0 * math.cos(q), 18.0 * math.sin(q), 31.2), (0.8, 0.8, 0.7), "bolt")
+    m.box((2.0, -5.0, 28.0), (9.0, 5.0, 37.0), "paint_dark", chamfer=0.8)  # the keep's back door
+    for s in (-1, 1):
+        for k in range(4):  # steps
+            m.box((-1.6 + k * 2.6, min(s * 8.0, s * 15.0), 28.4), (1.4 + k * 2.6, max(s * 8.0, s * 15.0), 30.6 + k * 2.4), "edge", chamfer=0.35)
+        hatch(m, -43.4, s * 19.4, 29.4, 3.4, "paint_hi" if s > 0 else "paint", open_=m.wreck)
+        for k in range(4):
+            m.box((-6.4 + k * 2.3, min(s * 18.6, s * 24.6), 28.6), (-5.0 + k * 2.3, max(s * 18.6, s * 24.6), 30.0), "edge", chamfer=0.3)
+    if not m.wreck:
+        tarp(m, (-46.0, -8.0, 30.6), (-46.0, 8.0, 30.6), 2.6)
 
 
 def _engines(m):
@@ -277,14 +296,14 @@ def _engines(m):
 
 
 def _pylon(m, x, y, z):
-    """One of the shield's projectors: a brass post in a collar, a caged amber globe on top."""
+    """One of the shield's projectors: a brass post in a collar, a caged blue globe on top."""
     m.frustum((x, y, z - 3.0), (x, y, z + 3.0), 4.4, 3.0, "edge")
     m.cyl((x, y, z), (x, y, z + 8.0), 1.5, "bronze")
     for k in range(3):
         m.cyl((x, y, z + 3.6 + k * 1.6), (x, y, z + 4.2 + k * 1.6), 2.5, "bronze")
     if m.wreck:
         return
-    m.ellipsoid((x, y, z + 10.0), (2.6, 2.6, 2.6), "exhaust_glow")
+    m.ellipsoid((x, y, z + 10.0), (2.6, 2.6, 2.6), "shield_glow")
     for k in range(4):
         q = math.tau * (k + 0.5) / 4
         cable(m, [(x + 2.4 * math.cos(q), y + 2.4 * math.sin(q), z + 7.6), (x + 3.2 * math.cos(q), y + 3.2 * math.sin(q), z + 10.2),
@@ -294,7 +313,7 @@ def _pylon(m, x, y, z):
 def goliath_turret(m):
     """The Goliath's turret: a tower of slabs drawn in as it rises, cheeks bolted on, a rangefinder arm
     across its brow, cupolas, a loading crane behind, and the Ruin cannon."""
-    z0, z1, z2 = 37.4, 49.0, 57.0
+    z0, z1, z2 = 42.4, 54.0, 62.0
     lower = [(34.0, 12.0), (20.0, 27.0), (-26.0, 26.0), (-35.0, 17.0)]
     mid = [(27.0, 9.4), (15.6, 21.0), (-22.0, 20.4), (-29.0, 13.4)]
     top = [(17.0, 7.0), (10.6, 13.6), (-16.0, 13.4), (-20.6, 9.0)]
@@ -370,7 +389,7 @@ def goliath_turret(m):
 def _ruin_cannon(m, dead):
     """The Ruin cannon: a short, monstrous siege gun. A cast mantlet, recoil cylinders, a stepped and
     banded barrel and a flared, slotted muzzle. Knocked out, its barrel is split and sagging."""
-    z = 46.0
+    z = 51.0
     m.shell((18.0, 0, z - 1.0), (39.0, 0, z - 1.0), (14.5, 9.4), (10.4, 8.0), "paint_hi", p=4, ends=5)
     m.shell((24.0, 0, z + 5.0), (36.0, 0, z + 4.0), (6.0, 4.6), (5.0, 3.6), "paint", p=4, ends=5)
     with m.group((38.0, 0, z), ry=7 if dead else 0, rz=-4 if dead else 0):
@@ -403,7 +422,7 @@ def _ruin_cannon(m, dead):
 # that hold the tracks (in <kind>_tracks), and how far apart their links are. As in Vehicle.SPRITES in the game.
 GIANTS = {
     "goliath": {"faction": "legion", "hull": goliath_hull, "turret": goliath_turret, "pitch": PITCH,
-                "hull_rect": (-118.0, -60.0, 106.0, 60.0), "turret_rect": (-40.0, -34.0, 108.0, 34.0), "strip": 29.0},
+                "hull_rect": (-118.0, -70.0, 106.0, 70.0), "turret_rect": (-40.0, -34.0, 108.0, 34.0), "strip": 39.0},
 }
 
 

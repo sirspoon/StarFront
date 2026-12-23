@@ -14,10 +14,11 @@ var most := 30.0
 var recover := 0.4
 var after := 10.0      # seconds without a hit before it recovers
 var half := Vector2(100, 70)
-var colour := Color(1.0, 0.66, 0.25)
+var colour := Color(0.25, 0.6, 1.0)
 var down := false      # it has collapsed
 var quiet := 0.0
 var level := 1.0       # for drawing: fades out as it goes
+var _buzzed := 1.0     # seconds since its last buzz (a burst of rifle fire makes one, not thirty)
 var _blows: Array = []  # [point (its own frame), age, how hard]
 
 
@@ -70,7 +71,16 @@ func take(w: Dictionary, from: Vector2) -> bool:
 	return down
 
 
+## Time for another buzz?
+func buzz() -> bool:
+	if _buzzed < 0.18:
+		return false
+	_buzzed = 0.0
+	return true
+
+
 func tick(dt: float) -> void:
+	_buzzed += dt
 	if down:
 		level = move_toward(level, 0.0, dt / FADE)
 	else:

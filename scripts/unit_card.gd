@@ -278,7 +278,7 @@ func _build(sq: Squad, others: int) -> void:
 	if v != null and not v.card_notes().is_empty():  # a giant's shield, and what's been broken
 		var nf := _flow()
 		for t in v.card_notes():
-			var l := _label(t, 13, Color(1.0, 0.75, 0.4) if t.begins_with("Shield ") and not t.ends_with("collapsed") else Color(1.0, 0.5, 0.35))
+			var l := _label(t, 13, Color(0.5, 0.78, 1.0) if t.begins_with("Shield ") and not t.ends_with("collapsed") else Color(1.0, 0.5, 0.35))
 			nf.add_child(l)
 		box.add_child(nf)
 	# weapons as tags, and their reach on one scale

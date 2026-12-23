@@ -54,8 +54,8 @@ const SPRITES := {
 	"verdict": {"hull": Rect2(-35, -25, 72, 50), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
 		"rings": [17.95, 27.7, 37.5], "ring_w": 3.4, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
 	# (a giant: its tracks are strips along the sides, "strip" wide, in <kind>_tracks; see Giant)
-	"goliath": {"hull": Rect2(-118, -60, 224, 120), "turret": Rect2(-40, -34, 148, 68), "turret_at": Vector2(-6, 0),
-		"strip": 29.0, "pitch": 8.0, "muzzle": 103.0, "pylons": [Vector2(71, 27), Vector2(71, -27), Vector2(-52, 27), Vector2(-52, -27)]},
+	"goliath": {"hull": Rect2(-118, -70, 224, 140), "turret": Rect2(-40, -34, 148, 68), "turret_at": Vector2(42, 0),
+		"strip": 39.0, "pitch": 8.0, "muzzle": 103.0, "pylons": [Vector2(75, 28.5), Vector2(75, -28.5), Vector2(-52, 27), Vector2(-52, -27)]},
 	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-9, -8, 26, 16), "frames": 4,
 		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false,
 		"wheel": Rect2(-7, -5, 14, 10), "wheel_at": Vector2(10.2, 10.0)},  # the front wheels, which steer
@@ -69,7 +69,7 @@ const HURT_TAIL := 24.0
 const HURT_SIDE := 4.0
 const HURT_SPLIT := -0.2
 ## A sponson gun covers its own flank, from dead ahead round to well behind: SPONSON_ARC either side
-## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST.
+## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST (or its own "rest").
 const SPONSON_MID := 1.4
 const SPONSON_ARC := 1.45
 const SPONSON_REST := 0.5
@@ -114,7 +114,7 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 		slots.append({"weapon": w, "turret": wd.get("turret", false), "mount": wd.get("mount", Vector2.ZERO),
 				"cooldown": randf_range(0.5, 2.0), "burst_left": 0, "burst_timer": 0.0, "target": null,
 				"angle": 0.0, "flash": 0.0, "pic": wd.get("pic", ""), "part": wd.get("part", ""), "scale": float(wd.get("scale", 1.0)),
-				"sponson": int(wd.get("sponson", 0)), "aim": SPONSON_REST * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
+				"sponson": int(wd.get("sponson", 0)), "rest": float(wd.get("rest", SPONSON_REST)), "aim": float(wd.get("rest", SPONSON_REST)) * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
 				"modes": [w, GameData.WEAPONS[wd.alt]] if wd.has("alt") else []})
 	weapon = slots[0].weapon
 	launcher = vdata.get("launcher", false)
@@ -726,7 +726,7 @@ func _work_sponson(sl: Dictionary, dt: float, now: float) -> void:
 		t = null  # dead, or the hull has turned away from him
 		sl.target = null
 		sl.burst_left = 0
-	var want: float = SPONSON_REST * sl.sponson
+	var want: float = sl.rest * sl.sponson
 	if t != null:
 		var at: Vector2 = position + (sl.mount as Vector2).rotated(facing)
 		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -SPONSON_ARC, SPONSON_ARC)

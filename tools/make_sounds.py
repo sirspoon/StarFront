@@ -529,6 +529,23 @@ def smoke_pop(rng):
     return finish(reverb(x, 0.7, 0.15, rng, bright=5000), peak=0.75, fade=0.5)
 
 
+def shield_zap(rng):
+    """A shot landing on a forcefield: a snap, then a harsh electric buzz that stutters and dies away."""
+    dur = 0.6
+    n = int(dur * SR)
+    t = T(dur)
+    hum = 100.0 * (1.0 + rng.uniform(-0.06, 0.06))
+    wob = 2 * np.pi * np.cumsum(hum * (1.0 + 0.02 * np.sin(2 * np.pi * 13 * t))) / SR
+    buzz = sum(np.sin(k * wob + rng.uniform(0, 6.28)) / k ** 0.6 for k in range(1, 28))
+    buzz = np.tanh(buzz * 0.9)
+    gate = np.repeat(rng.uniform(0.25, 1.0, 64), n // 64 + 1)[:n]  # arcs catching and breaking
+    gate = np.convolve(gate, np.ones(120) / 120, mode="same")
+    fizz = filt(noise(n, rng), lo=2500, hi=9000) * np.abs(np.sin(wob)) ** 6
+    body = (filt(buzz, lo=160, hi=5200) * 0.7 + fizz * 0.9) * gate * env(n, 0.004, 0.16)
+    snap = filt(noise(n, rng), lo=1200) * env(n, 0.0005, 0.008) * 0.8
+    return finish(reverb(body + snap, 0.4, 0.1, rng, bright=6000), peak=0.75, fade=0.15)
+
+
 # ---------------------------------------------------------------- make them all
 
 def main():
@@ -545,6 +562,7 @@ def main():
         "ricochet": (4, ricochet),
         "ricochet_bullet": (4, ricochet_bullet),
         "clang": (2, clang),
+        "shield_zap": (3, shield_zap),
         "collapse": (2, collapse),
         "lance": (2, lance),
         "engine": (1, engine),

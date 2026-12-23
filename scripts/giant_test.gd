@@ -199,7 +199,7 @@ static func gallery(m: Node) -> void:
 		v.turret_angle = [0.0, -0.6, 0.5, 0.0][i]
 		if i == 0:
 			v.shield.take(GameData.WEAPONS.ruin_cannon, Vector2(-60, -400))
-			v.shield._blows[0][1] = 0.18
+			v.shield._blows[0][1] = 0.07
 		elif i == 1:
 			for p in v.parts.parts:
 				p.hp = 0.0 if p.id in ["track_l", "turret", "gun_fr"] else p.hp

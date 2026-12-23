@@ -451,6 +451,7 @@ def materials(faction="legion", phase=0.0, burn=0.0, track_y=14.44, track_hw=4.5
         "lens": {"pattern": "lens", "col": (0.2, 0.3, 0.32), "shine": 0.3},
         "lamp": {"pattern": "lens", "col": (0.95, 0.92, 0.72), "emit": 0.2, "shine": 1.0},
         "glow": {"pattern": "glow", "col": (1.0, 0.5, 0.2), "emit": 0.45},
+        "shield_glow": {"pattern": "glow", "col": (0.12, 0.42, 0.95), "emit": 0.4},
         "exhaust_glow": {"pattern": "glow", "col": (0.75, 0.3, 0.1), "emit": 0.35},
         "vent_glow": {"pattern": "glow", "col": (0.85, 0.32, 0.08), "emit": 0.4},
         "red_glow": {"pattern": "glow", "col": (1.0, 0.22, 0.1), "emit": 0.6},

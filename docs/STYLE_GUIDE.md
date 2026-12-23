@@ -44,8 +44,8 @@ Small orders of warrior-monks in heavy powered armour, each bound to a lifelong 
 All tracked, heavy and old: riveted plates, patched armour, smoke and soot.
 - **Drudge Carrier (Legion):** a boxy olive troop carrier with roof hatches, a rear ramp, a pintle
   stubber and the sunburst on its nose. Carries a full conscript squad.
-- **Goliath (Legion):** a stepped green fortress on two long track units, firing galleries down both sides, an octagonal
-  turret with one great cannon on top, twin stubbers on the corners and glowing amber shield pylons. The biggest thing on the field.
+- **Goliath (Legion):** a stepped green fortress on two long track units, firing galleries down both sides, a tall keep at the
+  front with an octagonal turret and one great cannon reaching out past the nose, twin stubbers standing out from the sides, and an electric blue shield. The biggest thing on the field.
 - **Vigil Tank (Legion):** a slab-sided battle tank with an octagonal turret, a long siege cannon
   with a muzzle brake, a twin stubber in a sponson on each flank, glowing exhausts at the back.
 - **Pilgrim Carrier (Sworn):** deep red with bone trim, a pointed bone-coloured prow, an oath scroll
