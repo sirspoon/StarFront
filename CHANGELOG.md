@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.23 (2026-12-23)
+- Menus fit the screen. Options, What's new and the Muster list now scroll between a fixed title and
+  fixed buttons, so Apply, Cancel and Close are always in view (on a phone Options ran off the top and
+  bottom, and What's new couldn't be scrolled or reached its Close button).
+- Swipes scroll from anywhere, on buttons and switches too, without pressing them; lists come to rest on
+  whole rows, with a wider scroll bar. (`scripts/menu_scroll.gd`)
+- Options: map detail, battlefield and lighting are buttons side by side instead of drop-down lists.
+- The battle's bars no longer show behind the title screen, and Esc closes Options or What's new first.
+- Test aid: `tools/web_touch_test.js` takes an address ending as a second argument (`'?bake=0'`: ready in seconds).
+
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about
   3,600 of the 4,300 draw calls with the whole town in view); each roof is now painted once into an

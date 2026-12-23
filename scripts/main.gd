@@ -2547,6 +2547,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if k == KEY_SPACE and started and not over and not deploying:
 			paused = not paused
 			hud.sync_touch("Pause", paused)
+		elif k == KEY_ESCAPE and hud.close_top_menu():
+			pass
 		elif k == KEY_ESCAPE and started and not over:
 			hud.toggle_battle_menu()
 		elif k == KEY_F1:
