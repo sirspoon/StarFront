@@ -10,6 +10,7 @@ extends Node2D
 ##   yellow - rubble and craters: some cover
 ##   olive  - bushes (hide a still man) and hedges (block sight)
 ##   red    - barbed wire: no cover, very slow to cross
+##   orange - molten ground: burns men until it cools
 ## Collapsed walls are left uncoloured: they're gone.
 
 const C := BattleMap.CELL
@@ -25,6 +26,7 @@ func setup(m: Node) -> void:
 	map = m.map
 	z_index = 9
 	map.cells_changed.connect(func(_c): queue_redraw())
+	map.cells_changed_heat.connect(queue_redraw)
 
 
 func wanted() -> bool:
@@ -54,6 +56,8 @@ func _draw() -> void:
 		for x in range(maxi(window.position.x, 0), mini(window.end.x, BattleMap.W)):
 			var c := Vector2i(x, y)
 			var r := Rect2(Vector2(c) * C, Vector2(C, C))
+			if map.is_hot(c) and map.walkable(c):
+				draw_rect(r, Color(1.0, 0.45, 0.1, 0.4))
 			match map.get_t(c):
 				BattleMap.T.LOW:
 					draw_rect(r.grow(-1), Color(0.3, 1.0, 0.35, 0.38))

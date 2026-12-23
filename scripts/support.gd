@@ -4,8 +4,9 @@ extends Node2D
 ## - the Legion's Kestrel gunship: a strafing run straight down the line a few seconds after
 ##   the call, cannon fire and rockets raking it (5 a battle, 60 s apart);
 ## - the Sworn's Oathfall bombardment: ten seconds after the call, a row of tungsten rods from
-##   orbit lands along the line, each a huge blast that leaves a molten scar, cooling over the
-##   next minute to black glass that stays (3 a battle, 90 s apart).
+##   orbit lands along the line, each a huge blast that leaves a molten scar (3 a battle, 90 s apart).
+##   For 20 s the scar burns any man on it, of either side: men get off it, and paths go round
+##   it (`BattleMap.hot`). Then it cools to black glass that stays. Vehicles can cross it.
 ## Both hit whoever is there, friend or foe. The computer calls them on knots of the enemy,
 ## clear of its own men. Strikes on the way are marked on the map for both sides.
 ## A strike is dozens of blasts in a second or so, so they share: one light runs along the line
@@ -20,7 +21,10 @@ const KINDS := {
 		"rods": 8, "rod": {"blast": 46.0, "dmg": 4, "ap": 0.95, "pen": 10, "vdmg": 8, "wall": 220.0, "supp": 70.0}},
 }
 const GUNSHIP_SPEED := 340.0
-const COOLING := 55.0  # seconds a scar takes to go cold
+const HOT := 20.0      # seconds a scar burns men who stand on it
+const COOLING := 34.0  # ...and until the last dull glow has gone
+const HOT_REACH := 28.0  # how far from its middle line it burns
+const BURN := 0.17     # the chance of a wound each half second on fresh molten ground (armour helps some)
 const ROD_FALL := 0.25  # seconds a rod is seen streaking straight down before it hits
 
 var main: Node
@@ -39,6 +43,9 @@ var glow_lights: Array = []         # per team: the glow over its latest scar
 var glow_t := [99.0, 99.0]          # and how long that has been cooling
 var crust: Scars
 var glow: Scars
+var burn_t := 0.0
+var burnt := [0, 0]                 # test aid: men killed by the molten ground each side made
+var reroute: Array = []             # men still to look for a way round new molten ground
 
 
 var sky: SkyLayer
@@ -64,7 +71,7 @@ class Scars:
 
 	func _draw() -> void:
 		for mo in sup.molten:
-			var heat := pow(clampf(1.0 - float(mo.t) / COOLING, 0.0, 1.0), 1.3)
+			var heat := sup.heat_shown(mo.t)
 			if hot and heat <= 0.0:
 				continue
 			var size := Vector2(mo.len + WIDE, WIDE) * float(mo.scale)  # (half its width of room past each end)
@@ -251,6 +258,7 @@ func _process(dt: float) -> void:
 	if cooling and crust != null:
 		crust.queue_redraw()
 		glow.queue_redraw()
+	_burn(dt)
 	if warm > 4:
 		_fade_lights(dt)
 	ai_think -= dt
@@ -334,7 +342,74 @@ func _rod_lands(r: Dictionary) -> void:
 		molten.append(scar)
 	scar.len = p.distance_to(scar.a)
 	scar.t = 0.0
+	_heat_ground(scar, r.team)
 	glow_t[r.team] = 0.0
+
+
+# ---------------------------------------------------------------- molten ground
+
+## How brightly a scar glows t seconds after its last rod: bright while it burns, a dull red by
+## the time it's safe, then dark.
+func heat_shown(t: float) -> float:
+	if t < HOT:
+		return lerpf(1.0, 0.2, pow(t / HOT, 0.9))
+	return 0.2 * clampf(1.0 - (t - HOT) / (COOLING - HOT), 0.0, 1.0)
+
+
+## The cells under the scar, as far as the rods have landed, burn from now on.
+func _heat_ground(scar: Dictionary, team: int) -> void:
+	scar.team = team
+	var a: Vector2 = scar.a
+	var b: Vector2 = a + scar.dir * float(scar.len)
+	var r := Rect2(a, Vector2.ZERO).expand(b).grow(HOT_REACH)
+	var fresh: Array = []
+	var from := main.map.cell_of(r.position) as Vector2i
+	var to := main.map.cell_of(r.end) as Vector2i
+	for x in range(from.x, to.x + 1):
+		for y in range(from.y, to.y + 1):
+			var c := Vector2i(x, y)
+			var p: Vector2 = main.map.center_of(c)
+			if main.map.in_bounds(c) and Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) <= HOT_REACH:
+				if not main.map.hot.has(c):
+					fresh.append(c)
+				main.map.hot[c] = scar
+	if not fresh.is_empty():
+		main.map.refresh_heat(fresh)
+		reroute = main.soldiers.filter(func(s): return s.is_alive() and not s.is_vehicle)
+
+
+## Men on molten ground are burnt, less as it cools, and get off it; scars gone cold let go of
+## their ground. Vehicles' tracks and hulls keep it off their crews.
+func _burn(dt: float) -> void:
+	if main.map.hot.is_empty():
+		return
+	for i in mini(4, reroute.size()):  # a few a frame: a path takes a moment to find
+		var m: Soldier = reroute.pop_back()
+		if is_instance_valid(m) and m.is_alive():
+			m.avoid_heat()
+	burn_t -= dt
+	if burn_t > 0.0:
+		return
+	burn_t = 0.5
+	for s in main.soldiers:
+		if not s.is_alive() or s.is_vehicle or not s.on_hot_ground():
+			continue
+		var scar: Dictionary = main.map.hot[main.map.cell_of(s.position)]
+		if s.path_i >= s.path.size():
+			s.avoid_heat()
+		s.morale -= 2.0 * s.nerve
+		if randf() < BURN * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor)):
+			s.take_hit(1, null)
+			if not s.is_alive():
+				kills[scar.team] += 1
+				burnt[scar.team] += 1
+	for mo in molten:
+		if mo.t >= HOT and mo.has("team"):
+			mo.erase("team")
+			var cold: Array = main.map.hot.keys().filter(func(c): return is_same(main.map.hot[c], mo))
+			for c in cold:
+				main.map.hot.erase(c)
+			main.map.refresh_heat(cold)
 
 
 ## A strike's blast: men and walls (the usual burst), and vehicles caught in it (from above:

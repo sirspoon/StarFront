@@ -368,7 +368,7 @@ func take_aboard(s: Soldier) -> void:
 
 func _exit_point() -> Vector2:
 	var p := position - Vector2.from_angle(facing) * (length * 0.5 + 14.0)
-	return map.center_of(map.nearest_walkable(map.cell_of(p)))
+	return map.center_of(map.nearest_cool(p))
 
 
 func unload() -> void:

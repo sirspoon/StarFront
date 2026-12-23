@@ -43,6 +43,10 @@
 - The Sworn bombardment's molten ground redrawn: one ragged scar of broken slag plates, molten rock
   glowing in the cracks between them, cooling from yellow through red, from the edges inwards, to black
   crust that stays for the rest of the battle (`tools/make_molten.py` makes the pictures).
+- Molten ground is dangerous: for 20 seconds after the last rod it burns any man on it, of either side (worst while
+  it's fresh; armour helps), so a bombardment can be used to close off an area. Men caught on it run off it, even pinned
+  ones, and both sides' troops go round it unless the way round is very long. Men ordered onto it stop beside it.
+  Vehicles can cross it. Its glow now fades to a dull red by the time it's safe, and the Cover view shows it in orange.
 - Strikes' explosions billow (soft fire and dust) instead of being flat discs.
 - Test aid: `--perf-support` prints frame times before, during and after each kind of strike.
 

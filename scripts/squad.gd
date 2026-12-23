@@ -492,7 +492,7 @@ func line_positions(map: BattleMap, a: Vector2, b: Vector2, n: int, face: Vector
 		for dx in range(-1, 2):
 			for dy in range(-1, 2):
 				var c := c0 + Vector2i(dx, dy)
-				if not map.walkable(c) or map.get_t(c) == BattleMap.T.LOW or taken.has(c):
+				if not map.walkable(c) or map.get_t(c) == BattleMap.T.LOW or taken.has(c) or map.is_hot(c):
 					continue
 				var score := map.cell_cover_dir(c, face) * 3.0 - map.center_of(c).distance_to(p) * 0.06
 				if score > best_score:
@@ -590,7 +590,7 @@ func think(main: Node, dt: float) -> void:
 		for dx in range(-2, 3):
 			for dy in range(-2, 3):
 				var n := cell + Vector2i(dx, dy)
-				if not map.walkable(n) or map.get_t(n) == BattleMap.T.LOW:
+				if not map.walkable(n) or map.get_t(n) == BattleMap.T.LOW or map.is_hot(n):
 					continue
 				var p := map.center_of(n)
 				var crowded := false
@@ -668,7 +668,7 @@ func pick_slots(map: BattleMap, pos: Vector2, n: int, dir := Vector2.ZERO, open_
 		for dy in range(-4, 5):
 			var c := c0 + Vector2i(dx, dy)
 			var d := Vector2(dx, dy).length()
-			if d > 4.5 or not map.walkable(c) or map.get_t(c) == BattleMap.T.LOW:
+			if d > 4.5 or not map.walkable(c) or map.get_t(c) == BattleMap.T.LOW or map.is_hot(c):
 				continue
 			var score := map.cell_cover_dir(c, dir) * 4.0 - d * 0.6 + randf() * 0.3
 			if open_sky and map.roof_at(c) > 0.0:

@@ -147,6 +147,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   the rods down with the camera on them and prints frame times before, during and after each. Runs vary: compare several.
 - Molten ground: `python3 tools/make_molten.py [preview.png]` (needs numpy, scipy, pillow) makes `sprites/molten*.png`
   (crust, normal map, and the heat map read by `scripts/molten_glow.gdshader`).
+  It burns men of either side for `Support.HOT` seconds: `BattleMap.hot` holds its cells, which paths, cover spots and
+  destinations avoid (`Soldier.avoid_heat`). `--test-molten` (with `--autotest`, headless is fine) lays a scar in front of
+  one squad and under another and prints who stood on it, who got off, and that paths go straight again once it's cold.
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).

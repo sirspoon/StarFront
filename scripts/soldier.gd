@@ -228,6 +228,8 @@ func exposed_pos() -> Vector2:
 func go_to(p: Vector2, run: bool) -> void:
 	if not is_alive() or state == State.ROUTING:
 		return
+	if map.is_hot(map.cell_of(p)):
+		p = map.center_of(map.nearest_cool(p))  # not onto molten ground: beside it
 	path = map.find_path(position, p)
 	path_i = 0
 	running = run
@@ -241,6 +243,29 @@ func go_to(p: Vector2, run: bool) -> void:
 func halt() -> void:
 	path = PackedVector2Array()
 	path_i = 0
+
+
+## Standing on molten ground? Then he gets off it, whatever he was told, and doesn't crawl.
+func on_hot_ground() -> bool:
+	return not map.hot.is_empty() and map.is_hot(map.cell_of(position))
+
+
+## Molten ground: if he's stopped on it he runs to the nearest cool spot; if his way leads
+## across it he looks for a way round.
+func avoid_heat() -> void:
+	if path_i >= path.size():
+		if on_hot_ground() and state != State.ROUTING:
+			path = map.find_path(position, map.center_of(map.nearest_cool(position)))
+			path_i = 0
+		return
+	for i in range(path_i, path.size()):
+		if map.is_hot(map.cell_of(path[i])):
+			var end := path[path.size() - 1]
+			if map.is_hot(map.cell_of(end)):
+				end = map.center_of(map.nearest_cool(end))
+			path = map.find_path(position, end)
+			path_i = 0
+			return
 
 
 # ---------------------------------------------------------------- simulation
@@ -279,7 +304,7 @@ func tick(dt: float, now: float) -> void:
 			_follow_path(dt, true)
 		State.PINNED:
 			# pinned men with orders crawl after the squad, unless the fire is too heavy
-			if path_i < path.size() and suppression < 85.0:
+			if path_i < path.size() and (suppression < 85.0 or on_hot_ground()):
 				_follow_path(dt, false)
 			else:
 				moving = false
@@ -457,6 +482,9 @@ const MORTAR_PACK := 10.0
 
 
 func _follow_path(dt: float, fleeing: bool) -> void:
+	var scorched := on_hot_ground()
+	if scorched:
+		mortar_set = 0.0  # no time to pack it up: he grabs it and goes
 	if mortar and not fleeing and mortar_set > 0.0 and path_i < path.size():
 		moving = false
 		mortar_set = maxf(0.0, mortar_set - dt / MORTAR_PACK)
@@ -470,22 +498,24 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 			visible = false
 			main.on_fled(self)
 		return
-	if in_melee and not fleeing and not (running and squad.running):
+	if in_melee and not fleeing and not scorched and not (running and squad.running):
 		moving = false  # locked in a fight: he can't just walk off
 		return
 	var target := path[path_i]
 	var to := target - position
-	if wait_for_squad and not fleeing:
+	if wait_for_squad and not fleeing and not scorched:
 		moving = false
 		return
 	var spd := speed * map.speed_mult(position)
-	if state == State.PINNED:
+	if scorched:
+		spd *= 1.7  # nobody walks, or crawls, across molten ground
+	elif state == State.PINNED:
 		spd *= 0.25  # crawling under fire
 	elif squad.prone and not fleeing:
 		spd *= 0.35  # crawling
 	elif running:
 		spd *= 1.7
-	if suppression > 40.0:
+	if suppression > 40.0 and not scorched:
 		spd *= 0.6
 	var step := spd * dt
 	var dist := to.length()

@@ -194,6 +194,8 @@ func _ready() -> void:
 			_test_support()
 		if "--perf-support" in args:
 			_perf_support()
+		if "--test-molten" in args:
+			_test_molten()
 		if "--test-mortar" in args:
 			_test_mortar()
 		if "--test-pace" in args:
@@ -362,6 +364,69 @@ func _test_support() -> void:
 
 
 var support_test_at = null
+
+
+## Test aid: molten ground between a squad of each side and where it's told to go, with nobody
+## fighting. Prints who crosses or stands on it, that a man left on it gets off, that a squad
+## ordered onto it stops beside it, and that the way is straight again once it has cooled.
+func _test_molten() -> void:
+	for s in soldiers:
+		s.cooldown = 9999.0
+		s.melee_cd = 9999.0
+	for sq in squads:
+		sq.no_ai = true
+	support.left = [0, 0]
+	await get_tree().create_timer(1.0).timeout
+	var walkers: Array = []
+	for t in 2:
+		walkers.append(squads.filter(func(q): return q.team == t and q.vehicle() == null and not q.has_mortars() and q.alive().size() > 3)[0])
+	var at := Vector2(420, 800)  # the most open stretch of ground
+	var fewest := 9999
+	for x in range(240, 2300, 40):
+		for y in range(260, 1340, 40):
+			var blocked := 0
+			for dx in range(-8, 9):
+				for dy in range(-12, 13):
+					blocked += 0 if map.get_t(map.cell_of(Vector2(x, y)) + Vector2i(dx, dy)) == BattleMap.T.OPEN else 1
+			if blocked < fewest:
+				fewest = blocked
+				at = Vector2(x, y)
+	var scar := {"a": at - Vector2(0, 90), "dir": Vector2.DOWN, "len": 180.0, "t": 0.0, "from": 0.0, "scale": 1.0}
+	for k in 2:
+		var i := 0
+		for m in walkers[k].members:
+			m.halt()
+			m.position = at + Vector2(-110 if k == 0 else 0, -30 + 12 * i)  # one squad beside it, one on it
+			i += 1
+	var direct: int = map.find_path(at + Vector2(-110, 0), at + Vector2(110, 0)).size()
+	walkers[0].order_move(map, at + Vector2(110, 0), false)
+	support.molten.append(scar)
+	support._heat_ground(scar, 1)
+	print("molten test: %d cells hot, straight path %d cells, now %d" % [map.hot.size(), direct,
+			map.find_path(at + Vector2(-110, 0), at + Vector2(110, 0)).size()])
+	var t0 := time
+	var stood := [0.0, 0.0]
+	var off := -1.0
+	var last := time
+	while time - t0 < 14.0:
+		await get_tree().process_frame
+		for k in 2:
+			for m in walkers[k].members:
+				if m.is_alive() and m.on_hot_ground():
+					stood[k] += time - last
+		if off < 0.0 and not walkers[1].members.any(func(m): return m.is_alive() and m.on_hot_ground()):
+			off = time - t0
+		last = time
+	print("molten test: squad with it in the way spent %.1f man-seconds on it, all %d of %d alive, %.0f from the goal" % [stood[0],
+			walkers[0].alive().size(), walkers[0].members.size(), walkers[0].center().distance_to(at + Vector2(110, 0))])
+	print("molten test: squad caught on it was off after %.1f s, %d of %d alive" % [off, walkers[1].alive().size(), walkers[1].members.size()])
+	walkers[0].order_move(map, at, false)
+	print("molten test: ordered onto it: %d men sent onto hot ground" % walkers[0].members.filter(func(m): return m.is_alive() and m.path.size() > 0 and map.is_hot(map.cell_of(m.path[m.path.size() - 1]))).size())
+	while time - t0 < support.HOT + 1.0:
+		await get_tree().process_frame
+	print("molten test: after %.0f s: %d cells hot, path %d cells" % [time - t0, map.hot.size(),
+			map.find_path(at + Vector2(-110, 0), at + Vector2(110, 0)).size()])
+	get_tree().quit()
 
 
 ## Test aid: the player's mortar team: a fire mission (HE) at a spot ahead, then smoke.
@@ -2425,8 +2490,9 @@ func _end(winner: int, reason: String) -> void:
 		print("KILLS " + JSON.stringify(kill_sources))
 		print("AI spread=[%d, %d] flank_share=[%d%%, %d%%]" % [ai_spread[0][0] / maxi(ai_spread[0][1], 1), ai_spread[1][0] / maxi(ai_spread[1][1], 1),
 				100 * flank_shots[0] / maxi(shots[0], 1), 100 * flank_shots[1] / maxi(shots[1], 1)])
-		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too)" % [support.info(0).uses - support.left[0],
-				support.info(1).uses - support.left[1], support.kills[0], support.kills[1]])
+		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too), burnt [%d, %d]" % [support.info(0).uses - support.left[0],
+				support.info(1).uses - support.left[1], support.kills[0], support.kills[1],
+				support.burnt[0], support.burnt[1]])
 		get_tree().quit()
 		return
 	var head := "DRAW"
