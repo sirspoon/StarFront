@@ -59,6 +59,7 @@ var objective_owner := -1
 var hold_streak := 0.0
 var started := false
 var over := false
+var record := BattleRecord.new()  # what each unit has done, for the summary at the end
 var paused := false
 var autotest := false
 var dragging := false
@@ -177,8 +178,13 @@ func _ready() -> void:
 		_web_mass.call_deferred()
 	if autotest:
 		battle_length = 1800.0  # test battles still end
+		for a in args:
+			if a.begins_with("--end-at="):
+				battle_length = float(a.trim_prefix("--end-at="))
 		print("StarFront autotest, seed %d" % seed_value)
 		start_battle("sworn" if "--side=sworn" in args else "legion")
+		if "--shot-end" in args:
+			RenderingServer.render_loop_enabled = false  # nothing to see until it's over: much quicker
 		if "--demo-damage" in args:
 			_demo_damage()
 		if "--perf-blast" in args:
@@ -1798,7 +1804,7 @@ func _process(dt: float) -> void:
 	_update_burning(dt)
 	_update_objective(dt)
 	_check_end()
-	if shot_path != "" and time >= shot_time and (not "--shot-melee" in OS.get_cmdline_user_args() or _melee_spot() != null) \
+	if shot_path != "" and time >= shot_time and not "--shot-end" in OS.get_cmdline_user_args() and (not "--shot-melee" in OS.get_cmdline_user_args() or _melee_spot() != null) \
 			and (not "--shot-heavy" in OS.get_cmdline_user_args() or _heavy_spot() != null) \
 			and (not "--shot-peek" in OS.get_cmdline_user_args() or _peek_spot() != null) \
 			and (not "--shot-beam" in OS.get_cmdline_user_args() or _beam_frames() > 6) \
@@ -2795,9 +2801,12 @@ func on_fled(s: Soldier) -> void:
 
 func _update_objective(dt: float) -> void:
 	var count := [0, 0]
+	var there := {}
 	for s in soldiers:
 		if s.is_effective() and not s.is_vehicle and map.objective_rect.has_point(s.position):
 			count[s.team] += 1
+			there[s.squad] = true
+	record.held(there, dt)
 	var holder := objective_owner
 	if count[0] > 0 and count[1] == 0:
 		holder = 0
@@ -2846,7 +2855,7 @@ func _end(winner: int, reason: String) -> void:
 	var fled := [0, 0]
 	var vlost := [0, 0]
 	for s in soldiers:
-		if s.is_alive():
+		if s.is_alive() or s.state == Soldier.State.EMBARKED:
 			left[s.team] += 1
 		elif s.state == Soldier.State.DEAD:
 			dead[s.team] += 1
@@ -2869,15 +2878,69 @@ func _end(winner: int, reason: String) -> void:
 		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too), burnt [%d, %d]" % [support.info(0).uses - support.left[0],
 				support.info(1).uses - support.left[1], support.kills[0], support.kills[1],
 				support.burnt[0], support.burnt[1]])
-		get_tree().quit()
-		return
+		record.report(squads)
+		if not "--shot-end" in OS.get_cmdline_user_args():
+			get_tree().quit()
+			return
 	var head := "DRAW"
 	if winner >= 0:
 		head = "VICTORY" if winner == player_team else "DEFEAT"
 		if spectate:
 			head = "%s WIN" % GameData.FACTIONS[factions[winner]].name.to_upper()
-	hud.show_end("%s\n%s\nSurvivors: yours %d of %d, enemy %d of %d" % [head, reason,
-			left[player_team], start_counts[player_team], left[1 - player_team], start_counts[1 - player_team]])
+	hud.show_end(head, reason)
+	if "--shot-end" in OS.get_cmdline_user_args():
+		_shot_end()
+
+
+## Test aid: screenshots of the summary: --shot's file, then (with _2 to _5 added) after a swipe up
+## the list, the enemy's side, the battlefield with the summary put away, and the summary back again.
+func _shot_end() -> void:
+	RenderingServer.render_loop_enabled = true
+	var sum: BattleSummary = hud.end_panel
+	var shoot := func(n: String) -> void:
+		await get_tree().create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.get_basename() + n + ".png")
+	await shoot.call("")
+	var screen := get_viewport().get_visible_rect()
+	var to_window := get_viewport().get_screen_transform()  # (events come in window pixels)
+	if touch_mode:
+		Input.emulate_touch_from_mouse = true  # so the list takes this for a touch screen
+	var mouse := func(p: Vector2, down: bool, move := Vector2.ZERO) -> void:
+		var e: InputEventMouse
+		if move != Vector2.ZERO:
+			e = InputEventMouseMotion.new()
+			e.relative = move
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		else:
+			e = InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+		e.position = p
+		e.global_position = p
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+	if touch_mode:
+		var at := to_window * sum.scroll.get_global_rect().get_center()
+		await mouse.call(at, true)
+		for k in 12:
+			await mouse.call(at - Vector2(0, 14 * (k + 1)), true, Vector2(0, -14))
+		await mouse.call(at - Vector2(0, 168), false)
+	else:
+		sum.scroll.scroll_vertical = 200
+	await shoot.call("_2")
+	print("summary: panel %s on a screen %s, list %d of %d tall, scrolled to %d" % [sum.get_global_rect(), screen.size,
+			sum.scroll.size.y, sum.scroll.rows.size.y, sum.scroll.scroll_vertical])
+	for what in [["Enemy", "_3"], ["Look at", "_4"], ["Battle summary", "_5"]]:
+		var b: Button = hud.root.find_children("*", "Button", true, false).filter(func(x): return x.text.begins_with(what[0]) and x.is_visible_in_tree())[0]
+		var c := to_window * b.get_global_rect().get_center()
+		await mouse.call(c, false, Vector2(1, 0))
+		await mouse.call(c, true)
+		await mouse.call(c, false)
+		await shoot.call(what[1])
+		print("summary: pressed %s: summary showing=%s, covers the map=%s" % [b.text, sum.visible, hud.is_over_ui(screen.get_center())])
+	get_tree().quit()
 
 
 # ---------------------------------------------------------------- deployment

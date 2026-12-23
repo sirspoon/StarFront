@@ -217,6 +217,20 @@ func _badge(c: Vector2, cell: String, px: float) -> void:
 	_stamp(cell, c, Vector2.ONE * 21.0 * px, Color(MARK, fade))
 
 
+## One unit's insignia drawn on a panel (the summary after the battle).
+func draw_mark(on_to: Control, sq: Squad, c: Vector2, s: float, alpha: float) -> void:
+	var side := "sworn_" if sq.faction == "sworn" else "legion_"
+	var put := func(cell: String, at: Vector2, size: float, col: Color) -> void:
+		var i := CELLS.find(cell)
+		on_to.draw_texture_rect_region(SHEET, Rect2(at - Vector2.ONE * size * 0.5, Vector2.ONE * size),
+				Rect2(i % COLS * CELL, i / COLS * CELL, CELL, CELL).grow(-0.5), Color(col, alpha))
+	put.call(side + "edge", c, s, DARK)
+	put.call(side + "rim", c, s, OWN if sq.team == main.player_team else ENEMY)
+	put.call(side + "field", c, s, Color(GameData.FACTIONS[sq.faction].coat).darkened(0.35))
+	var arched := sq.faction == "sworn"
+	put.call(_mark(sq), c + Vector2(0, s * 0.05 if arched else 0.0), s * (0.8 if arched else 1.0), MARK)
+
+
 ## The unit whose insignia is under a map point (the man nearest it), or null.
 func unit_at(p: Vector2, team: int) -> Soldier:
 	if not shown:

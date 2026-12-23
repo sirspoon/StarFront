@@ -322,6 +322,7 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 			_mark_hit(from_pos, false)  # a gouge where it glanced off
 		return false
 	var before := float(hp) / max_hp
+	main.record.harm(self, minf(float(w.get("vdmg", w.dmg)), hp), from)
 	hp -= float(w.get("vdmg", w.dmg))  # (may be a fraction)
 	shaken = maxf(shaken, 2.5)
 	_mark_hit(from_pos, true)
@@ -369,6 +370,7 @@ func _destroy(from: Soldier) -> void:
 	moving = false
 	if engine_sound != null:
 		engine_sound.stop()
+	main.record.killed(self, from)
 	main.on_vehicle_destroyed(self, from)
 	# passengers scramble out; some don't make it
 	var out := passengers.duplicate()
