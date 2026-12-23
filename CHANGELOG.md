@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.30 (2026-12-23)
+- The Sworn's orbital bombardment follows the path you draw with your finger or the mouse, bends and all, instead of a
+  straight line between its two ends. The rods land evenly spaced along it, and the molten ground is one scar bent the same way,
+  which burns men and is avoided only where it really lies. It reaches as far as before (380), measured along the path.
+- The path is shown as it will land while you draw it: a finger's shake is smoothed out, sharp corners are rounded a
+  little, and a nearly straight line is made straight. The gunship still flies straight from one end to the other.
+- Putting a second finger down while drawing cancels the line (Support stays pressed, so you can draw it again).
+- Test aids: `--test-strike-path` and `--demo-bend`.
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.

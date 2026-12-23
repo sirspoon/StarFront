@@ -26,6 +26,7 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
 - **Airstrikes (v1.24)**: share one moving light and one glow per side instead of a light per blast; roofs repaint once
   the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); the molten scar is a baked
   strip plus a glow shader. It burns men on it for 20 s, and everyone routes round it (`Support._burn`, `BattleMap.hot`).
+  The bombardment follows the drawn path, bends and all (v1.30, `StrikePath`).
 
 ## Key findings
 - In GL Compatibility only rectangles batch: every circle, thick line or polygon is its own draw call, so

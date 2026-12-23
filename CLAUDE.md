@@ -174,6 +174,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   one squad and under another and prints who stood on it, who got off, and that paths go straight again once it's cold.
   `--demo-molten` (with `--shot-at=x,y --shot-zoom=3 --shot-nohud`) lays one down at 2.5 s with the camera on it; add Godot's
   `--write-movie dir/f.png` (before the `--`) to see it flow, bubble and shimmer. The shimmer (`Support.Haze`) copies the screen, so phones go without.
+- Strikes follow a `StrikePath` (`scripts/strike_path.gd`), made from the track the player draws; the molten scar is a strip of triangles
+  bent along it (`StrikePath.strip`). `--test-strike-path` (with `--autotest --side=sworn --no-enemy`, under xvfb) draws tracks with
+  mouse and touch events and prints whether the strike follows them; `--demo-bend` (with `--demo-molten`) lays an S-shaped scar.
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).

@@ -93,16 +93,12 @@ func _draw() -> void:
 		var zz: float = 1.0 / main.camera.zoom.x
 		draw_dashed_line(Vector2(dz.end.x, 0), Vector2(dz.end.x, dz.end.y), Color(0.55, 0.95, 0.55, 0.7), 3.0 * zz, 16.0 * zz)
 	if main.support_drag:
-		# the strike's line as it's drawn, clipped to the longest allowed
-		var sa: Vector2 = main.support_a
-		var sb: Vector2 = main.pointer_world
-		var mx: float = main.support.info(main.player_team).max_len
-		if sa.distance_to(sb) > mx:
-			sb = sa + (sb - sa).normalized() * mx
+		# where the strike will go, as it's drawn: no further than it can reach
+		var path: StrikePath = main.support.path_for(main.player_team, main.support_track)
 		var zz: float = 1.0 / main.camera.zoom.x
-		draw_line(sa, sb, Color(1.0, 0.35, 0.2, 0.85), 4.0 * zz)
-		draw_arc(sa, 9.0 * zz, 0, TAU, 18, Color(1.0, 0.35, 0.2, 0.9), 2.0 * zz)
-		draw_arc(sb, 9.0 * zz, 0, TAU, 18, Color(1.0, 0.35, 0.2, 0.9), 2.0 * zz)
+		path.draw_on(self, Color(1.0, 0.35, 0.2, 0.85), 4.0 * zz)
+		for e in [path.at(0.0), path.at(path.length)]:
+			draw_arc(e, 9.0 * zz, 0, TAU, 18, Color(1.0, 0.35, 0.2, 0.9), 2.0 * zz)
 	if main.t_mode == "face":
 		var fa: Vector2 = main.face_anchor
 		var fb: Vector2 = main.pointer_world

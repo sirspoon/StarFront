@@ -229,7 +229,7 @@ const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (fas
 		"Grenade": "Then tap a spot: infantry throw frags at men, tank-breakers at armour, smoke on open ground; carriers fire a salvo of the loaded round",
 		"Target": "Then tap a spot: the mortars shell it (no sight needed). Halt or a move order ends the mission",
 		"Unload": "Passengers get out", "Face": "Then drag: which way the squad faces", "Halt": "Stop and forget orders",
-		"Support": "Call in support from above: press, then draw a line on the map. Hits everyone on the line",
+		"Support": "Call in support from above: press, then draw a line on the map (the bombardment follows its bends). Hits everyone on the line",
 		"Cover": "Show where the cover is", "Outlines": "Outlines round troops: yours white, selected green, enemies in sight red", "Squads": "Show the squad list", "Pause": "Pause (orders still work)", "Menu": "Restart, options, controls"}
 
 

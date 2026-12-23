@@ -19,8 +19,8 @@ var mortars: Mortars
 var target_mode := false  # the Target button: the next tap gives the mortars a fire mission
 var support: Support
 var support_mode := false  # the Support button: the next drag draws the strike's line
-var support_drag := false  # drawing it now (from support_a to the pointer)
-var support_a := Vector2.ZERO
+var support_drag := false  # drawing it now
+var support_track := PackedVector2Array()  # where the mouse or finger has been since it was pressed
 var grenade_mode := false
 var cover_mode := false   # the Cover view (C): colours the ground by the cover it gives
 var cover_view: CoverView  # the next click / tap picks where to throw grenades
@@ -200,6 +200,8 @@ func _ready() -> void:
 			_perf_support()
 		if "--test-molten" in args:
 			_test_molten()
+		if "--test-strike-path" in args:
+			_test_strike_path()
 		if "--test-mortar" in args:
 			_test_mortar()
 		if "--test-pace" in args:
@@ -373,7 +375,7 @@ func _test_support() -> void:
 	support.wait[player_team] = 0.0
 	var e: Soldier = nearest_seen_enemy(player_team, map.objective_rect.get_center())
 	var c: Vector2 = e.position if e != null else map.objective_rect.get_center()
-	print("support test: %s" % support.call_strike(player_team, c - Vector2(0, 150), c + Vector2(0, 150)))
+	print("support test: %s" % support.call_strike(player_team, [c - Vector2(0, 150), c + Vector2(0, 150)]))
 	support_test_at = c
 
 
@@ -405,7 +407,8 @@ func _test_molten() -> void:
 			if blocked < fewest:
 				fewest = blocked
 				at = Vector2(x, y)
-	var scar := {"a": at - Vector2(0, 90), "dir": Vector2.DOWN, "len": 180.0, "t": 0.0, "from": 0.0, "scale": 1.0}
+	var scar := Support.new_scar(StrikePath.new([at - Vector2(0, 90), at + Vector2(0, 90)]))
+	scar.len = 180.0
 	for k in 2:
 		var i := 0
 		for m in walkers[k].members:
@@ -903,7 +906,93 @@ func _demo_molten() -> void:
 	hud.visible = not "--shot-nohud" in OS.get_cmdline_user_args()
 	camera.position = at  # (watched from the start, for --write-movie)
 	camera.zoom = Vector2(shot_zoom, shot_zoom)
-	support._drop_rods({"team": 1, "kind": "orbital", "a": at - Vector2(150, 0), "b": at + Vector2(150, 0)})
+	var track := PackedVector2Array([at - Vector2(150, 0), at + Vector2(150, 0)])
+	if "--demo-bend" in OS.get_cmdline_user_args():
+		track = _bent_track(at)
+	support._drop_rods({"team": 1, "kind": "orbital", "path": StrikePath.from_track(track, Support.KINDS.orbital.max_len, true)})
+
+
+## Test aid: an S with a tight turn in it, about 370 long, as a finger might draw it.
+func _bent_track(at: Vector2) -> PackedVector2Array:
+	var track := PackedVector2Array()
+	for i in 41:
+		var f := i / 40.0
+		track.append(at + Vector2(lerpf(-130.0, 130.0, f), -80.0 * sin(f * TAU)) + Vector2(2.0 * sin(i * 2.3), 2.0 * cos(i * 1.7)))
+	return track
+
+
+## Test aid (--test-strike-path, with --autotest, under xvfb): draws the strike's track with real mouse and then real touch
+## events, bent for both sides' support, and prints whether the strike follows it.
+func _test_strike_path() -> void:
+	Input.use_accumulated_input = false
+	support.ai_think = INF  # (nor does the computer call any)
+	camera.zoom = Vector2.ONE
+	camera.position = map.objective_rect.get_center()
+	await get_tree().create_timer(1.0).timeout
+	for touch in [false, true]:
+		for how in ["orbital", "gunship", "straight", "tap", "pinch"]:
+			touch_mode = touch
+			support.kind[player_team] = "gunship" if how == "gunship" else "orbital"
+			support.left[player_team] = 1
+			support.wait[player_team] = 0.0
+			support.strikes.clear()
+			support_mode = true
+			var want := _bent_track(camera.position)
+			if how == "straight":
+				want = PackedVector2Array([want[0], want[0].lerp(want[-1], 0.5) + Vector2(0, 3), want[-1]])
+			elif how == "tap":
+				want = PackedVector2Array([want[0]])
+			var to_screen := get_viewport().get_screen_transform() * get_viewport().get_canvas_transform()
+			for i in want.size():
+				var spot := to_screen * want[i]
+				if i == 0:
+					Input.parse_input_event(_press_event(touch, spot, true))
+				else:
+					var m: InputEvent = InputEventScreenDrag.new() if touch else InputEventMouseMotion.new()
+					m.position = spot
+					Input.parse_input_event(m)
+				await get_tree().process_frame
+			if how == "pinch":  # a second finger down: scrolls the map instead
+				if touch:
+					Input.parse_input_event(_press_event(true, Vector2(300, 300), true, 1))
+					await get_tree().process_frame
+					print("strike path test: touch, second finger: drawing=%s, strikes %d" % [support_drag, support.strikes.size()])
+					Input.parse_input_event(_press_event(true, Vector2(300, 300), false, 1))
+				Input.parse_input_event(_press_event(touch, to_screen * want[-1], false))
+				await get_tree().process_frame
+				if touch:
+					print("strike path test: ...after both lifted: strikes %d, still armed=%s" % [support.strikes.size(), support_mode])
+				continue
+			var shown: StrikePath = support.path_for(player_team, support_track)
+			Input.parse_input_event(_press_event(touch, to_screen * want[-1], false))
+			await get_tree().process_frame
+			if support.strikes.is_empty():
+				print("strike path test: %s, %s: NO STRIKE" % ["touch" if touch else "mouse", how])
+				continue
+			var path: StrikePath = support.strikes[0].path
+			var off := 0.0
+			for p in path.points:
+				var d := INF
+				for i in range(1, want.size()):
+					d = minf(d, Geometry2D.get_closest_point_to_segment(p, want[i - 1], want[i]).distance_to(p))
+				off = maxf(off, d if d < INF else 0.0)
+			print("strike path test: %s, %s: %d points, %.0f long, at most %.1f from the drawn track, as previewed=%s" % [
+					"touch" if touch else "mouse", how, path.points.size(), path.length, off, shown.points == path.points])
+	get_tree().quit()
+
+
+func _press_event(touch: bool, spot: Vector2, down: bool, finger := 0) -> InputEvent:
+	if touch:
+		var t := InputEventScreenTouch.new()
+		t.index = finger
+		t.position = spot
+		t.pressed = down
+		return t
+	var m := InputEventMouseButton.new()
+	m.button_index = MOUSE_BUTTON_LEFT
+	m.position = spot
+	m.pressed = down
+	return m
 
 
 ## Test aid: a flame jet every second at --shot-at (or the map centre), to look at the drawing.
@@ -2984,10 +3073,10 @@ func _unhandled_input(e: InputEvent) -> void:
 					return
 				if mb.pressed and support_mode:
 					support_drag = true
-					support_a = wp
-					pointer_world = wp
+					support_track = [_screen_to_world(mb.position)]
 				elif not mb.pressed and support_drag:
-					_order_support(support_a, wp)
+					_track_support(_screen_to_world(mb.position))
+					_order_support()
 				elif mb.pressed and target_mode:
 					_order_target(wp)
 				elif mb.pressed and grenade_mode:
@@ -3014,6 +3103,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if panning:
 			camera.position -= mm.relative / camera.zoom
 			_clamp_camera()
+		elif support_drag:
+			_track_support(_screen_to_world(mm.position))
 		elif right_held:
 			_right_motion(mm)
 	elif e is InputEventKey and e.is_pressed() and not e.is_echo():
@@ -3153,12 +3244,18 @@ func _plan(kind: String, a: Vector2, b: Vector2, final: bool, face_override := V
 
 
 ## The selected squads answer an order (only the Sworn have voices so far).
-## Call the side's support strike along a-b (the line drawn after pressing Support).
-func _order_support(a: Vector2, b: Vector2) -> void:
+## The mouse or finger drawing the strike's line has moved here.
+func _track_support(wp: Vector2) -> void:
+	if support_track[-1].distance_to(wp) > 2.0:
+		support_track.append(wp)
+
+
+## Call the side's support strike along the track drawn after pressing Support.
+func _order_support() -> void:
 	support_drag = false
 	support_mode = false
 	hud.sync_touch("Support", false)
-	var msg := support.call_strike(player_team, a, b)
+	var msg := support.call_strike(player_team, support_track)
 	if msg != "":
 		log_message("[color=#ffd070]%s[/color]" % msg)
 
@@ -3436,8 +3533,7 @@ func _touch_input(e: InputEvent) -> void:
 				if support_mode and started and not over:
 					t_mode = "support"
 					support_drag = true
-					support_a = _screen_to_world(st.position)
-					pointer_world = support_a
+					support_track = [_screen_to_world(st.position)]
 					return
 				# a second touch right after a tap close by: double tap, or tap-drag
 				var recent := st.position.distance_to(tap_screen) < 50.0 \
@@ -3450,6 +3546,7 @@ func _touch_input(e: InputEvent) -> void:
 			elif touches.size() == 2:
 				t_mode = "pinch"
 				rdragging = false
+				support_drag = false  # (Support stays pressed: draw it again)
 				_pinch_begin()
 		else:
 			if not touches.has(st.index):
@@ -3460,7 +3557,8 @@ func _touch_input(e: InputEvent) -> void:
 				var wp := _screen_to_world(st.position)
 				if t_mode == "support":
 					t_mode = ""
-					_order_support(support_a, wp)
+					_track_support(wp)
+					_order_support()
 					return
 				if t_mode == "line":
 					rdragging = false
@@ -3509,7 +3607,7 @@ func _touch_input(e: InputEvent) -> void:
 			_clamp_camera()
 			return
 		if t_mode == "support":
-			pointer_world = _screen_to_world(sd.position)
+			_track_support(_screen_to_world(sd.position))
 			return
 		if t_mode == "" and sd.position.distance_to(t_start) > 18.0:
 			t_mode = "pan"
