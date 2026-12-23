@@ -185,6 +185,12 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Strikes follow a `StrikePath` (`scripts/strike_path.gd`), made from the track the player draws; the molten scar is a strip of triangles
   bent along it (`StrikePath.strip`). `--test-strike-path` (with `--autotest --side=sworn --no-enemy`, under xvfb) draws tracks with
   mouse and touch events and prints whether the strike follows them; `--demo-bend` (with `--demo-molten`) lays an S-shaped scar.
+- Wheeled vehicles (`"wheels"` in `GameData.VEHICLES`: the turning circle's radius; only the Outrider so far) drive with
+  `scripts/wheels.gd`, not `Vehicle._drive`: they steer along the path and plan a manoeuvre (`_plan`) when that won't do. Their front
+  wheels are a picture of their own (`<kind>_wheel`, `bake.py outrider`), and the hull's leaves them out. `--test-wheels` (with
+  `--autotest --side=sworn`, headless) sends the buggies on 120 trips and prints how many were late, planned manoeuvres, last-resort
+  shuffles (should be about none) and any turning on the spot (`spun`, should be 0). `--demo-wheels` (add `--shot-zoom=3
+  --shot-nohud` and `--write-movie`) films them.
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).

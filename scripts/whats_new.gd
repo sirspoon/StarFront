@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEXT := """PROTOTYPE (before 1.0)
 - The orbital bombardment follows the path you draw, bends and all, and so does the molten ground it leaves
+- Outriders drive like wheeled buggies: they steer, swing round, back up and make three-point turns instead of spinning on the spot
 - A new battlefield, Cinder Ridge: rolling grassy hills with trench lines, bunkers and barbed wire (choose it in Options)
 - Hills hide what's behind them; troops higher up see further and shoot better downhill, and climbing is slower. The Cover view colours the ground by height
 - A summary after each battle shows how every unit did, on both sides

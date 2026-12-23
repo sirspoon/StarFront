@@ -20,6 +20,12 @@
   parries alike and mixed into the Sworn's edict blades.
 - A blade going home is now a swish and a heavy chop into armour; a blow caught on the other man's blade has its own sound,
   a short hard clack of steel with the edges grinding apart. Edict blades keep their electric crack, over the new chop.
+- Outriders drive like the wheeled buggies they are instead of spinning on the spot. The front wheels steer (you can see
+  them turn), the back ones follow, and they only turn while they roll.
+- To go somewhere behind them they swing round in a wide turn, back up if it's close, or make a three-point turn where there
+  isn't the room, and they slow down for tight bends. Tracked vehicles still turn on the spot.
+- In a spot too tight for any of that they shuffle round slowly, so they can't get trapped.
+- Test aids: `--test-wheels` and `--demo-wheels`.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
