@@ -39,6 +39,7 @@ var smokes: Array = []  # lingering smoke emitters [node, time left]
 var decals: Node2D
 var units_layer: Node2D
 var overlay: Node2D
+var insignias: Insignias
 var camera: Camera2D
 var hud: HUD
 var soldiers: Array[Soldier] = []
@@ -197,6 +198,8 @@ func _ready() -> void:
 			_test_mortar()
 		if "--test-pace" in args:
 			_test_pace()
+		if "--test-insignias" in args:
+			_test_insignias()
 		if "--test-grenades" in args:
 			_test_grenades()
 		if "--demo-flame" in args:
@@ -428,6 +431,34 @@ func _test_pace() -> void:
 		select_squad(inf[i], false)
 		out.append("%s=%s/%s run_toggle=%s" % [inf[i].name, pace_state(), hud.bar_icons.Pace.variant, run_toggle])
 	print("pace test: " + ";  ".join(out))
+
+
+## Test aid: zoom out 40 s into a battle and check that the insignias stand in for every living man,
+## that each can be clicked and boxed, and that zooming in brings the men back.
+func _test_insignias() -> void:
+	await get_tree().create_timer(40.0).timeout
+	paused = true
+	camera.zoom = Vector2(0.55, 0.55)
+	await get_tree().create_timer(1.5).timeout
+	var live := soldiers.filter(func(x): return x.is_alive())
+	var dead := soldiers.filter(func(x): return x.state == Soldier.State.DEAD)
+	print("insignia test: %d units marked; %d of %d living men hidden; %d of %d dead still drawn" % [insignias._at.size(),
+			live.filter(func(x): return x.modulate.a == 0.0).size(), live.size(), dead.filter(func(x): return x.modulate.a == 1.0).size(), dead.size()])
+	var clicked := 0
+	var boxed := 0
+	for sq in insignias._at:
+		var at: Vector2 = insignias._at[sq]
+		var hit := _soldier_at(at, sq.team)
+		clicked += int(hit != null and hit.squad == sq)
+		if sq.team == player_team:
+			_select(at - Vector2(9, 9), at + Vector2(9, 9), false)
+			boxed += int(sq.selected)
+	print("  clicking picks the right unit for %d; a small box round it selects %d of your %d" % [clicked, boxed,
+			insignias._at.keys().filter(func(q): return q.team == player_team).size()])
+	camera.zoom = Vector2(1.2, 1.2)
+	await get_tree().create_timer(1.0).timeout
+	print("  zoomed in: %d of %d living men drawn, %d insignias left" % [live.filter(func(x): return x.modulate.a == 1.0).size(), live.size(), insignias._at.size()])
+	get_tree().quit()
 
 
 func _test_grenades() -> void:
@@ -925,6 +956,10 @@ func _build_world(seed_value: int) -> void:
 	overlay.main = self
 	overlay.z_index = 10
 	add_child(overlay)
+	insignias = Insignias.new()
+	insignias.z_index = 11  # over the order markings, which would hide the marks
+	add_child(insignias)
+	insignias.setup(self)
 	cover_view = CoverView.new()
 	add_child(cover_view)
 	cover_view.setup(self)
@@ -1501,7 +1536,7 @@ func _take_shot() -> void:
 		cover_mode = true
 		hud.show_cover_key(true)
 	paused = true
-	for i in 3:
+	for i in 12 if insignias.on and shot_zoom < Insignias.ZOOM_OUT else 3:  # (zoomed out: time for the insignias to fade in)
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	print("polygons skipped while painting: %d" % MapPainter.skipped)
@@ -2581,6 +2616,9 @@ func _player_squads() -> Array[Squad]:
 func _soldier_at(p: Vector2, team: int, extra := 8.0) -> Soldier:
 	var best: Soldier = null
 	var bd := INF
+	var marked := insignias.unit_at(p, team)
+	if marked != null:
+		return marked  # zoomed out: the unit whose insignia is there
 	for s in soldiers:
 		if s.team != team or not s.is_alive() or not s.visible:
 			continue
@@ -2853,7 +2891,7 @@ func _select(a: Vector2, b: Vector2, add: bool) -> void:
 		return
 	var box := Rect2(a, b - a).abs()
 	for sq in _player_squads():
-		if sq.alive().any(func(m): return box.has_point(m.position)):
+		if sq.alive().any(func(m): return box.has_point(m.position)) or insignias.in_box(sq, box):
 			sq.selected = true
 
 

@@ -695,6 +695,7 @@ func show_options() -> void:
 			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
 			["outlines", "Troop outlines (yours white, selected green, enemy red)", false],
+			["insignias", "Unit insignias when zoomed out", true],
 			["sound", "Sound", true],
 			["perfhud", "Performance readout (frame times, for testing)", false]]:
 		var c := CheckButton.new()

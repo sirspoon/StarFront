@@ -57,7 +57,7 @@ func _draw() -> void:
 				else:
 					draw_string(ThemeDB.fallback_font, p + Vector2(12, -10), c[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.5, 0.4, 0.9))
 	# spotted enemies under a roof: a red mark so they can still be targeted
-	if main.roofs != null:
+	if main.roofs != null and not main.insignias.shown:
 		for s in main.soldiers:
 			if s.team != main.player_team and s.is_alive() and s.visible and main.roofs.hides(s.position):
 				draw_arc(s.position, s.radius + 4.0, 0, TAU, 20, Color(1.0, 0.3, 0.2, 0.85), 1.6)
@@ -84,7 +84,8 @@ func _draw() -> void:
 			continue
 		_draw_links(sq)
 		if sq.facing != Vector2.ZERO and not sq.alive().is_empty():
-			_arrow(sq.center(), sq.center() + sq.facing * 46.0, Color(0.6, 0.8, 1.0, 0.75))
+			var at: Vector2 = main.insignias.place(sq)
+			_arrow(at, at + sq.facing * (56.0 / main.camera.zoom.x if main.insignias.shown else 46.0), Color(0.6, 0.8, 1.0, 0.75))
 	if main.deploying:
 		# the deployment zone: your end of the map, shaded, with its edge marked
 		var dz: Rect2 = main.deploy_zone()
@@ -178,7 +179,8 @@ func _draw_line_preview() -> void:
 		if Input.is_key_pressed(KEY_CTRL):
 			for sq in main.squads:
 				if sq.selected and not sq.alive().is_empty():
-					_arrow(sq.center(), sq.center() + (b - sq.center()).normalized() * 46.0, Color(0.6, 0.8, 1.0, 0.9))
+					var at: Vector2 = main.insignias.place(sq)
+					_arrow(at, at + (b - at).normalized() * (56.0 / main.camera.zoom.x if main.insignias.shown else 46.0), Color(0.6, 0.8, 1.0, 0.9))
 		return
 	draw_line(a, b, Color(0.5, 1.0, 0.5, 0.5), 1.5)
 	var sel: Array = main.squads.filter(func(sq): return sq.team == main.player_team and sq.selected and sq.vehicle() == null and not sq.alive().is_empty())

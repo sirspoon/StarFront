@@ -1,6 +1,39 @@
 # Changelog
 
 ## v1.24 (2026-12-23)
+- Every infantry model rebuilt, standing and lying down (`tools/sprites/infantry.py`). The Sworn have jointed
+  plate, layered shoulder plates, a ribbed power pack and folded capes; the Legion have belted greatcoats with
+  shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.
+- Lying down is a proper firing position: propped on the elbows, legs apart with one drawn up, instead of a
+  tipped-over standing body on tube legs. A lying man's sword is in his hand, not at his back.
+- Close combat troops stand out from the rest: Trench Raiders in brown coats with a steel back plate, an armoured
+  blade arm and a red band across a dark helmet; Oathblades with bone-coloured helms and shoulder plates and a
+  bone half cape behind the sword arm (their Champion a full one). Zoomed far out they keep those colours.
+- Kneeling men have their own pictures (one knee down, the other up in front, leaning into the weapon) instead of the
+  standing one squashed with legs drawn under it; gunners kneel at their set-up weapons the same way.
+- The Pyre Warden's fuel tanks are bright orange.
+- Heavy guns and mortars look carried until they're set up, lying down too (over the shoulder, along his back), and are
+  never shown twice: the mortar's base plate leaves his back once it's down, a lying mortar man has his own
+  set-up picture, and a gunner who falls leaves his set-up weapon standing (or has none if another man took it).
+- The sprite tracer has a new solid, the shell (a rounded, tapering plate or limb), and thin rods no longer
+  come out speckled white.
+- Still one picture per man, the same sizes as before, and a kneeling man takes three fewer draw calls. The new kneeling
+  pictures add about 2.5 MB to the files (with the rest) and up to ~23 MB of graphics memory if every kind is on the field.
+- New option "Troop outlines", off to begin with: a bright line round every soldier and vehicle, white for
+  yours, green for whatever is selected, red for enemies your men can see. It isn't darkened by the night
+  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O or
+  the outlined-man button on the command bar in battle.
+  While it's on, it replaces the faint rings round your men and the green selection rings.
+- `scripts/troop_outline.gd` and `.gdshader` trace the line from each picture's height image, so new or
+  redrawn soldiers get one without extra work. `--outlines=1` / `?outlines=1`; `--test-outlines` checks the switches.
+- Zoomed out, each unit's men or vehicles are replaced by one insignia that stays the same size on
+  screen: a cut-cornered plate for the Legion, a pointed chapel window for the Sworn, with a mark for the
+  kind of unit. White rim yours, green selected, red the enemy; a bar for how much is left (yours only), a
+  yellow dot when pinned or shaken, white when running. Small dots show where the men are. Insignias
+  can be clicked, tapped and boxed like the units, and move apart rather than cover each other.
+  A switch in Options ("Unit insignias when zoomed out") turns them off.
+- Much less to draw with the whole map in view: about 210 draw calls instead of 750 early in a battle.
+- Test aids: `--test-insignias`, `--insignias=0`.
 - Airstrikes no longer stall the game. A strike is dozens of blasts in a second or so, and each used to
   bring its own shadow-casting light (over 20 at once), smoke and roof repaint. Now one light runs down
   the line with the hits, one more glows over the row of craters, only the bigger blasts smoke, a hit
@@ -22,33 +55,6 @@
 - Options: map detail, battlefield and lighting are buttons side by side instead of drop-down lists.
 - The battle's bars no longer show behind the title screen, and Esc closes Options or What's new first.
 - Test aid: `tools/web_touch_test.js` takes an address ending as a second argument (`'?bake=0'`: ready in seconds).
-## v1.23 (2026-12-23)
-- Every infantry model rebuilt, standing and lying down (`tools/sprites/infantry.py`). The Sworn have jointed
-  plate, layered shoulder plates, a ribbed power pack and folded capes; the Legion have belted greatcoats with
-  shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.
-- Lying down is a proper firing position: propped on the elbows, legs apart with one drawn up, instead of a
-  tipped-over standing body on tube legs. A lying man's sword is in his hand, not at his back.
-- Close combat troops stand out from the rest: Trench Raiders in brown coats with a steel back plate, an armoured
-  blade arm and a red band across a dark helmet; Oathblades with bone-coloured helms and shoulder plates and a
-  bone half cape behind the sword arm (their Champion a full one). Zoomed far out they keep those colours.
-- Kneeling men have their own pictures (one knee down, the other up in front, leaning into the weapon) instead of the
-  standing one squashed with legs drawn under it; gunners kneel at their set-up weapons the same way.
-- The Pyre Warden's fuel tanks are bright orange.
-- Heavy guns and mortars look carried until they're set up, lying down too (over the shoulder, along his back), and are
-  never shown twice: the mortar's base plate leaves his back once it's down, a lying mortar man has his own
-  set-up picture, and a gunner who falls leaves his set-up weapon standing (or has none if another man took it).
-- The sprite tracer has a new solid, the shell (a rounded, tapering plate or limb), and thin rods no longer
-  come out speckled white.
-- Still one picture per man, the same sizes as before, and a kneeling man takes three fewer draw calls. The new kneeling
-  pictures add about 2.5 MB to the files (with the rest) and up to ~23 MB of graphics memory if every kind is on the field.
-## v1.23 (2026-12-23)
-- New option "Troop outlines", off to begin with: a bright line round every soldier and vehicle, white for
-  yours, green for whatever is selected, red for enemies your men can see. It isn't darkened by the night
-  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O or
-  the outlined-man button on the command bar in battle.
-  While it's on, it replaces the faint rings round your men and the green selection rings.
-- `scripts/troop_outline.gd` and `.gdshader` trace the line from each picture's height image, so new or
-  redrawn soldiers get one without extra work. `--outlines=1` / `?outlines=1`; `--test-outlines` checks the switches.
 
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about

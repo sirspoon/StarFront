@@ -178,3 +178,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).
+- Insignias (`scripts/insignias.gd`): zoomed out past `Insignias.ZOOM_OUT` they stand in for the units (living men and
+  vehicles are faded out with `modulate`). One sheet, `python3 tools/sprites/insignia.py` (needs pillow) -> `sprites/insignia.png`,
+  one draw call for all. A new kind of unit needs an entry in `GameData.MARKS`, and a new mark a drawing there plus its name in
+  `Insignias.CELLS`. `--test-insignias` (with `--autotest`, headless is fine) checks clicking, boxing and zooming back in;
+  `--insignias=0` turns them off. Any `--shot-zoom` under 0.7 shows them.

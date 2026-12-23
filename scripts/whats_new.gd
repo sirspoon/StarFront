@@ -11,6 +11,7 @@ const TEXT := """PROTOTYPE (before 1.0)
 - Close combat troops have their own look; heavy guns and mortars are carried until they're set up
 - Every soldier remodelled: jointed armour, proper coats, packs and helmets, and natural poses lying down
 - Troop outlines, to pick men out on dark ground: yours white, selected green, enemies in sight red (button on the command bar, O, or Options)
+- Zoom out and each unit becomes a clear insignia: white yours, green selected, red the enemy
 - Faster drawing (roofs especially) and a performance readout in Options
 - Mortars and heavy guns carried on the shoulder; mortars shown properly set up on base plate and bipod
 - Lying-down men tightened up: proper legs, arms out to the weapon held well forward
