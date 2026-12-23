@@ -9,6 +9,7 @@ const TEXT := """PROTOTYPE (before 1.0)
 - Your troops throw frags and tank-breakers and fire carrier launchers by themselves (switch in Options)
 - Clearer Cover view: walls, sandbags and rubble show as whole shapes instead of separate squares
 - Fresh molten ground flows and bubbles, and the air shimmers above it
+- Every vehicle remodelled with real depth: sloped, layered armour, moving track links, and damage and wrecks to match
 - Molten ground burns anyone on it for about 20 seconds, so a bombardment can close off an area; troops go round it
 - Smoother airstrikes, with billowing explosions, and orbital rods that leave a cracked molten scar which cools to black
 - Menus that fit the screen and scroll properly, with quicker buttons in Options

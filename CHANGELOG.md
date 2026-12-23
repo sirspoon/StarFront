@@ -7,6 +7,18 @@
   by something that could hurt them. Smoke grenades, mortar smoke and airstrikes still wait for your order.
 - New option "Automatic grenades", on to begin with; it changes at once, without restarting the battle.
   `--autospecials=0|1`; `--player-specials` makes the player's side of a test battle use these rules.
+- Every vehicle rebuilt with real depth (`tools/sprites/vehicles.py`): armour that slopes in as it rises, in tiers, with
+  bolted and overlapping plates, instead of flat boxes with a grid drawn on them. The Vigil has a tall faceted turret,
+  engine fans and exhaust drums; the Drudge a raised troop roof with long doors and firing ports; the Sworn's have rounded
+  lames over the tracks and bone prows, the Verdict a dome of lapping petals; the Outrider bare suspension, a roll cage
+  and a properly armoured driver and gunner.
+- Tracks are separate links that run round their wheels; the Outrider's tyres have real lugs that turn.
+- Hull guns (stubber, rotor cannon) are pictures of their own that swing on their mounts.
+- Battle damage is part of the model: a lost skirt plate shows the track and brackets behind it, a broken track trails its
+  links, and a buggy's lost wheel leaves the bare hub (its shadow and outline lose the wheel too). Wrecks are scorched and
+  rusting with hatches and doors blown open, rather than near black.
+- Vehicle pictures are 6 pixels to a map unit instead of 4: about 25 MB more graphics memory if every kind is on the field.
+- Test aid: `--gallery-vehicles` lines up every vehicle whole, damaged and burnt out.
 - Every infantry model rebuilt, standing and lying down (`tools/sprites/infantry.py`). The Sworn have jointed
   plate, layered shoulder plates, a ribbed power pack and folded capes; the Legion have belted greatcoats with
   shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.

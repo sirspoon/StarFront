@@ -10,12 +10,13 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bake import VEHICLES  # noqa: E402
+from vehicles import GUN_RECT, VEHICLES  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 S = os.path.join(ROOT, "sprites")
-PX = 4  # pixels a map unit in the baked images
+PX = 6  # pixels a map unit in the baked images
 TURRET_AT = {"outrider": (-2.72, 0.0)}  # pivots off the hull's centre (Vehicle.SPRITES turret_at)
+MOUNTS = {"vigil": ("stubber", 22, 9), "drudge": ("stubber", 10, -7), "pilgrim": ("rotor", 8, 0), "verdict": ("rotor", 18, -13)}  # GameData.VEHICLES
 
 
 def compose(name, wreck=False, ang=25.0, frame=0):
@@ -31,6 +32,10 @@ def compose(name, wreck=False, ang=25.0, frame=0):
     sh.putalpha(h.getchannel("A").point(lambda a: a * 0.45))
     img.alpha_composite(sh, (pad + 6 * PX, pad + 7 * PX))
     img.alpha_composite(h, (pad, pad))
+    if name in MOUNTS and not wreck:
+        gun, mx, my = MOUNTS[name]
+        g = Image.open(os.path.join(S, "vgun_%s.png" % gun)).convert("RGBA")
+        img.alpha_composite(g, (int(pad + (mx + GUN_RECT[0] - hr[0]) * PX), int(pad + (my + GUN_RECT[1] - hr[1]) * PX)))
     if "turret" in v and not (wreck and name == "outrider"):
         tr = v["turret_rect"]
         t = Image.open(os.path.join(S, "%s_%s.png" % (name, "wreck_turret" if wreck else "turret"))).convert("RGBA")

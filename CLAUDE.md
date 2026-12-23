@@ -165,12 +165,16 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - `--test-orders` (with `--autotest`, headless is fine) runs a line order and a planned route and
   prints where the men ended up (and where the squad's best guns ended up) and whether the squad stayed in contact. `--shot-select` selects the
   player's squads for a screenshot (shows links and facing arrows).
-- Sprites: `python3 tools/sprites/bake.py [name] [--quick]` (needs numpy, scipy, pillow and cc) bakes vehicle models (Python
+- Sprites: `python3 tools/sprites/bake.py [name] [--quick]` (needs numpy, scipy, pillow and cc) bakes vehicle models (`tools/sprites/vehicles.py`: Python
   solids, ray traced straight down by `tools/sprites/tracer.c`) into `sprites/` (colour + `_n` normal map; set
   `mipmaps/generate=true` in a new image's .import). `python3 tools/sprites/preview.py vigil out.png` shows the result;
   `Vehicle.SPRITES` holds the rectangles each image is drawn over. `--no-sprites` draws the old way; `--demo-wreck`
   burns out every tank a second in (with `--shot-tank` to look at the wreck). `--shot-kind=outrider` (any vehicle kind)
   centres a screenshot on the first of that kind (with `--random-armies --seed=1` for an army that has Outriders).
+  `bake.py vehicles` bakes them all, with their hull guns (`vgun_*`, over `Vehicle.GUN_RECT`), 6 px a map unit. `<kind>_hurt` is the hull with
+  plates and tracks gone on both sides: `Vehicle._draw_sprite_hull` takes the damaged strips from it (`HURT_*` must match vehicles.py).
+  Models need sloping sides and tiers of different heights: straight-sided boxes look flat from above. `--gallery-vehicles`
+  (with `--autotest --shot=out.png --shot-at=1290,770 --shot-zoom=3.3 --shot-nohud --shot-noroofs`) lines them all up whole, damaged and wrecked.
   Infantry: `bake.py infantry` (or one kind, e.g. `bake.py brother`) bakes `sprites/soldier_<kind>.png` from
   `tools/sprites/infantry.py` (upper body only, 7 px per map unit, drawn over `Rect2(-2.3r, -1.45r, ...)` by
   `Soldier._draw_sprite_body`; legs, blades, tripods, mortars and flashes stay in code). Heavy gunners also get
