@@ -2,7 +2,7 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.29"
+const VERSION := "1.31"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
@@ -99,6 +99,18 @@ const LETHALITY := 0.3  # (flames, which burn everyone they catch, do this share
 ## All shooting's chance to hit is scaled by this (lower = slower, longer battles; misses still
 ## frighten men, so fire still pins them down).
 const ACCURACY := 0.3
+## Fire from close up. It starts to tell inside CLOSE_RANGE (map units; 16 to a cell) and is at its full
+## strength within CLOSE_FULL of that. A tank or carrier, firing down, starts from further
+## off (main.fires_down; a buggy counts as a man on foot).
+const CLOSE_RANGE := 130.0
+const CLOSE_RANGE_VEHICLE := 240.0
+const CLOSE_FULL := 0.3
+const CLOSE_PRONE := 1.15        # hit chance on a man lying down, for a man right on top of him (from afar: 0.7)
+const CLOSE_PRONE_WOUND := 1.25  # ...and how much more often such a hit wounds
+const CLOSE_VEHICLE_PRONE := 1.0 # ...for a tank or carrier: lying down is no help, but no worse than standing
+const CLOSE_VEHICLE_HIT := 1.5   # a tank or carrier's guns against men out of cover, right on top of them
+const CLOSE_VEHICLE_WOUND := 2.0 # ...and how much more often its hits, bursts and beam wound them
+const CLOSE_COVER := 0.4         # cover this good takes away that advantage (less takes part of it)
 ## Likewise for blows in close combat that would wound: the rest are fended off by kit or armour.
 const MELEE_LETHALITY := 0.3
 

@@ -150,6 +150,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `flank_share` (the share of shots fired from a flank).
 - `--no-flank` / `--no-ai-flank` turn off flanking (and crossfire) / the computer's flanking moves, for
   balance comparisons. Balance needs ~48 battles per setting to see a real difference.
+- Close-range fire (`GameData.CLOSE_*`, `main.closeness` / `close_vehicle` / `close_wound`): `--test-close` (with `--autotest`, headless,
+  seconds) prints hits/wounds per 1000 shots by gun, stance and distance; `--no-close` turns it off for comparisons.
 - `--test-follow` orders the player's squads to move every few seconds during a real battle and prints any
   soldier who didn't go, with his state.
 - `--log-stuck` (with `--autotest`, `scripts/stuck_log.gd`) prints units that stand idle away from the objective (STUCK), men and vehicles
