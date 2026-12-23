@@ -572,7 +572,7 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		path_i += 1
 	var target := path[path_i]
 	var to := target - position
-	var spd := speed * map.speed_mult(position)
+	var spd := speed * map.speed_mult(position) * map.slope_mult(position, to.normalized())
 	if scorched:
 		spd *= 1.7  # nobody walks, or crawls, across molten ground
 	elif state == State.PINNED:

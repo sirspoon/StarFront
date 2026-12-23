@@ -13,6 +13,11 @@ uniform float per_unit = 0.045; // height value of one map unit
 uniform bool see_through = false;  // a roof: shadow falls past its edges, as see-through black
 uniform float detail = 0.0;     // how much relief lighter and darker parts of the picture add (roofs)
 uniform float slopes = 0.5;
+uniform sampler2D land : filter_linear, repeat_disable;  // the ground's height at each cell (hilly maps)
+uniform vec4 land_at = vec4(0.0);   // where this picture is on it (from, size); no hills if the size is 0
+uniform vec2 land_texel;            // uv of one cell
+uniform float land_top = 1.0;       // the highest ground
+uniform float land_slopes = 4.2;    // how strongly hillsides are shaded
 uniform float gain = 1.35;       // the pictures are painted dark; the shade takes more
 
 const vec2 SUN = vec2(0.65, 0.76);  // as SunShadow.SUN and SLOPE
@@ -20,6 +25,25 @@ const float SLOPE = 1.1;
 
 float h(vec2 uv) {
 	return texture(height_tex, uv).r / per_unit;
+}
+
+// Hillsides: light where they face the sun, dark where they face away; tops paler and drier, hollows
+// darker, so that high ground can be told from low at a glance.
+vec3 hills(vec2 uv) {
+	vec2 p = land_at.xy + uv * land_at.zw;
+	vec2 t = land_texel;
+	float z = texture(land, p).r;
+	vec2 g = vec2(texture(land, p + vec2(t.x, 0.0)).r - texture(land, p - vec2(t.x, 0.0)).r,
+			texture(land, p + vec2(0.0, t.y)).r - texture(land, p - vec2(0.0, t.y)).r) / 32.0;
+	float round_about = 0.0;
+	for (int i = 0; i < 8; i++) {
+		float a = float(i) * 0.7853982;
+		round_about += texture(land, p + vec2(cos(a), sin(a)) * t * 5.0).r / 8.0;
+	}
+	float hollow = clamp((round_about - z) / 14.0, -0.5, 1.0);
+	float high = z / land_top;
+	float lit = 1.0 + land_slopes * clamp(dot(g, SUN), -0.11, 0.17);
+	return mix(vec3(0.66, 0.77, 0.76), vec3(1.3, 1.2, 1.0), high) * lit * (1.0 - 0.35 * hollow);
 }
 
 void fragment() {
@@ -59,6 +83,7 @@ void fragment() {
 		float a = c.a + (1.0 - c.a) * dark;
 		COLOR = vec4(c.rgb * light / max(a, 0.004), a);
 	} else {
-		COLOR = vec4(c.rgb * light, 1.0);
+		vec3 land_light = land_at.z > 0.0 ? hills(UV) : vec3(1.0);
+		COLOR = vec4(c.rgb * light * land_light, 1.0);
 	}
 }

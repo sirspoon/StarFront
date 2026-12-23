@@ -230,7 +230,7 @@ const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (fas
 		"Target": "Then tap a spot: the mortars shell it (no sight needed). Halt or a move order ends the mission",
 		"Unload": "Passengers get out", "Face": "Then drag: which way the squad faces", "Halt": "Stop and forget orders",
 		"Support": "Call in support from above: press, then draw a line on the map (the bombardment follows its bends). Hits everyone on the line",
-		"Cover": "Show where the cover is", "Outlines": "Outlines round troops: yours white, selected green, enemies in sight red", "Squads": "Show the squad list", "Pause": "Pause (orders still work)", "Menu": "Restart, options, controls"}
+		"Cover": "Show where the cover is (and how high the ground is, on hilly maps)", "Outlines": "Outlines round troops: yours white, selected green, enemies in sight red", "Squads": "Show the squad list", "Pause": "Pause (orders still work)", "Menu": "Restart, options, controls"}
 
 
 ## A button's words: what it's set to now where it's a choice ("Pace: Run"), plus the key on a PC.
@@ -684,13 +684,13 @@ func show_options() -> void:
 	var cur := Settings.detail()
 	var detail := _choice_row(list, "Map detail", [["Low", 1.0], ["Medium", 1.5], ["High", 2.0]],
 			2.0 if cur >= 2.0 else (1.5 if cur >= 1.5 else 1.0), row_h)
-	var mtype := _choice_row(list, "Battlefield", [["Old Town", "town"], ["Foundry", "foundry"], ["Random", "random"]],
+	var mtype := _choice_row(list, "Battlefield", [["Old Town", "town"], ["Foundry", "foundry"], ["Cinder Ridge", "ridge"], ["Random", "random"]],
 			str(Settings.saved("map_type", "town")), row_h)
 	var curl := Settings.light_boost()
 	var lightfx := _choice_row(list, "Lighting effects", [["Normal", 1.0], ["Strong", 1.6], ["Very strong", 2.4]],
 			1.0 if curl < 1.3 else (1.6 if curl < 2.0 else 2.4), row_h)
 	var checks := {}
-	for o in [["trenches", "Trench lines dug across the battlefield", false],
+	for o in [["trenches", "Trench lines dug across the Old Town and Foundry", false],
 			["shadows", "Wall shadows from fires and explosions", not Settings.is_phone()],
 			["normals", "Raised, lit surfaces (normal maps)", true],
 			["sunshadows", "Sun shadows under men and vehicles", true],
@@ -802,6 +802,9 @@ func show_cover_key(on: bool) -> void:
 		cover_key = Label.new()
 		cover_key.text = "COVER:  green low cover (fire over it)   blue windows   white standing walls   " \
 				+ "yellow rubble/craters   brown trenches   olive bushes/hedges   red wire   (no colour: open, or the wall has collapsed)"
+		if main.map.hilly:
+			cover_key.text += "\nHEIGHT:  blue low ground, green, yellow, red high ground, a line every 2 metres   " \
+					+ "(hills hide what's behind them; troops shoot better and see further downhill)"
 		cover_key.add_theme_font_size_override("font_size", 12)
 		cover_key.add_theme_color_override("font_color", Color(0.9, 0.88, 0.75))
 		cover_key.add_theme_color_override("font_outline_color", Color(0, 0, 0))
@@ -858,7 +861,9 @@ func show_menu() -> void:
 	ver.pressed.connect(_show_whats_new)
 	sub_row.add_child(ver)
 	var intro := Label.new()
-	intro.text = ("The hive-city of Vell is ash and rubble. At its heart stands a ruined chapel\n" \
+	intro.text = ("Beyond Vell's walls the Cinder Ridge looks down on every road in. Both sides want the redoubt\n" \
+			+ "on its crest: whoever holds the high ground sees furthest and shoots best. Choose who you command.") if obj_word == "redoubt" else \
+			("The hive-city of Vell is ash and rubble. At its heart stands a ruined chapel\n" \
 			+ "that both sides have sworn to take. Choose who you command.") if obj_word == "chapel" else \
 			("The foundries of Vell lie cold and broken. At their heart stands the Prime Factorium,\n" \
 			+ "whose engines both sides have sworn to seize. Choose who you command.")

@@ -11,6 +11,8 @@ extends Node2D
 ##   olive  - bushes (hide a still man) and hedges (block sight)
 ##   red    - barbed wire: no cover, very slow to cross
 ##   orange - molten ground: burns men until it cools
+## On hilly maps the height of the ground lies faintly under all that: blue in the lowest hollows, through
+## green and yellow, to red on the tops, with a contour line every 2 metres.
 ## Collapsed walls are left uncoloured: they're gone.
 ## Neighbouring squares of one kind are joined into a single shape, with a line only round its
 ## outside. It's all drawn as rectangles rather than outlines, because those batch.
@@ -44,6 +46,20 @@ func setup(m: Node) -> void:
 	z_index = 9
 	map.cells_changed.connect(func(_c): queue_redraw())
 	map.cells_changed_heat.connect(queue_redraw)
+	visible = false
+	if map.hilly and DisplayServer.get_name() != "headless":
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/height_view.gdshader")
+		mat.set_shader_parameter("land", ImageTexture.create_from_image(MapView.land_image(map)))
+		mat.set_shader_parameter("land_texel", Vector2.ONE / Vector2(BattleMap.W, BattleMap.H))
+		mat.set_shader_parameter("land_top", map.z_top)
+		mat.set_shader_parameter("line_every", BattleMap.UNITS_PER_M * 2.0)
+		var heights := ColorRect.new()
+		heights.size = map.world_size()
+		heights.material = mat
+		heights.show_behind_parent = true
+		heights.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(heights)
 
 
 func wanted() -> bool:

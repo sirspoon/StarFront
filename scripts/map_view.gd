@@ -30,6 +30,7 @@ var dirty_rows := {}  # rows whose walls' shadow shapes need remaking
 var baking := false
 var cover: Texture2D      # where there's grass, gravel and tarmac, for the ground's shader
 const MARGIN := 1         # cells painted round each tile
+var land: Texture2D       # the height of the ground at each cell, on hilly maps
 var ground_mats := []     # the ground's material: colour, height
 var compose_shader: Shader = preload("res://scripts/map_compose.gdshader")
 var normal_shader: Shader = preload("res://scripts/normal_from_height.gdshader")
@@ -106,7 +107,7 @@ func _build_occluders(y: int) -> void:
 ## green for gravel paths, blue for tarmac.
 func _make_ground() -> void:
 	const K := 4
-	var img := Image.create(BattleMap.W * K, BattleMap.H * K, true, Image.FORMAT_RGB8)
+	var img := Image.create(BattleMap.W * K, BattleMap.H * K, false, Image.FORMAT_RGB8)
 	for pk in map.parks:
 		img.fill_rect(Rect2i(pk.position * K, pk.size * K), Color(1, 0, 0))
 		var mid: Vector2i = pk.get_center()
@@ -114,6 +115,10 @@ func _make_ground() -> void:
 			img.fill_rect(Rect2i(path.position * K, path.size * K), Color(0, 1, 0))
 	for rd: Rect2 in map.roads:
 		img.fill_rect(Rect2i((rd.position / BattleMap.CELL * K).round(), (rd.size / BattleMap.CELL * K).round()), Color(0, 0, 1))
+	if map.map_type == "ridge":
+		_cover_ridge(img, K)
+	if map.hilly:
+		land = ImageTexture.create_from_image(land_image(map))
 	img.generate_mipmaps()
 	cover = ImageTexture.create_from_image(img)
 	for heights in [false, true]:
@@ -121,11 +126,62 @@ func _make_ground() -> void:
 		mat.shader = preload("res://scripts/ground.gdshader")
 		mat.set_shader_parameter("cover", cover)
 		for t in ["earth", "grass", "gravel", "asphalt"]:
-			mat.set_shader_parameter(t, MapPainter.art("ground_" + t))
+			mat.set_shader_parameter(t, MapPainter.art("ground_meadow" if t == "grass" and map.map_type == "ridge" else "ground_" + t))
 		mat.set_shader_parameter("world_size", map.world_size())
 		mat.set_shader_parameter("relief", heights)
 		mat.set_shader_parameter("ground_height", MapPainter.GROUND)
 		ground_mats.append(mat)
+
+
+## The height of the ground at each cell, as a picture (one pixel a cell).
+static func land_image(m: BattleMap) -> Image:
+	var data := m.zs.to_byte_array()
+	var img := Image.create_from_data(BattleMap.W, BattleMap.H, false, Image.FORMAT_RF, data)
+	img.convert(Image.FORMAT_RH)  # (which every graphics card can blend between)
+	return img
+
+
+## Grass all over, trodden to mud round the trenches, bunkers and shell holes and in odd patches,
+## with stony cart tracks.
+func _cover_ridge(img: Image, k: int) -> void:
+	img.fill(Color(1, 0, 0))
+	var bare := Color(0, 0, 0)
+	var r := RandomNumberGenerator.new()
+	r.seed = map.map_seed
+	var worn := FastNoiseLite.new()
+	worn.seed = map.map_seed
+	worn.frequency = 0.045
+	for y in BattleMap.H:
+		for x in BattleMap.W:
+			var t := map.get_t(Vector2i(x, y))
+			if t == BattleMap.T.TRENCH:
+				img.fill_rect(Rect2i(x * k - r.randi_range(2, 6), y * k - r.randi_range(2, 6), k + 8, k + 8), bare)
+			elif t == BattleMap.T.CRATER or t == BattleMap.T.FLOOR or t == BattleMap.T.WALL:
+				img.fill_rect(Rect2i(x * k - 3, y * k - 3, k + 5, k + 5), bare)
+			elif worn.get_noise_2d(x, y) > 0.42 or (t == BattleMap.T.WIRE and r.randf() < 0.3):
+				img.fill_rect(Rect2i(x * k, y * k, k, k), bare)
+	# softened, so that the ground's shader can fray the edges
+	img.resize(BattleMap.W * 2, BattleMap.H * 2, Image.INTERPOLATE_BILINEAR)
+	img.resize(BattleMap.W * k, BattleMap.H * k, Image.INTERPOLATE_CUBIC)
+	for t in map.tracks:
+		for p in t:
+			var c := Vector2i(p * k)
+			for d in [[-4, -2, 8, 4], [-3, -3, 6, 6], [-2, -4, 4, 8]]:  # (near enough round)
+				img.fill_rect(Rect2i(c.x + d[0], c.y + d[1], d[2], d[3]), Color(0, 1, 0))
+
+
+## Tells a tile's or patch's shader which part of the hills it lies on.
+func _lay_on_land(r: ColorRect, rect: Rect2i) -> void:
+	if land == null:
+		return
+	var mat: ShaderMaterial = r.material
+	var whole := Vector2(BattleMap.W, BattleMap.H)
+	mat.set_shader_parameter("land", land)
+	mat.set_shader_parameter("land_texel", Vector2.ONE / whole)
+	mat.set_shader_parameter("land_top", map.z_top)
+	var from := Vector2(rect.position) / whole
+	var size := Vector2(rect.size) / whole
+	mat.set_shader_parameter("land_at", Vector4(from.x, from.y, size.x, size.y))
 
 
 ## A rectangle that works something out from a painted colour picture and height picture (each with
@@ -172,7 +228,9 @@ func _bake(keys: Array) -> void:
 	# second pass: put each tile's colours and heights together, and work out its normal map
 	for j in jobs:
 		j.final = _viewport(j.size)
-		j.final.add_child(_worked_out(compose_shader, j.paint.get_texture(), j.heights.get_texture(), j.size))
+		var whole := _worked_out(compose_shader, j.paint.get_texture(), j.heights.get_texture(), j.size)
+		_lay_on_land(whole, j.rect)
+		j.final.add_child(whole)
 		if use_normals:
 			j.normals = _viewport(j.size)
 			j.normals.add_child(_worked_out(normal_shader, j.paint.get_texture(), j.heights.get_texture(), j.size))
@@ -248,6 +306,7 @@ func _bake_patch(k: Vector2i) -> void:
 	if not is_instance_valid(vp):
 		return
 	Settings.stage(_where + ": putting it together")
+	_lay_on_land(vp.get_child(0), Rect2i(k * PATCH, PATCH))
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if nvp != null:
 		nvp.render_target_update_mode = SubViewport.UPDATE_ONCE

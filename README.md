@@ -48,6 +48,8 @@ On a phone the controls are touch gestures: see the ? button in the game.
 ## How the battle works
 - **Line of sight:** walls and wrecks block it. You only see enemies your men can see, and an enemy
   lying still in cover is only spotted at close range until they fire.
+- **High ground** (on Cinder Ridge): hills hide what's behind them. Troops above their target see further, hit more often and
+  shoot down into its cover; climbing is slow. The Cover view (C) shows the heights.
 - **Cover:** sandbags, barricades and crumbled low walls stop most fire from their far side but can be
   fired over; rubble, craters and ruin floors help less. Troops pick cover facing the threat and crouch
   behind it. Low cover wears away under fire.

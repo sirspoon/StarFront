@@ -120,6 +120,7 @@ var cover_time := [0.0, 0.0] # soldier-seconds spent in cover, per side
 var field_time := [0.0, 0.0]
 var last_wall_down = null
 var flank_shots := [0, 0]
+var high_shots := [0, 0]   # shots fired from well above the target (hilly maps)
 var ai_spread := [[0.0, 0], [0.0, 0]]  # test aid: the computer's north-south spread (sum, samples)
 var no_flank := "--no-flank" in OS.get_cmdline_user_args()  # test aid: flanking off
 var crossfire_time := [0.0, 0.0]
@@ -1284,7 +1285,7 @@ func _build_world(seed_value: int) -> void:
 			map.map_type = a.trim_prefix("--map=")  # test aid
 	map.trenches = Settings.on("trenches", false)
 	if map.map_type == "random":
-		map.map_type = "town" if (seed_value % 2) == 0 else "foundry"
+		map.map_type = ["town", "foundry", "ridge"][seed_value % 3]
 	map.generate(seed_value)
 	if hud != null:
 		hud.set_objective(map.objective_name(), map.objective_word())
@@ -2013,6 +2014,8 @@ func _update_spotting() -> void:
 				var os := sight
 				if o.heavy and o.is_set_up():
 					os = minf(SIGHT, sight * 1.7)  # a gun team watching its arc picks out men in cover further off
+				if map.hilly:
+					os *= 1.0 + 0.25 * maxf(0.0, map.high_ground(o.position, s.position))  # high ground sees further
 				if d2 > os * os:
 					continue
 				if d2 < 2500.0 or map.los_clear(o.position, s.exposed_pos()):
@@ -2047,6 +2050,11 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		p = minf(0.95, p * 1.6)  # big target, and it can't hide in a crater
 	else:
 		p *= 1.0 - map.cover_vs(target.exposed_pos(), shooter.position)
+	if map.hilly:  # shooting down on them is easier, and up at them harder
+		var hg := map.high_ground(shooter.position, target.position)
+		p *= 1.0 + (0.25 if hg > 0.0 else 0.15) * hg
+		if hg > 0.3:
+			high_shots[shooter.team] += 1
 	if shooter.is_vehicle and float(w.get("blast", 0.0)) <= 0.0:
 		p *= 1.5  # a vehicle's guns are on steady mounts
 	if shooter.moving:
@@ -2173,7 +2181,12 @@ func beam_tick(v: Vehicle, sl: Dictionary, dt: float) -> void:
 	var from: Vector2 = v._mount_pos(sl)
 	var dir := Vector2.from_angle(v.turret_angle)
 	var far := from + dir * float(w.range)
-	var end := map.first_obstacle(from, far)
+	var aim = null  # what the beam is laid on (over hills, how far up or down it points)
+	if sl.get("beam_point") != null:
+		aim = sl.beam_point
+	elif sl.get("target") != null and is_instance_valid(sl.target):
+		aim = sl.target.position
+	var end := map.first_obstacle(from, far, aim)
 	var hit_vehicle: Vehicle = null
 	var best := from.distance_to(end)
 	for o in soldiers:
@@ -2319,7 +2332,7 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 	_fire_sound(shooter, w, muzzle)
 	var dir := (target.position - muzzle).normalized()
 	var reach: float = w.range
-	var end := map.first_obstacle(muzzle, muzzle + dir * reach)
+	var end := map.first_obstacle(muzzle, muzzle + dir * reach, target.position)
 	var show := shooter.visible or target.visible
 	if show:
 		effects.flame(muzzle, end, w.cone)
@@ -2534,7 +2547,7 @@ func resolve_point_shot(shooter: Soldier, p: Vector2, w: Dictionary, muzzle: Vec
 	_fire_sound(shooter, w, muzzle)
 	var spread: float = lerpf(3.0, 26.0, clampf(muzzle.distance_to(p) / w.range, 0.0, 1.0)) * (1.2 - w.acc)
 	var end := p + Vector2.from_angle(randf() * TAU) * randf() * spread
-	end = map.first_obstacle(muzzle, end + (end - muzzle).normalized() * 8.0)
+	end = map.first_obstacle(muzzle, end + (end - muzzle).normalized() * 8.0, end)
 	var show := shooter.visible or effects_visible_at(end)
 	if show:
 		effects.tracer(muzzle, end, w.tracer, w.width)
@@ -2836,6 +2849,8 @@ func _end(winner: int, reason: String) -> void:
 		else:
 			fled[s.team] += 1
 	if autotest:
+		if map.hilly:
+			print("HILLS shots fired from above=%s of %s" % [high_shots, shots])
 		print("RESULT winner=%s time=%d shots=%s hits=%s left=%s/%s dead=%s/%s fled=%s/%s vehicles_lost=%s/%s walls=%d cover=%d%%/%d%% blocked=%s flank=%s crossfire=%d%%/%d%% blows=%s mkills=%s raider_kills=%d blade_kills=%d grenades=%s heavy_kills=%s heavy_set=%d%%/%d%% own_side_kills=%s flamer_hail_kills=%s peeks=%s %s" % [
 				factions[winner] if winner >= 0 else "draw", int(time), shots, hits,
 				left[0], left[1], dead[0], dead[1], fled[0], fled[1], vlost[0], vlost[1], walls_destroyed, int(100 * cover_time[0] / maxf(field_time[0], 1)), int(100 * cover_time[1] / maxf(field_time[1], 1)), cover_blocks, flank_shots, int(100 * crossfire_time[0] / maxf(field_time[0], 1)), int(100 * crossfire_time[1] / maxf(field_time[1], 1)), blows, melee_kills, assault_kills[0], assault_kills[1], grenades_thrown, heavy_kills, int(100 * heavy_set_time[0] / maxf(heavy_time[0], 1)), int(100 * heavy_set_time[1] / maxf(heavy_time[1], 1)), friendly_kills, bastion_kills, peeks, reason])
