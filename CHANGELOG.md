@@ -1,6 +1,12 @@
 # Changelog
 
 ## v1.24 (2026-12-23)
+- Your troops use their grenades by themselves, as the computer's do: tank-breakers at armour and frags at
+  infantry within reach, thrown from where they stand (they never leave their orders for it) and held back when
+  their own men are close to the target. Carriers fire HE salvos at a knot of enemies ahead and smoke when hit
+  by something that could hurt them. Smoke grenades, mortar smoke and airstrikes still wait for your order.
+- New option "Automatic grenades", on to begin with; it changes at once, without restarting the battle.
+  `--autospecials=0|1`; `--player-specials` makes the player's side of a test battle use these rules.
 - Every infantry model rebuilt, standing and lying down (`tools/sprites/infantry.py`). The Sworn have jointed
   plate, layered shoulder plates, a ribbed power pack and folded capes; the Legion have belted greatcoats with
   shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.

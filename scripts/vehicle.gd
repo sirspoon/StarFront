@@ -40,6 +40,7 @@ var launch_ammo := {"he": 3, "smoke": 3}
 var launch_cool := 0.0
 var launch_order = null  # the player's: {point, kind, age}: turn to face it if need be, then fire
 var _launch_think := 0.0
+var _auto_smoke_t := -99.0  # when the crew last fired smoke by themselves
 ## Baked sprites (tools/sprites/bake.py), if this kind of vehicle has them: the rectangles (in
 ## map units, hull space / turret space) each image is drawn over, and the track frames.
 const SPRITES := {
@@ -164,15 +165,18 @@ func _carry_out_launch(dt: float) -> void:
 		track_phase += turn_rate * dt * 12.0
 
 
-## The computer's carriers: HE at a knot of enemy infantry close ahead, smoke when hit.
-func _auto_launch(dt: float) -> void:
+## Carriers firing their launchers by themselves: HE at a knot of enemy infantry close ahead,
+## smoke when hit. The player's (ours) are more careful: no HE with their own men in the way, and no
+## new smoke while the last screen still hangs.
+func _auto_launch(dt: float, ours := false) -> void:
 	_launch_think -= dt
 	if _launch_think > 0.0 or launch_cool > 0.0:
 		return
 	_launch_think = 1.0
-	if int(launch_ammo.smoke) > 0 and main.time - last_hit_t < 2.0:
-		launch_kind = "smoke"
-		fire_launcher()
+	var screened: bool = ours and main.time - _auto_smoke_t < float(GameData.GRENADES.smoke.duration)
+	if int(launch_ammo.smoke) > 0 and main.time - last_hit_t < 2.0 and not screened:
+		_auto_smoke_t = main.time
+		_auto_salvo("smoke", ours)
 		return
 	if int(launch_ammo.he) <= 0:
 		return
@@ -183,9 +187,27 @@ func _auto_launch(dt: float) -> void:
 		var d := position.distance_to(e.position)
 		if d > 60.0 and d < 160.0 and absf(wrapf((e.position - position).angle() - facing, -PI, PI)) < 0.8:
 			n += 1
-	if n >= 3:
-		launch_kind = "he"
-		fire_launcher()
+	if n >= 3 and not (ours and _own_men_ahead()):
+		_auto_salvo("he", ours)
+
+
+func _auto_salvo(kind: String, ours: bool) -> void:
+	var loaded := launch_kind
+	launch_kind = kind
+	fire_launcher()
+	if ours:
+		launch_kind = loaded  # the round the player picked stays loaded
+		main.log_message("%s: launchers, %s!" % [squad.name, "HE" if kind == "he" else "smoke"])
+
+
+## Any of our own men on foot where an HE salvo straight ahead could catch them?
+func _own_men_ahead() -> bool:
+	for f in main.soldiers:
+		if f.team == team and not f.is_vehicle and f.is_alive() and f.state != Soldier.State.EMBARKED \
+				and position.distance_to(f.position) < 180.0 \
+				and absf(wrapf((f.position - position).angle() - facing, -PI, PI)) < 0.85:
+			return true
+	return false
 
 
 func _set_mode(sl: Dictionary, w: Dictionary) -> void:
@@ -418,7 +440,10 @@ func tick(dt: float, now: float) -> void:
 			receive_hit(w, position + Vector2.from_angle(randf() * TAU) * 100.0, null)
 		for k in 5:
 			_mark_hit(position + Vector2.from_angle(randf() * TAU) * 100.0, false)
-	if launcher and main.ai_controls(team):
+	if launcher and main.player_specials(team):
+		if main.auto_specials(team) and launch_order == null:
+			_auto_launch(dt, true)
+	elif launcher and main.ai_controls(team):
 		_auto_launch(dt)
 	hull_kick = maxf(0.0, hull_kick - dt * 4.0)
 	_drive(dt)

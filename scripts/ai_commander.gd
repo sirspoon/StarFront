@@ -330,7 +330,7 @@ func debug(dt: float) -> void:
 ## Throw a grenade when it's worth it: a tank-breaker at armour in reach, now and then a
 ## frag at enemy infantry close by (more often if they're dug in or lying low).
 func _grenade(sq: Squad, ready: Array) -> bool:
-	if "--no-ai-grenades" in OS.get_cmdline_user_args():
+	if "--no-ai-grenades" in OS.get_cmdline_user_args() or main.player_specials(team):
 		return false
 	var reach := GameData.THROW_RANGE * 0.9
 	for e in main.soldiers:
