@@ -130,6 +130,8 @@ func setup(m: Node) -> void:
 			+ "Raiders and Oathblades charge enemies who come\n" \
 			+ "   close (not while Down). Up close, blades win,\n" \
 			+ "   and anyone pinned or lying Down is easy meat.\n" \
+			+ "Trenches stop most fire from across them, little along\n" \
+			+ "   them; beware anyone close behind you.\n" \
 			+ "Heavy Gun Teams set up when stopped by cover or a\n" \
 			+ "   window, or when Down: then they're far more accurate.\n" \
 			+ "Bushes hide men who keep still; hedges block sight;\n" \
@@ -224,7 +226,7 @@ var bar_icons := {}
 var last_sel_sig := ""
 var bar_gap: Control
 const HINTS := {"Pace": "R/G", "Target": "F", "Support": "Q", "Halt": "H", "Unload": "U", "Gun": "V", "Grenade": "T", "Cover": "C", "Outlines": "O", "Pause": "Space", "Menu": "Esc"}
-const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (faster, charge into close combat, but fire less and easier to hit); or lying down (much harder to hit except from close up, crawl when moving)",
+const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (faster, charge into close combat, but fire less and easier to hit); or lying down (much harder to hit except from close up, crawl when moving; in a trench they crouch instead)",
 		"Gun": "Switch the gun setting. A tank's main gun (beam / pulse, AP / HE) changes by itself to suit the target; your choice lasts until it moves on to another. Also the round a carrier's launchers fire (HE / smoke)",
 		"Grenade": "Then tap a spot: infantry throw frags at men, tank-breakers at armour, smoke on open ground; carriers fire a salvo of the loaded round",
 		"Target": "Then tap a spot: the mortars shell it (no sight needed). Halt or a move order ends the mission",

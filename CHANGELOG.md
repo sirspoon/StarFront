@@ -57,6 +57,12 @@
   behind, so men creeping round the side of a tank are no longer safe from it. Dead astern is still a blind spot for them. They
   reach about 21 cells, less than the other guns, and do nothing to armour.
 - Test aids: `--test-sponsons`, `--shot-sponson`; `--no-sponsons` leaves them off to compare battles.
+- Trenches: men no longer lie down in a trench. They crouch below its lip when they stop, are pinned or are told to go Down, and
+  stoop along it when they move.
+- A trench now protects a man nearly as well as lying flat in it used to, whatever his stance, against fire from outside.
+- Fire along the trench, or from someone inside it with him, finds him with half the cover. So does a grenade that lands in it.
+- Being shot or struck from behind in a trench is worse: less cover and deeper wounds, most of all from close by.
+- Heavy guns can be set up on the lip of a trench.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
