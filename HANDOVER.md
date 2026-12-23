@@ -27,6 +27,9 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
   the blasts stop; strike shaders are warmed up while the battle loads (`Support._warm_up`); the molten scar is a baked
   strip plus a glow shader. It burns men on it for 20 s, and everyone routes round it (`Support._burn`, `BattleMap.hot`).
   The bombardment follows the drawn path, bends and all (v1.32, `StrikePath`).
+- **Combined update (v1.32)**: also the after-battle summary, new close combat sounds, wheeled steering, deadlier close-range fire, wind-blown
+  smoke, tanks picking their own gun setting, sponson guns and trench fighting. Balance with it all in: 60 battles, Legion 29, Sworn 31, but the
+  Sworn won 12 of 15 on the foundry (and 14 of 20 there just before the sponsons): worth evening up.
 
 - **Cinder Ridge (v1.30)**: a hilly map with trenches, bunkers and wire (`scripts/ridge_map.gd`); see "Hills" in `CLAUDE.md`.
 
