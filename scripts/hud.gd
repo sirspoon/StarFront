@@ -115,6 +115,7 @@ func setup(m: Node) -> void:
 			+ "V gun setting: beam / pulse, AP / HE, carrier HE / smoke\n" \
 			+ "C cover view: green low cover, blue windows,\n" \
 			+ "   white standing walls, yellow rubble, red wire\n" \
+			+ "O outlines: yours white, selected green, enemy red\n" \
 			+ "T then click: grenades. At armour: tank-breakers,\n" \
 			+ "   at infantry: frags, at open ground: smoke screen.\n" \
 			+ "   Carriers fire a salvo of their loaded round there\n" \
@@ -707,6 +708,7 @@ func show_options() -> void:
 			["normals", "Raised, lit surfaces (normal maps)", true],
 			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
+			["outlines", "Troop outlines (yours white, selected green, enemy red)", false],
 			["sound", "Sound", true],
 			["perfhud", "Performance readout (frame times, for testing)", false]]:
 		var c := CheckButton.new()
@@ -716,6 +718,8 @@ func show_options() -> void:
 		c.custom_minimum_size = Vector2(420, 44 if main.touch_mode else 28)
 		v.add_child(c)
 		checks[o[0]] = c
+		if o[0] == "outlines":
+			c.toggled.connect(main.set_outlines)  # needs no restart, so it doesn't wait for Apply
 	var prev: String = main.previous_stage
 	if prev != "" and prev != "ran fine" and not prev.begins_with("menu up"):
 		var last := Label.new()  # where the last game got to, if it didn't finish: to track down crashes

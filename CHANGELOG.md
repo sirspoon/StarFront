@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.23 (2026-12-23)
+- New option "Troop outlines", off to begin with: a bright line round every soldier and vehicle, white for
+  yours, green for whatever is selected, red for enemies your men can see. It isn't darkened by the night
+  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O in battle.
+  While it's on, it replaces the faint rings round your men and the green selection rings.
+- `scripts/troop_outline.gd` and `.gdshader` trace the line from each picture's height image, so new or
+  redrawn soldiers get one without extra work. `--outlines=1` / `?outlines=1`; `--test-outlines` checks the switches.
+
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about
   3,600 of the 4,300 draw calls with the whole town in view); each roof is now painted once into an

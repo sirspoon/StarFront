@@ -55,6 +55,7 @@ const SPRITES := {
 var spr: Dictionary = {}
 var hull_shadow: SunShadow = null    # sun shadows on the ground (with baked sprites)
 var turret_shadow: SunShadow = null
+var turret_outline: TroopOutline = null  # with `outline` (the hull's): the "Troop outlines" option
 
 
 func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
@@ -96,6 +97,9 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 		hull_shadow = SunShadow.make(self)
 		if spr.has("turret"):
 			turret_shadow = SunShadow.make(self)
+		outline = TroopOutline.make(self)
+		if spr.has("turret"):
+			turret_outline = TroopOutline.make(self)
 	engine_sound = m.sfx.make_engine()
 	if engine_sound != null:
 		add_child(engine_sound)
@@ -645,6 +649,11 @@ const STEEL := Color(0.24, 0.24, 0.23)
 func _draw() -> void:
 	var L := length
 	var Wd := width
+	var outlined := TroopOutline.shows(self)
+	if outline:
+		outline.visible = outlined  # (placed below)
+	if turret_outline:
+		turret_outline.visible = outlined
 	# rocking back when the main gun fires
 	var kick := -Vector2.from_angle(facing) * hull_kick * 2.5
 	draw_set_transform(Vector2(6, 7), facing, Vector2.ONE)
@@ -652,7 +661,7 @@ func _draw() -> void:
 		draw_rect(Rect2(-L * 0.5 - 1, -Wd * 0.5 - 1, L + 2, Wd + 2), Color(0, 0, 0, 0.4))
 	elif hull_shadow:
 		hull_shadow.place(vkind + ("_wreck" if state == State.DEAD else "_hull"), spr.hull, kick, facing)
-	else:
+	elif not outlined:  # (it would dim one side of the outline)
 		_draw_sprite_hull(Color(0, 0, 0, 0.45))  # the shadow: the hull's own outline
 	draw_set_transform(kick, facing, Vector2.ONE)
 	if state == State.DEAD:
@@ -662,7 +671,15 @@ func _draw() -> void:
 			_draw_sprite_wreck(L)
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 		return
-	if squad.selected:
+	if outlined:
+		var ocol := TroopOutline.color_for(self)
+		if outline:
+			outline.place(vkind + "_hull", spr.hull, ocol, kick, facing)
+			if turret_outline:
+				turret_outline.place(vkind + "_turret", spr.turret, ocol, _turret_at(kick), turret_angle)
+		else:
+			draw_rect(Rect2(-L * 0.5 - 4, -Wd * 0.5 - 4, L + 8, Wd + 8), ocol, false, 1.6)
+	elif squad.selected:
 		draw_rect(Rect2(-L * 0.5 - 5, -Wd * 0.5 - 5, L + 10, Wd + 10), Color(0.45, 1.0, 0.45, 0.85), false, 1.5)
 	elif team == main.player_team:
 		draw_rect(Rect2(-L * 0.5 - 4, -Wd * 0.5 - 4, L + 8, Wd + 8), Color(1.0, 0.97, 0.88, 0.5 if main.paused else 0.2), false, 1.6 if main.paused else 1.2)
@@ -712,13 +729,17 @@ func _draw_sprite_hull(mod: Color) -> void:
 	draw_texture_rect_region(tex, r, Rect2(f * fw, 0, fw, tex.get_height()), mod)
 
 
+## Where the baked turret sits, kicked back when the gun fires.
+func _turret_at(kick: Vector2) -> Vector2:
+	return kick + (spr.get("turret_at", Vector2.ZERO) as Vector2).rotated(facing) - Vector2.from_angle(turret_angle) * recoil * 7.0
+
+
 ## The baked turret: its shadow across the hull, the turret itself (kicked back when the gun
 ## fires) and the lance's glow while it fires.
 func _draw_sprite_turret(kick: Vector2) -> void:
 	var tex := sprite_tex(vkind + "_turret")
 	var r: Rect2 = spr.turret
-	var dir := Vector2.from_angle(turret_angle)
-	var at := kick + (spr.get("turret_at", Vector2.ZERO) as Vector2).rotated(facing) - dir * recoil * 7.0
+	var at := _turret_at(kick)
 	draw_set_transform(at + Vector2(3, 4), turret_angle, Vector2.ONE)
 	draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.5))  # across the hull (the sun shadow is on the ground)
 	if turret_shadow:
