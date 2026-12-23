@@ -174,6 +174,27 @@ func prone_sprite() -> bool:
 	return posture == "prone" and body_sprite_name().contains("_prone")
 
 
+## His lying-down picture (without a set-up gun).
+func prone_name() -> String:
+	return "soldier_" + (gunner_kind() if heavy else kind) + "_prone"
+
+
+## How far into the crawling movement he's drawn: 0 (lying still) to Crawl.LEVELS.
+func crawl_level() -> int:
+	if crawl_t <= 0.0 or posture != "prone" or not is_alive() or body_sprite_name() != prone_name() or body_sprite() == null:
+		return 0
+	return ceili(crawl_t * Crawl.LEVELS)
+
+
+## The picture he's to be drawn with bent into his crawl (null: lying still, draw it as it is).
+func _crawl_mesh(layer: Crawl.Layer) -> ArrayMesh:
+	var level := crawl_level()
+	if level == 0:
+		return null
+	var b := Crawl.build_for(self)
+	return Crawl.mesh_for(b, Crawl.step_at(b, walk), level, layer)
+
+
 ## Where a body image is drawn: lying-down images reach further back, for their legs
 ## (tools/sprites/infantry.py rect, PRONE_X0).
 func sprite_rect(tex: CanvasTexture, prone_img := false) -> Rect2:
@@ -191,6 +212,9 @@ func deploy_gap() -> float:
 
 
 var sun_shadow: SunShadow = null
+var crawl_t := 0.0  # how far into the crawling movement he is (eases in and out as he starts and stops)
+var crawl_build: Crawl.Build = null
+var crawl_build_heavy := false
 var posture_lock := ""  # test aid (--gallery-pose): holds him in this posture
 var gun_shadow: SunShadow = null
 var outline: TroopOutline = null      # the "Troop outlines" option
@@ -348,12 +372,26 @@ func refresh_look() -> void:
 		return
 	# turning shows in 5-degree steps and the stride at about 7 frames a second: plenty at this
 	# size, and far fewer redraws when a whole army is on the move
-	var k := hash([int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, hp,
+	var crawl := crawl_level()
+	if crawl > 0 and not _in_view():
+		crawl = 0  # the bent picture can't be seen: don't redraw for each step
+	if crawl > 0:
+		crawl += Crawl.step_at(Crawl.build_for(self), walk) * 10
+	var k := hash([crawl, int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, hp,
 			flash > 0.0, int(swing * 4.0), int(walk * 0.6) if moving else -1, int(setup_t * 4.0) + int(mortar_set * 4.0) * 7, in_melee,
 			charging != null, squad.prone, reload_t > 0.0, main.camera.zoom.x < LOD_ZOOM, main.paused and team == main.player_team])
 	if k != _look or main.always_draw:
 		_look = k
 		queue_redraw()
+
+
+## On screen, and near enough for the detail to be drawn?
+func _in_view() -> bool:
+	if main.camera.zoom.x < LOD_ZOOM:
+		return false
+	var d: Vector2 = (position - main.camera.position).abs()
+	var half: Vector2 = get_viewport_rect().size * 0.5 / main.camera.zoom.x
+	return d.x < half.x + 80.0 and d.y < half.y + 80.0
 
 
 func _try_board() -> void:
@@ -387,6 +425,7 @@ func _update_posture(dt: float) -> void:
 		posture = "stand"
 	if posture_lock != "":
 		posture = posture_lock
+	crawl_t = move_toward(crawl_t, 1.0, dt * 4.0) if posture == "prone" and moving else move_toward(crawl_t, 0.0, dt * 4.0)
 	var firing := burst_left > 0 or flash > 0.0
 	var want := 0.0
 	peek_t = maxf(0.0, peek_t - dt)
@@ -888,7 +927,7 @@ func _draw_body() -> void:
 	var bscale := Vector2.ONE
 	if prone:
 		# legs stretched out behind him, shuffling when he crawls
-		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0
+		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0  # (zoomed out, or no picture)
 		var own: bool = prone_sprite() and main.camera.zoom.x >= LOD_ZOOM
 		for sgn in ([] if own else [-1.0, 1.0]):  # (his own lying-down image has its legs baked in)
 			var k: float = c * sgn
@@ -923,7 +962,7 @@ func _draw_body() -> void:
 		_draw_sprite_body(bs)
 		if sun_shadow:
 			var hs := SHADOW_HEIGHT * ((1.0 if prone_sprite() else 0.3) if prone else 0.65 if crouch and not kneel_sprite() else 1.0)
-			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs)
+			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs, _crawl_mesh(Crawl.Layer.HEIGHT))
 		if gun_shadow:
 			if heavy and setup_t > 0.0:
 				gun_shadow.place("hwgun_" + gunner_kind(), gun_rect(), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
@@ -965,7 +1004,7 @@ func _draw_body() -> void:
 ## The line round his picture, and round his heavy gun or mortar when that stands apart from him.
 func _place_outline(off: Vector2, angle: float, scl: Vector2) -> void:
 	var col := TroopOutline.color_for(self)
-	outline.place(body_sprite_name(), sprite_rect(body_sprite(), prone_sprite()), col, off, angle, scl)
+	outline.place(body_sprite_name(), sprite_rect(body_sprite(), prone_sprite()), col, off, angle, scl, _crawl_mesh(Crawl.Layer.HEIGHT))
 	if gun_outline == null:
 		return
 	if heavy and setup_t > 0.0:
@@ -1385,18 +1424,22 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		if gun:
 			draw_texture_rect(gun, Rect2(sprite_rect(gun).position + Vector2(gx, 0), gun.diffuse_texture.get_size() / SPRITE_PX), false)
 		draw_set_transform_matrix(tf)
-	draw_texture_rect(tex, rect, false)
+	var crawling := _crawl_mesh(Crawl.Layer.BODY)
+	if crawling != null:
+		draw_mesh(crawling, tex)
+	else:
+		draw_texture_rect(tex, rect, false)
 	var flat := prone_sprite()  # lying down, his off hand is out in front of him (tools/sprites/infantry.py PRONE_BLADE_HAND)
 	if kind == "raider" or kind == "raider_sgt":
 		var sg := kind == "raider_sgt"
-		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,
+		_draw_blade(Crawl.point(self, Vector2(r * 1.7, -r * 0.8)) if flat else Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,
 				Color(0.52, 0.52, 0.5), Color(0.24, 0.18, 0.12), sg)
 	elif kind == "oathblade" or kind == "blade_champion":
 		var great := kind == "blade_champion"
-		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
+		_draw_blade(Crawl.point(self, Vector2(r * 1.7, -r * 0.8)) if flat else Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
 				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
 	elif kind == "pyre_warden":
-		_draw_pilot_light(Vector2(r + (26.8 if prone_sprite() else 12.9 if kneel_sprite() else 11.3), 3.6))
+		_draw_pilot_light(Crawl.point(self, Vector2(r + (26.8 if flat else 12.9 if kneel_sprite() else 11.3), 3.6)))
 
 
 ## The flame projector's pilot light: a small, dim flicker at the nozzle.

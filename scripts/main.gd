@@ -211,6 +211,8 @@ func _ready() -> void:
 			_demo_flame()
 		if "--demo-molten" in args:
 			_demo_molten()
+		if "--demo-crawl" in args:
+			_demo_crawl()
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
@@ -680,14 +682,16 @@ func _test_mass() -> void:
 
 ## Test aid: one of each kind of soldier lined up in the chapel square, the battle paused,
 ## for a screenshot (--shot-at=1280,800 --shot-time=1).
-func _gallery() -> void:
+func _gallery(pose := "") -> void:
 	await get_tree().create_timer(0.3).timeout
 	var seen := {}
 	var row := [0, 0]
+	var row_men: Array = []
 	for s in soldiers:
 		if s.is_vehicle or seen.has(s.kind):
 			continue
 		seen[s.kind] = true
+		row_men.append(s)
 		if s.state == Soldier.State.EMBARKED:
 			s.carrier.passengers.erase(s)
 			s.state = Soldier.State.READY
@@ -707,10 +711,11 @@ func _gallery() -> void:
 	# --gallery-pose=prone|crouch: everyone lies down or kneels (to look at those drawings)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--gallery-pose="):
-			for s in soldiers:
-				if seen.has(s.kind) and not s.is_vehicle:
-					s.posture_lock = a.trim_prefix("--gallery-pose=")
-					s.posture = s.posture_lock
+			pose = a.trim_prefix("--gallery-pose=")
+	if pose != "":
+		for s in row_men:
+			s.posture_lock = pose
+			s.posture = pose
 	for s in soldiers:
 		if seen.has(s.kind) and not s.is_vehicle:
 			if (s.heavy and s.setup_t > 0.0 or s.mortar and s.mortar_set > 0.0) and s.posture_lock == "":
@@ -785,6 +790,42 @@ func _demo_burn() -> void:
 		if map.crushed[i] == 20:
 			charred += 1
 	print("demo burn after 45 s: %d still burning, %d cells burnt away" % [burning.size(), charred])
+
+
+## Test aid: one of each kind of soldier crawls to and fro in the chapel square, with the camera on
+## them (--shot-at, --shot-zoom, --shot-nohud), to look at the movement.
+func _demo_crawl() -> void:
+	ais.clear()
+	await _gallery("prone")
+	paused = false
+	hud.visible = not "--shot-nohud" in OS.get_cmdline_user_args()
+	var at := Vector2(map.plaza.position * BattleMap.CELL) + Vector2(300, 30)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	camera.position = at
+	camera.zoom = Vector2(shot_zoom, shot_zoom)
+	var men := soldiers.filter(func(s): return not s.is_vehicle and s.posture_lock != "")
+	for s in soldiers:
+		if not s in men:
+			s.position = Vector2(40, 40) if s.team == 0 else Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL - Vector2(40, 40)
+	for sq in squads:
+		sq.prone = true
+	var across := [0, 0]
+	for s in men:
+		s.position = at + Vector2(-240 + across[s.team] * 95, 20 - s.team * 45)
+		across[s.team] += 1
+		s.cooldown = 1e9
+	var homes := men.map(func(s): return s.position)
+	while true:
+		await get_tree().process_frame
+		var out: bool = fmod(time, 12.0) < 6.0
+		for i in men.size():  # (every frame: their squads would call them back)
+			men[i].path = PackedVector2Array([homes[i] + Vector2(65.0 if out else 0.0, 0)])
+			men[i].path_i = 0
+			men[i].suppression = 0.0
+			men[i].wait_for_squad = false
 
 
 ## Test aid: a bombardment across --shot-at (or the objective) at 2.5 s, to look at the scar.
@@ -1273,6 +1314,7 @@ func start_battle(player_faction: String, watch := false) -> void:
 			print("ARMY %s %d pts: %s" % [factions[t], GameData.army_cost(factions[t], armies[t]), armies[t]])
 	for t in 2:
 		_spawn_team(t)
+	Crawl.warm_up(soldiers)
 	ais.append(AICommander.new(self, 1))
 	if autotest or spectate:
 		ais.append(AICommander.new(self, 0))

@@ -21,6 +21,7 @@ var tex: Texture2D
 var rect := Rect2()   # where the sprite itself is drawn, in this node's frame
 var hscale := 1.0     # height multiplier (men are drawn bigger than life next to the vehicles)
 var _drawn_key := ""
+var _bent: ArrayMesh = null
 var _tall := MAX_TALL  # how tall the tallest part of this image stands, as drawn
 
 
@@ -55,8 +56,9 @@ static func make(owner: Node2D, behind := true) -> SunShadow:
 	return s
 
 
-## Shows the shadow of `name`'s height image (none if ""), drawn over rect, at pos / angle / scale.
-func place(name: String, r: Rect2, pos: Vector2, angle: float, scl := Vector2.ONE, hs := 1.0) -> void:
+## Shows the shadow of `name`'s height image (none if ""), drawn over rect, at pos / angle / scale;
+## `bent`: on this grid instead (a crawling man, see Crawl).
+func place(name: String, r: Rect2, pos: Vector2, angle: float, scl := Vector2.ONE, hs := 1.0, bent: ArrayMesh = null) -> void:
 	position = pos
 	rotation = angle
 	scale = scl
@@ -68,13 +70,17 @@ func place(name: String, r: Rect2, pos: Vector2, angle: float, scl := Vector2.ON
 	_tall = minf(MAX_TALL, _talls.get(name, SpriteHeights.TALLEST.get(name, MAX_TALL)) * hs) if t != null else 0.0
 	rect = r
 	hscale = hs
-	if key != _drawn_key:
+	if key != _drawn_key or bent != _bent:
+		_bent = bent
 		_drawn_key = key
 		queue_redraw()
 
 
 func _draw() -> void:
 	if tex == null:
+		return
+	if _bent != null:
+		draw_mesh(_bent, tex, Transform2D(), Color(hscale, _tall / 32.0, 1, 1))
 		return
 	var reach := minf(_tall * SLOPE + 1.0, PAD)  # the longest shadow there can be
 	var dir := SUN.rotated(-rotation)  # (owners are never turned themselves: they turn what they draw)

@@ -83,6 +83,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - `--gallery` (with `--autotest`, `--shot-at=1290,634 --shot-time=0.2 --shot-zoom=4.5 --shot-nohud`) lines up
   one of each kind of soldier above the chapel and pauses, to look at the soldier drawings (heavy guns set up);
   `--gallery-pose=prone|crouch` lays them all down or kneels them.
+- Crawling (`scripts/crawl.gd`): a moving lying man's picture, shadow and outline are drawn on one shared bent grid (`Crawl.mesh_for`).
+  Its joints (`_find_build`) must match the `prone` poses in `tools/sprites/infantry.py`; anything drawn on him in code goes through
+  `Crawl.point`. `--demo-crawl` (with `--autotest --shot-at=1400,630 --shot-zoom=4 --shot-nohud` and `--write-movie`) films every kind crawling.
 - `--test-restart` (under xvfb, no `--autotest`) starts a battle, restarts it from the battle menu and
   prints whether the same battlefield and side came back. `--shot-options` saves the title screen with
   the Options panel open. Options are saved in `user://settings.cfg` (the address / command line wins).
