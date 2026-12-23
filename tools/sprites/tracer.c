@@ -1,7 +1,8 @@
 // A small ray tracer for baking StarFront's sprites (see tools/sprites/bake.py).
 //
 // Models are lists of simple solids: convex solids (a set of planes: boxes, wedges, prisms,
-// anything convex), ellipsoids, capsules and capped cylinders. The camera looks straight down
+// anything convex), ellipsoids, capsules, capped cylinders and shells (rounded, tapered boxes:
+// armour plates and limbs). The camera looks straight down
 // (the game's view), so one picture serves every heading: the game turns the sprite, and its
 // own lights shade it through the normal map this writes. The only light baked in comes from
 // straight overhead (sky and soft sun), which looks the same at any heading.
@@ -17,7 +18,7 @@
 #include <stdint.h>
 
 #define MAXPL 40
-enum { CONVEX = 0, ELLIPSOID = 1, CAPSULE = 2, CYLINDER = 3 };
+enum { CONVEX = 0, ELLIPSOID = 1, CAPSULE = 2, CYLINDER = 3, SHELL = 4 };
 enum { PAT_PLAIN = 0, PAT_PLATES = 1, PAT_CAMO = 2, PAT_TRACK = 3, PAT_GRILLE = 4, PAT_METAL = 5,
        PAT_SUNBURST = 6, PAT_LENS = 7, PAT_GLOW = 8, PAT_CLOTH = 9, PAT_TREAD = 10, PAT_CHAIN = 11, PAT_SCROLL = 12 };
 
@@ -181,11 +182,57 @@ static float hit_cylinder(const Prim *p, const float *o, const float *d, float *
     return -1;
 }
 
+// A shell: in its own frame |y|^p + |z|^p + |x|^pe = 1, with y and z tapering along x (the
+// length), cut off square at x = clip0 and clip1. pl[0] = taper y, taper z, p, pe; pl[1] = clips.
+static inline float powi(float v, int p) { float r = v; while (--p > 0) r *= v; return r; }
+static inline float shell_f(const Prim *p, const float *q) {
+    float y = fabsf(q[1] / (1 + p->pl[0][0] * q[0])), z = fabsf(q[2] / (1 + p->pl[0][1] * q[0]));
+    float f = powi(y, (int)p->pl[0][2]) + powi(z, (int)p->pl[0][2]) + powi(fabsf(q[0]), (int)p->pl[0][3]) - 1;
+    return fmaxf(f, fmaxf(p->pl[1][0] - q[0], q[0] - p->pl[1][1]));
+}
+static float hit_shell(const Prim *p, const float *o, const float *d, float *n) {
+    const float *m = p->m;
+    float oc[3] = { o[0] - p->c[0], o[1] - p->c[1], o[2] - p->c[2] }, uo[3], ud[3];
+    for (int i = 0; i < 3; i++) { uo[i] = m[i*3]*oc[0] + m[i*3+1]*oc[1] + m[i*3+2]*oc[2]; ud[i] = m[i*3]*d[0] + m[i*3+1]*d[1] + m[i*3+2]*d[2]; }
+    float lim[3] = { 1.001f, 1.001f + fabsf(p->pl[0][0]), 1.001f + fabsf(p->pl[0][1]) }, t0 = 1e-4f, t1 = 1e30f;
+    for (int k = 0; k < 3; k++) {
+        if (fabsf(ud[k]) < 1e-9f) { if (fabsf(uo[k]) > lim[k]) return -1; continue; }
+        float a = (-lim[k] - uo[k]) / ud[k], b = (lim[k] - uo[k]) / ud[k];
+        if (a > b) { float s = a; a = b; b = s; }
+        if (a > t0) t0 = a;
+        if (b < t1) t1 = b;
+        if (t0 >= t1) return -1;
+    }
+    float q[3], a = t0, b = -1;
+    for (int i = 0; i < 3; i++) q[i] = uo[i] + a * ud[i];
+    if (shell_f(p, q) < 0) return -1;  // starting inside it
+    for (int k = 1; k <= 24; k++) {    // step along the ray to the first point inside, then close in
+        float t = t0 + (t1 - t0) * k / 24;
+        for (int i = 0; i < 3; i++) q[i] = uo[i] + t * ud[i];
+        if (shell_f(p, q) < 0) { b = t; break; }
+        a = t;
+    }
+    if (b < 0) return -1;
+    for (int k = 0; k < 14; k++) {
+        float t = 0.5f * (a + b);
+        for (int i = 0; i < 3; i++) q[i] = uo[i] + t * ud[i];
+        if (shell_f(p, q) < 0) b = t; else a = t;
+    }
+    float g[3];
+    for (int i = 0; i < 3; i++) {
+        float s = q[i]; q[i] = s + 2e-3f; float f1 = shell_f(p, q); q[i] = s - 2e-3f; g[i] = f1 - shell_f(p, q); q[i] = s;
+    }
+    for (int i = 0; i < 3; i++) n[i] = m[i]*g[0] + m[3+i]*g[1] + m[6+i]*g[2];
+    norm3(n);
+    return a;
+}
+
 static inline float hit_prim(const Prim *p, const float *o, const float *d, float *n) {
     switch (p->type) {
         case CONVEX: return hit_convex(p, o, d, n);
         case ELLIPSOID: return hit_ellipsoid(p, o, d, n);
         case CAPSULE: return hit_capsule(p, o, d, n);
+        case SHELL: return hit_shell(p, o, d, n);
         default: return hit_cylinder(p, o, d, n);
     }
 }

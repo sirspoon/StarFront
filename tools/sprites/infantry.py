@@ -403,6 +403,159 @@ def sworn_soldier(m, kind, r=10.0):
         m.capsule((hx - 0.75 * hr, 0, hz + 0.75 * hr), (hx + 0.35 * hr, 0, hz + 0.85 * hr), 0.4, "steel")
 
 
+# ---------------------------------------------------------------- the reworked Sworn (trial: the Brother)
+# Built from shells (rounded, tapering plates) rather than balls and tubes. The torso, helmet and
+# pack are made once in the standing man's frame and tipped forward for the lying-down picture;
+# the arms are posed for each, and the lying man's legs are made here too.
+
+def _sworn_helm(m):
+    """A close helm on a laminated neck, its origin at the base of the neck, facing +x."""
+    m.shell((0, 0, -1.6), (0, 0, 2.2), (3.6, 3.5), (3.0, 2.9), "bodysuit", up=(1, 0, 0), p=2)
+    for k in range(2):  # the neck guard's lames, flaring out behind
+        m.shell((-2.5 - 0.7 * k, 0, 2.6 - 1.2 * k), (0.8, 0, 2.6 - 1.2 * k), (2.5 + 0.4 * k, 0.9), (2.9 + 0.3 * k, 0.9), "plate_dark", p=2, ends=2)
+    m.shell((-3.3, 0, 5.0), (3.0, 0, 5.0), (2.6, 2.7), (2.1, 2.3), "plate", p=2, ends=3)          # the skull
+    m.shell((-0.2, 0, 4.0), (4.0, 0, 3.6), (2.65, 2.3), (1.25, 1.5), "armour_dark", p=3, ends=4)  # the beaked visor
+    m.shell((-3.0, 0, 7.0), (2.0, 0, 7.05), (0.42, 0.8), (0.3, 0.6), "gauntlet", p=2, ends=4)     # the ridge
+    m.box((2.9, -1.15, 4.6), (3.2, 1.15, 6.0), "visor")                                      # the eye slit
+    m.shell((0.6, 0, 5.9), (2.9, 0, 5.8), (2.35, 0.9), (1.75, 0.7), "plate", p=3, ends=5)            # the brow over it
+    for s in (-1, 1):
+        m.cyl((-0.4, s * 2.35, 4.7), (-0.4, s * 2.85, 4.7), 0.75, "gauntlet")                     # the visor's hinges
+
+
+def _sworn_pack(m):
+    """The power plant on his back: a shouldered casing, a ribbed radiator down its outer face,
+    and an exhaust stack at each side."""
+    m.shell((-6.6, 0, 26.6), (-6.6, 0, 40.0), (3.6, 2.6), (4.6, 3.0), "pack_metal", up=(-1, 0, 0), p=5, ends=8)
+    m.shell((-9.0, 0, 28.2), (-9.0, 0, 38.0), (1.9, 0.9), (2.3, 0.9), "armour_dark", up=(-1, 0, 0), p=6, ends=10)
+    for k in range(6):
+        z = 29.4 + k * 1.45
+        m.capsule((-9.9, -1.5, z), (-9.9, 1.5, z), 0.34, "steel")
+    m.shell((-8.6, 0, 39.9), (-4.6, 0, 39.9), (2.3, 0.9), (2.8, 0.9), "plate_dark", p=4)  # the red cover on top
+    for s in (-1, 1):
+        m.shell((-7.0, s * 4.6, 30.0), (-7.0, s * 4.6, 41.2), (1.25, 1.25), (1.45, 1.45), "gauntlet", up=(-1, 0, 0), p=2, ends=10)
+        m.cyl((-7.0, s * 4.6, 41.0), (-7.0, s * 4.6, 41.5), 0.85, "vent_dim")
+        for z in (33.0, 37.5):
+            m.cyl((-7.0, s * 4.6, z), (-7.0, s * 4.6, z + 0.7), 1.65, "steel")
+
+
+def _sworn_torso(m):
+    """The breast and back plates over a dark undersuit, waist lames and the fauld at his hips."""
+    m.shell((0, 0, 20.5), (0, 0, 34), (5.0, 3.6), (5.6, 3.8), "bodysuit", up=(1, 0, 0), p=2)
+    for k in range(3):  # waist lames, each tucked under the one above
+        z = 24.4 + 1.9 * k
+        m.shell((0, 0, z), (0, 0, z + 2.5), (5.3 + 0.12 * k, 4.0), (5.0 + 0.12 * k, 3.7), "plate_dark", up=(1, 0, 0), p=3, ends=8)
+    m.shell((0, 0, 20.0), (0, 0, 25.0), (6.7, 4.9), (5.4, 4.0), "plate", up=(1, 0, 0), p=3, ends=8)
+    m.shell((0, 0, 24.5), (0, 0, 25.9), (5.75, 4.35), (5.75, 4.35), "leather_dark", up=(1, 0, 0), p=3, ends=8)  # belt
+    m.shell((0, 0, 29.4), (0, 0, 40.6), (5.5, 4.3), (7.1, 4.7), "plate", up=(1, 0, 0), p=3, ends=5)
+    for s in (-1, 1):  # the breastplate's two halves, and the shoulder blades' plates
+        m.shell((2.6, s * 2.6, 31.0), (2.2, s * 3.0, 40.0), (2.5, 2.6), (2.9, 2.8), "plate", up=(1, 0, 0), p=3, ends=4)
+        m.shell((-3.0, s * 4.3, 31.5), (-2.8, s * 4.9, 40.4), (1.6, 1.9), (2.4, 2.4), "plate", up=(-1, 0, 0), p=3, ends=5)
+    for k in range(2):  # the gorget, in two rings
+        m.shell((0.2, 0, 38.6 + k), (0.2, 0, 41.0 + 0.9 * k), (4.9 - 0.9 * k, 4.4 - 0.8 * k), (4.4 - 0.9 * k, 4.0 - 0.8 * k), "plate_dark", up=(1, 0, 0), p=2, ends=8)
+
+
+def _sworn_pauldron(m, s):
+    """Three lames over a shoulder, the top one the widest, each with a dark steel lower edge."""
+    for k, (y, z, l, w, tilt) in enumerate(((9.3, 37.0, 2.6, 1.3, 50), (8.25, 38.6, 3.0, 1.35, 34), (6.7, 39.9, 3.4, 1.75, 16))):
+        with m.group((-0.3, s * y, z), rx=-s * tilt):
+            m.shell((-l - 0.35, s * 0.35, -0.35), (l + 0.35, s * 0.35, -0.35), (w + 0.15, 1.1), (w + 0.15, 1.1), "steel", p=3, ends=3)
+            m.shell((-l, 0, 0), (l, 0, 0), (w, 1.3), (w, 1.3), ("plate_dark", "plate", "plate")[k], p=3, ends=3)
+    if s < 0:
+        with m.group((-0.3, -6.75, 41.2), rx=14):
+            m.emblem(1.0, "chain_dull", thick=0.4)
+
+
+def _sworn_arm(m, sh, el, hand, grip=(1, 0, 0)):
+    """An armoured arm: a dark sleeve showing at the joints, plates on upper arm and forearm, an
+    elbow cop, and a gauntlet with its fingers closed along `grip`."""
+    sh, el, hand = (tuple(float(v) for v in p) for p in (sh, el, hand))
+    at = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+    m.capsule(sh, el, 1.35, "bodysuit")
+    m.capsule(el, hand, 1.2, "bodysuit")
+    m.shell(at(sh, el, 0.05), at(sh, el, 0.84), (1.85, 1.85), (1.6, 1.6), "plate", p=2, ends=6)
+    m.shell(at(el, hand, 0.14), at(el, hand, 0.8), (1.95, 1.85), (1.35, 1.3), "plate", p=3, ends=6)
+    m.shell(at(el, hand, 0.68), at(el, hand, 0.84), (1.65, 1.55), (1.75, 1.65), "gauntlet", p=2, ends=8)  # the cuff
+    m.ellipsoid((el[0], el[1], el[2] + 0.3), (1.65, 1.65, 1.6), "steel")
+    g = [c * 1.35 for c in grip]
+    m.shell(tuple(hand[i] - g[i] for i in range(3)), tuple(hand[i] + g[i] for i in range(3)), (1.35, 1.3), (1.2, 1.2), "gauntlet", p=3, ends=4)
+
+
+def _sworn_carbine(m, x, y, z):
+    """The mass-reactive carbine, its butt at x: padded stock, slab-sided receiver with a sight
+    rail, box magazine, vented shroud and a short ported barrel."""
+    m.shell((x - 2.6, y, z - 0.3), (x + 1.4, y, z), (0.95, 1.5), (0.8, 1.1), "furniture", p=4)
+    m.box((x - 3.1, y - 1.05, z - 1.6), (x - 2.4, y + 1.05, z + 1.1), "rubber", chamfer=0.25)
+    m.box((x + 0.8, y - 1.35, z - 1.5), (x + 8.6, y + 1.35, z + 1.4), "gunmetal", chamfer=0.55)
+    m.box((x + 1.4, y - 0.4, z + 1.3), (x + 8.2, y + 0.4, z + 1.9), "gun_steel")
+    for k in range(5):  # the rail's teeth
+        m.box((x + 1.8 + 1.3 * k, y - 0.55, z + 1.6), (x + 2.4 + 1.3 * k, y + 0.55, z + 2.1), "gun_parkerized")
+    m.box((x + 2.4, y - 0.75, z + 1.9), (x + 4.8, y + 0.75, z + 3.1), "gun_steel", chamfer=0.3)  # the sight
+    m.cyl((x + 4.8, y, z + 2.5), (x + 4.95, y, z + 2.5), 0.45, "visor")
+    with m.group((x + 5.6, y + 1.2, z - 0.4), rz=-10):  # the magazine
+        m.box((-1.2, 0, -1.8), (1.2, 2.7, 0.7), "gun_parkerized", chamfer=0.35)
+        m.box((-1.35, 2.2, -1.9), (1.35, 2.9, 0.8), "gun_steel", chamfer=0.2)
+    m.box((x + 8.4, y - 1.15, z - 1.2), (x + 13.0, y + 1.15, z + 1.15), "gunmetal", chamfer=0.45)
+    for k in range(3):  # cooling slots
+        m.box((x + 9.2 + 1.2 * k, y - 0.6, z + 1.0), (x + 9.7 + 1.2 * k, y + 0.6, z + 1.22), "soot")
+    m.cyl((x + 8.3, y, z), (x + 8.9, y, z), 1.6, "trim_metal")  # one bronze band
+    _barrel(m, x + 13.0, x + 16.5, y, z, 0.75)
+
+
+def sworn_brother(m, r=10.0):
+    """A Sworn Brother on his feet, his carbine across to his right."""
+    _sworn_pack(m)
+    _sworn_torso(m)
+    for s in (-1, 1):
+        _sworn_pauldron(m, s)
+    _sworn_arm(m, (0.4, 7.4, 37.5), (2.6, 8.2, 32.8), (5.6, 3.4, 33.6))
+    _sworn_arm(m, (0.6, -7.4, 37.5), (6.2, -5.6, 33.4), (11.2, 1.6, 33.6), grip=(0.8, 0.6, 0))
+    _sworn_carbine(m, 1.5, 3.2, 35.0)
+    with m.group((0.6, 0, 40.6)):
+        _sworn_helm(m)
+
+
+def _sworn_leg(m, hip, knee, ankle, toe):
+    """A lying man's leg from behind: cuisse, the soft back of the knee, a greave swelling at the
+    calf, and a sabaton lying on its side."""
+    at = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+    m.capsule(hip, knee, 2.1, "bodysuit")
+    m.capsule(knee, ankle, 1.5, "bodysuit")
+    m.shell(at(hip, knee, -0.05), at(hip, knee, 0.8), (3.1, 3.0), (2.45, 2.4), "plate", p=3, ends=6)
+    m.shell((knee[0], knee[1], knee[2] - 1.6), (knee[0] - 0.01, knee[1], knee[2] + 0.6), (1.9, 2.0), (1.9, 2.0), "steel", up=(1, 0, 0), p=3)  # knee plate, under him
+    m.shell(at(knee, ankle, 0.16), at(knee, ankle, 0.62), (2.2, 2.2), (2.6, 2.6), "plate", p=2, ends=5)
+    m.shell(at(knee, ankle, 0.5), at(knee, ankle, 0.98), (2.5, 2.4), (1.6, 1.6), "plate", p=2, ends=6)
+    a, b = at(knee, ankle, 0.22), at(knee, ankle, 0.8)
+    m.shell((a[0], a[1], a[2] + 2.1), (b[0], b[1], b[2] + 1.7), (0.35, 0.5), (0.3, 0.5), "steel", p=2)  # the greave's closing seam
+    m.shell(at(ankle, toe, -0.25), at(ankle, toe, 0.62), (1.75, 1.9), (1.65, 1.5), "plate_dark", p=3, ends=4)
+    m.shell(at(ankle, toe, 0.5), at(ankle, toe, 1.0), (1.6, 1.4), (1.2, 1.0), "gauntlet", p=3, ends=3)
+
+
+def sworn_brother_prone(m, r=10.0):
+    """A Sworn Brother lying down to shoot: propped on his elbows behind the carbine, one leg
+    straight back and the other drawn up a little, feet turned out."""
+    hip_x, hip_z = -7.0, 5.6
+    _sworn_leg(m, (hip_x - 2.0, -3.1, 5.0), (hip_x - 12.6, -4.8, 3.4), (hip_x - 22.0, -5.8, 2.8), (hip_x - 25.3, -8.3, 1.9))
+    _sworn_leg(m, (hip_x - 1.8, 3.2, 5.0), (hip_x - 10.8, 7.4, 3.4), (hip_x - 20.0, 6.7, 2.8), (hip_x - 23.0, 9.5, 1.9))
+    with m.group((hip_x, 0, hip_z), ry=82):  # chest a little off the ground
+        with m.group((0, 0, -23.0)):
+            _sworn_pack(m)
+            _sworn_torso(m)
+    sx = hip_x + 15.0
+    for s in (-1, 1):  # the shoulders reach forward with the arms, so their plates stand up again
+        with m.group((sx, s * 0.3, 8.2), ry=38):
+            with m.group((0, 0, -38.0)):
+                _sworn_pauldron(m, s)
+    wx, wz = 17.0, 6.0
+    _sworn_arm(m, (sx + 0.6, 7.2, 7.4), (sx + 6.6, 9.3, 2.6), (wx + 4.0, 3.9, wz - 1.4))
+    _sworn_arm(m, (sx + 0.6, -7.2, 7.4), (sx + 8.4, -6.0, 2.6), (wx + 9.4, 2.0, wz - 1.4), grip=(0.8, 0.6, 0))
+    _sworn_carbine(m, wx, 3.2, wz)
+    with m.group((sx + 2.4, 0.5, 8.6), ry=24, rz=4):  # head up, cheek towards the stock
+        _sworn_helm(m)
+
+
+REWORKED = {"brother": (sworn_brother, sworn_brother_prone)}
+
+
 # kind: (faction, radius)
 SOLDIERS = {
     "conscript": ("legion", 7.0), "gunner": ("legion", 7.0), "sergeant": ("legion", 7.0), "lancer": ("legion", 7.0),
@@ -564,7 +717,9 @@ def build(m, kind, variant=None):
     global VARIANT, CARRY, PRONE
     faction, r = SOLDIERS[kind]
     VARIANT = variant
-    if variant in ("prone", "prone_set"):
+    if kind in REWORKED and variant in (None, "prone"):
+        REWORKED[kind][1 if variant else 0](m, r)
+    elif variant in ("prone", "prone_set"):
         VARIANT = "set" if variant == "prone_set" else None
         CARRY, PRONE = False, True
         _prone(m, kind, r, variant == "prone_set")
