@@ -26,7 +26,7 @@ const SPECIALS := {
 	"breach": ["Breacher", "Breaks walls: can shell or blast a way through buildings"],
 	"carrier": ["Carrier", "Carrier: men board it (right click it) and unload (U)"],
 	"indirect": ["Indirect fire", "Mortars: lob rounds over walls, no sight needed (but not from under a roof). Target (F) then tap: a fire mission; otherwise they shell enemies your side can see. Inaccurate, tighter with each salvo on a mission. Gun (V): HE or smoke (5 smoke salvos a battle). It takes about 10 s to set up and 10 s to pack up before moving. Smoke ends the current mission and waits for a new target, fires one salvo there, then goes back to HE"],
-	"modes": ["2 settings", "Main gun has two settings: V switches them"],
+	"modes": ["2 settings", "Main gun has two settings and picks the one that suits its target; V overrides it until it moves on"],
 	"launcher": ["Launchers", "Grenade launchers: Grenade (T) then tap a spot to fire six of the loaded round there (it turns to face the spot); Gun (V) switches HE / smoke. Three salvos of each"],
 }
 static var _refs := []  # the strongest full-strength unit's power: [infantry, -, -, armour, close combat]

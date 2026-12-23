@@ -132,6 +132,9 @@ func switch_gun() -> String:
 	for sl in slots:
 		if not sl.modes.is_empty():
 			_set_mode(sl, sl.modes[1] if sl.weapon == sl.modes[0] else sl.modes[0])
+			_gun_picked = true
+			_picked_for = null
+			_picked_orders = [squad.focus, squad.fire_point]
 			return sl.weapon.get("mode", "")
 	if launcher:
 		launch_kind = "smoke" if launch_kind == "he" else "he"
@@ -237,31 +240,81 @@ var _mode_think := 0.0
 var _armour_seen := -100.0
 
 
-## The computer's tanks pick the setting for what they can see: the anti-armour one when an
-## enemy vehicle is in range, otherwise the one for men.
-func _auto_mode(sl: Dictionary, dt: float) -> void:
+## Tanks pick the setting for what they can see: the anti-armour one when an enemy vehicle is
+## in range, otherwise the one for men. The player's (ours) go by what they've been told to
+## shoot first, count only vehicles they have a clear shot at, and leave a setting the player
+## picked alone until they move on to another target (see _gun_picked).
+func _auto_mode(sl: Dictionary, dt: float, ours := false) -> void:
 	_mode_think -= dt
 	if _mode_think > 0.0 or sl.get("beam_t", 0.0) > 0.0 or sl.burst_left > 0:
 		return
-	_mode_think = 2.0
+	_mode_think = 0.5 if ours else 2.0
 	var at: Dictionary = sl.modes[0] if int(sl.modes[0].pen) >= int(sl.modes[1].pen) else sl.modes[1]
 	var men: Dictionary = sl.modes[1] if at == sl.modes[0] else sl.modes[0]
+	if ours:
+		if _gun_picked and _new_order():
+			_gun_picked = false
+		if _gun_picked:
+			return
+		if breach_point() != null:
+			_set_mode(sl, at if float(at.get("wall", 0.0)) >= float(men.get("wall", 0.0)) else men)
+			return
+		var focus: Soldier = squad.focus
+		if focus != null and is_instance_valid(focus) and _can_hit(focus, at if focus.is_vehicle else men, position):
+			_set_mode(sl, at if focus.is_vehicle else men)
+			return
 	var armour := false
 	for e in main.soldiers:
 		if e.is_vehicle and e.team != team and e.is_alive() and e.seen_by[team] \
-				and position.distance_to(e.position) <= float(at.range):
+				and position.distance_to(e.position) <= float(at.range) \
+				and (not ours or map.los_clear(position, e.exposed_pos())):
 			armour = true
 			break
 	if armour:
 		_armour_seen = main.time
 	# keep the anti-armour setting a while after the enemy vehicle drops out of sight
-	_set_mode(sl, at if armour or main.time - _armour_seen < 15.0 else men)
+	_set_mode(sl, at if armour or main.time - _armour_seen < (10.0 if ours else 15.0) else men)
+
+
+## The Gun button: a tank keeps the setting the player picked for the next target it engages
+## (a squad, or a wall it was told to shell), and goes back to choosing when it moves on.
+var _gun_picked := false
+var _picked_for = null          # that target: a Squad, a wall (Vector2), or null until it engages one
+var _picked_orders := [null, null]  # what it had been told to shoot when the button was pressed
+
+
+## Has the player told it to shoot something else since picking the setting?
+func _new_order() -> bool:
+	return (squad.focus != null and not is_same(squad.focus, _picked_orders[0])) \
+			or (squad.fire_point != null and not is_same(squad.fire_point, _picked_orders[1]))
+
+
+## With a setting picked by the player: stay on the target it was picked for while that can be
+## hit (unless armour turns up); once it can't, choose the setting again. Returns the target.
+func _keep_to_picked(sl: Dictionary, t: Soldier) -> Soldier:
+	if _picked_for == null:
+		_picked_for = t.squad
+	if is_same(t.squad, _picked_for):
+		return t
+	if not t.is_vehicle and t != squad.focus and _picked_for is Squad:
+		var near: Soldier = null
+		for e in _picked_for.members:
+			if _can_hit(e, sl.weapon, position) and e.state != State.EMBARKED \
+					and (near == null or position.distance_to(e.position) < position.distance_to(near.position)):
+				near = e
+		if near != null:
+			return near
+	_gun_picked = false
+	_mode_think = 0.0
+	_auto_mode(sl, 0.0, true)
+	return t
 
 
 func can_breach() -> bool:
 	for sl in slots:
-		if sl.weapon.get("blast", 0.0) > 0.0 or sl.weapon.get("beam", 0.0) > 0.0:
-			return true
+		for w in [sl.weapon] + sl.modes:  # (a tank changes to the setting that can)
+			if w.get("blast", 0.0) > 0.0 or w.get("beam", 0.0) > 0.0:
+				return true
 	return false
 
 
@@ -587,8 +640,8 @@ func _aim_and_fire(dt: float, now: float) -> void:
 	for sl in slots:
 		sl.flash = maxf(0.0, sl.flash - dt)
 		sl.cooldown -= dt
-		if not sl.modes.is_empty() and main.ai_controls(team):
-			_auto_mode(sl, dt)
+		if not sl.modes.is_empty():
+			_auto_mode(sl, dt, main.player_specials(team))
 		var t = sl.target
 		if t != null and (not is_instance_valid(t) or not t.is_alive()):
 			sl.target = null
@@ -620,6 +673,8 @@ func _aim_and_fire(dt: float, now: float) -> void:
 			continue
 		var bp = breach_point() if (sl.weapon.get("blast", 0.0) > 0.0 or sl.weapon.get("beam", 0.0) > 0.0) else null
 		if bp != null:
+			if _gun_picked and _picked_for == null and not sl.modes.is_empty():
+				_picked_for = bp
 			var bwant: float = (bp - position).angle()
 			if sl.turret:
 				turret_goal = bwant
@@ -652,6 +707,11 @@ func _aim_and_fire(dt: float, now: float) -> void:
 		if t == null:
 			sl.cooldown = randf_range(0.3, 0.6)
 			continue
+		if _gun_picked and not sl.modes.is_empty():
+			t = _keep_to_picked(sl, t)
+			sl.target = t
+			if sl.cooldown > 0.0:
+				continue  # changing the setting over
 		var want: float = (t.position - position).angle()
 		if sl.turret:
 			turret_goal = want

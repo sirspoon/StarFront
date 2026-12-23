@@ -84,6 +84,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   results also print close-combat blows, melee kills and each assault squad's kills.
 - `--test-grenades` (with `--autotest`) orders a smoke screen out of a squad's reach and prints whether
   it moved up, threw both grenades and blocked sight, then has a carrier (loaded with smoke) smoke a spot off to its side (it should turn and fire there). `--no-ai-grenades`: the computer throws none.
+- `--test-tankgun` (with `--autotest`, headless is fine, `--side=legion|sworn`) stands enemies in front of the player's tank one lot at
+  a time and prints whether its main gun setting is right each time, with and without the Gun button (`Vehicle._auto_mode`, `_keep_to_picked`).
 - `--player-specials` (with `--autotest`) makes side 0 use its grenades by the player's rules (`Grenades._auto`, `Vehicle._auto_launch`
   with `ours`) instead of the computer's; `--autospecials=0` turns them off (side 0 should then throw none).
 - `--shot-menu` / `--shot-whatsnew` (with `--shot=file.png`, under xvfb, no `--autotest`) save the

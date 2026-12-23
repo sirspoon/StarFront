@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Your tanks change their main gun setting by themselves to suit the target; the Gun button (V) overrides it until they move on to another
 - A new battlefield, Cinder Ridge: rolling grassy hills with trench lines, bunkers and barbed wire (choose it in Options)
 - Hills hide what's behind them; troops higher up see further and shoot better downhill, and climbing is slower. The Cover view colours the ground by height
 - The whole battlefield redrawn: worn ground, tarmac and paving, weathered roofs, solid ruins, wrecks and props with real shadows
