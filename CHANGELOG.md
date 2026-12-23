@@ -26,6 +26,12 @@
   isn't the room, and they slow down for tight bends. Tracked vehicles still turn on the spot.
 - In a spot too tight for any of that they shuffle round slowly, so they can't get trapped.
 - Test aids: `--test-wheels` and `--demo-wheels`.
+- Tanks and carriers are much deadlier to infantry close by and out of cover, with all their guns: about three times
+  the harm from right alongside, falling away to nothing extra about 15 cells off. Good cover takes the extra away.
+- Lying down protects less the closer the enemy is. A tank or carrier alongside hits a man on the ground as easily as
+  one standing up. Infantry (and Outriders) right on top of a man lying down hit and wound him about twice as often as
+  before (from about 8 cells in). From further off, lying down is as good as it was.
+- Test aids: `--test-close` prints hits and wounds at several distances; `--no-close` turns the change off to compare.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
