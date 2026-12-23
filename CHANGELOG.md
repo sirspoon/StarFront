@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.25 (2026-12-23)
+- Men lying down now crawl instead of sliding: the knees are drawn up and pushed straight in turn, the opposite elbow
+  reaches forward with each, and the body sways a little. The feet keep pace with the ground, so slow men crawl slowly,
+  and they ease in and out of it as they start and stop. Shadows, outlines, capes and drawn swords move with them.
+- It bends the lying-down pictures already there (`scripts/crawl.gd`), so there are no new images to load. Only men on
+  screen and close enough to see are redrawn for it.
+- Test aid: `--demo-crawl` has one of each kind of soldier crawl to and fro in the chapel square.
+
 ## v1.24 (2026-12-23)
 - Your troops use their grenades by themselves, as the computer's do: tank-breakers at armour and frags at
   infantry within reach, thrown from where they stand (they never leave their orders for it) and held back when

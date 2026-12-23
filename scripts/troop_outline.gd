@@ -16,6 +16,7 @@ static var _mat: ShaderMaterial
 var tex: Texture2D
 var rect := Rect2()
 var color := OWN
+var bent: ArrayMesh = null
 
 
 ## Reads the saved option (or --outlines=1 / ?outlines=1).
@@ -47,14 +48,15 @@ static func color_for(s: Soldier) -> Color:
 	return OWN if s.team == s.main.player_team else ENEMY
 
 
-## Outlines the picture `name`, drawn over r, at pos / angle / scale.
-func place(name: String, r: Rect2, col: Color, pos: Vector2, angle: float, scl := Vector2.ONE) -> void:
+## Outlines the picture `name`, drawn over r, at pos / angle / scale (on_grid: bent, a crawling man).
+func place(name: String, r: Rect2, col: Color, pos: Vector2, angle: float, scl := Vector2.ONE, on_grid: ArrayMesh = null) -> void:
 	var t := SunShadow.height_tex(name)
 	visible = t != null
 	position = pos
 	rotation = angle
 	scale = scl
-	if t != tex or r != rect or col != color:
+	if t != tex or r != rect or col != color or on_grid != bent:
+		bent = on_grid
 		tex = t
 		rect = r
 		color = col
@@ -63,6 +65,9 @@ func place(name: String, r: Rect2, col: Color, pos: Vector2, angle: float, scl :
 
 func _draw() -> void:
 	if tex == null:
+		return
+	if bent != null:
+		draw_mesh(bent, tex, Transform2D(), color)
 		return
 	var r := rect.grow(REACH)
 	var origin := rect.position - Vector2(SunShadow.PAD, SunShadow.PAD)

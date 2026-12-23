@@ -11,13 +11,15 @@ uniform float min_units = 0.9;   // ...but never thinner than this in map units 
 uniform float max_units = 3.5;   // ...or wider than this (zoomed right out; TroopOutline.REACH leaves room)
 
 varying vec4 line_col;
+varying vec2 spot;  // in map units, unlike UV even on a crawling man's bent grid
 
 void vertex() {
 	line_col = COLOR;
+	spot = VERTEX;
 }
 
 void fragment() {
-	float units = length(dFdx(UV) / TEXTURE_PIXEL_SIZE) * upp;  // map units a screen pixel
+	float units = length(dFdx(spot));  // map units a screen pixel
 	float width = clamp(screen_px * units, min_units, max_units);
 	vec2 w = width / upp * TEXTURE_PIXEL_SIZE;
 	float a = texture(TEXTURE, UV).a;
