@@ -8,6 +8,18 @@
   little, and a nearly straight line is made straight. The gunship still flies straight from one end to the other.
 - Putting a second finger down while drawing cancels the line (Support stays pressed, so you can draw it again).
 - Test aids: `--test-strike-path` and `--demo-bend`.
+- After a battle, a summary shows how each unit did: men killed, vehicles destroyed, damage done, time spent on the
+  objective, its own dead and fled, and what's left of it. The best figure in each column is lit.
+- Buttons switch between your force and the enemy's. Air and orbital strikes have a line of their own, and a unit that
+  killed men of its own side says so.
+- "Look at the battlefield" puts the summary away; "Battle summary" brings it back.
+- Men still riding in a carrier when the battle ends count as survivors (they were left out before).
+- Test aids: test results end with a UNIT line for each unit and a check that every loss is accounted for;
+  `--shot-end` saves pictures of the summary, `--end-at` ends a test battle early.
+- Close combat no longer rings like a bell. The old blade sound was a few pure notes left to ring, used for hits and
+  parries alike and mixed into the Sworn's edict blades.
+- A blade going home is now a swish and a heavy chop into armour; a blow caught on the other man's blade has its own sound,
+  a short hard clack of steel with the edges grinding apart. Edict blades keep their electric crack, over the new chop.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
@@ -33,22 +45,6 @@
 - "Random" now picks from the three battlefields. The Old Town and the Foundry are flat, as before.
 - Barbed wire is drawn along the way its run goes, where runs lie next to each other.
 - Test aids: `--map=ridge`; test results there print a HILLS line (shots fired from well above the target).
-
-## v1.30 (2026-12-23)
-- After a battle, a summary shows how each unit did: men killed, vehicles destroyed, damage done, time spent on the
-  objective, its own dead and fled, and what's left of it. The best figure in each column is lit.
-- Buttons switch between your force and the enemy's. Air and orbital strikes have a line of their own, and a unit that
-  killed men of its own side says so.
-- "Look at the battlefield" puts the summary away; "Battle summary" brings it back.
-- Men still riding in a carrier when the battle ends count as survivors (they were left out before).
-- Test aids: test results end with a UNIT line for each unit and a check that every loss is accounted for;
-  `--shot-end` saves pictures of the summary, `--end-at` ends a test battle early.
-
-## v1.31 (2026-12-23)
-- Close combat no longer rings like a bell. The old blade sound was a few pure notes left to ring, used for hits and
-  parries alike and mixed into the Sworn's edict blades.
-- A blade going home is now a swish and a heavy chop into armour; a blow caught on the other man's blade has its own sound,
-  a short hard clack of steel with the edges grinding apart. Edict blades keep their electric crack, over the new chop.
 
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
