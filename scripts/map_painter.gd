@@ -143,7 +143,7 @@ func _draw_all() -> void:
 			for x in range(area.position.x, area.end.x):
 				what.call(Vector2i(x, y))
 	_draw_roads()
-	if map.plaza.intersects(area.grow(2)):
+	if map.plaza.has_area() and map.plaza.intersects(area.grow(2)):
 		_draw_plaza()
 	_draw_rails(area)
 	for s in map.scorches:
@@ -163,13 +163,13 @@ func _draw_all() -> void:
 		var t := map.get_t(c)
 		if t == T.FLOOR or (t == T.RUBBLE and _indoors(c)):
 			_draw_floor(c))
-	if map.chapel.intersects(area):
+	if map.chapel.has_area() and map.chapel.intersects(area):
 		_draw_chapel_floor()
 	if not map.building_of.is_empty():
 		each.call(func(c: Vector2i) -> void:
 			if map.get_t(c) == T.FLOOR and not _is_fallen(c):
 				var bi := map.building_of[c.y * BattleMap.W + c.x]
-				if bi > 0 and bi < map.building_kind.size():
+				if (bi > 0 or map.map_type == "ridge") and bi >= 0 and bi < map.building_kind.size():
 					_draw_furnishing(c, bi, map.building_kind[bi]))
 	each.call(func(c: Vector2i) -> void:
 		var t := map.get_t(c)
@@ -241,6 +241,8 @@ func _draw_ground_scatter(c: Vector2i) -> void:
 
 
 func _in_park(c: Vector2i) -> bool:
+	if map.map_type == "ridge":
+		return not map.is_track(c)  # open grassland
 	for pk in map.parks:
 		if pk.has_point(c):
 			return true
@@ -408,10 +410,12 @@ func _wire_linked(c: Vector2i) -> bool:
 ## Barbed wire: coils strung between iron pickets, along whichever way the run goes.
 func _draw_wire(c: Vector2i) -> void:
 	var along := Vector2(1, 0)
+	var best := 0
 	for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
-		if _wire_linked(c + d) or _wire_linked(c - d):
+		var links := int(_wire_linked(c + d)) + int(_wire_linked(c - d))
+		if links > best:
+			best = links
 			along = Vector2(d).normalized()
-			break
 	var long := 1.41 if absf(along.x) > 0.1 and absf(along.y) > 0.1 else 1.0
 	_sprite("wire%d" % (int(_h(c.x, c.y, 104) * 2.0) % 2), map.center_of(c), along.angle(), Vector2(long, 1.0))
 
@@ -1280,7 +1284,7 @@ func _crates(c: Vector2i, at: Vector2, n: int) -> void:
 ## Outside the buildings: awnings over shop and tavern fronts, washing strung up
 ## behind homes, barrels and crates in the yards of the works.
 func _draw_exteriors(area: Rect2i) -> void:
-	for bi in range(1, map.buildings.size()):
+	for bi in range(0 if map.map_type == "ridge" else 1, map.buildings.size()):
 		if bi >= map.building_kind.size():
 			break
 		var r: Rect2i = map.buildings[bi]

@@ -27,6 +27,12 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   (needs numpy, scipy, pillow; also makes the roofing) by a cover map from `MapView._make_ground`.
   Props are `python3 tools/sprites/bake.py scenery` (`tools/sprites/scenery.py`, seconds): it packs `sprites/scenery.png` and
   `scenery_h.png` (heights) and writes `scripts/scenery.gd` (where each is). Don't edit that file by hand.
+- Hills (`map_type` "ridge", built by `scripts/ridge_map.gd`): `BattleMap.zs` is the height of each cell in map units (walls 11, 4.4 to
+  the metre), read with `ground_z(p)`; `hilly` is false on flat maps and every height rule checks it. Sight (`_los_over`) and shells
+  (`first_obstacle`, with `aim` when the shot carries past its target) run from `EYE` above the ground; thrown things use `first_wall`. The
+  advantage is `high_ground(from, to)`, used in `resolve_shot`, `cover_vs` and spotting; `slope_mult` slows climbing. Hillsides are shaded by
+  `hills()` in `map_compose.gdshader` and coloured in the Cover view by `height_view.gdshader`. Tracks (`track_mask`) must stay clear: they are the
+  only way through the trenches for vehicles. That map has no chapel (`chapel` is an empty rectangle off the map): use `objective_rect`.
 - The map is painted by `MapPainter` into 20x20-cell tiles at 2x resolution (`MapView`), repainted when
   `BattleMap.cells_changed` fires. Painting must stay deterministic per cell (hash-seeded), so a
   repaint only changes what was destroyed. Damage repaints 5x5-cell patches laid over the tiles,
@@ -93,7 +99,7 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Crawling (`scripts/crawl.gd`): a moving lying man's picture, shadow and outline are drawn on one shared bent grid (`Crawl.mesh_for`).
   Its joints (`_find_build`) must match the `prone` poses in `tools/sprites/infantry.py`; anything drawn on him in code goes through
   `Crawl.point`. `--demo-crawl` (with `--autotest --shot-at=1400,630 --shot-zoom=4 --shot-nohud` and `--write-movie`) films every kind crawling, lying still, getting up and running.
-  Getting up (`Soldier.rise_t`, `Crawl.rise_mesh`) is for the drawing and his speed only: `posture` (how hard he is to hit) changes at once, and
+  Getting up (`Soldier.rise_t`: `Crawl.rise_mesh`, then the baked `_rise` and `_crouch` pictures) is for the drawing and his speed only: `posture` (how hard he is to hit) changes at once, and
   drawing code asks `drawn_posture()` instead.
 - Swords (`scripts/swordplay.gd`): blows, parries, sway and flourishes are tables of poses (hand, blade angle, foreshortened length,
   body twist); `Soldier._draw_sword_arm` and `_draw_swung_blade` draw them on men standing or kneeling. It's for looks only and must use its own
@@ -112,7 +118,7 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - `--shot-peek` waits for a man leaning right out round cover and firing, and centres on him. Test results
   print `peeks=[legion, sworn]`: how often men leaned out to shoot.
 - `--shot-noroofs` hides the roofs for a screenshot, to see the buildings' furnishings.
-- `--map=town|foundry` picks the battlefield type (otherwise the saved option, default town).
+- `--map=town|foundry|ridge` picks the battlefield type (otherwise the saved option, default town).
   `--demo-burn` sets alight the flammable cells near `--shot-at` (or the first park) and, 45 s later,
   prints how many are still burning and how many burnt away.
 - `--trenches=1` turns on the trench lines option for a test.

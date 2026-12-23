@@ -164,13 +164,15 @@ func body_sprite_name() -> String:
 		return n + ("_prone_set" if heavy and setup_t > 0.0 else "_prone")
 	if heavy and setup_t > 0.0:
 		return n + "_set"
+	if drawn_posture() == "rise" and sprite_tex(n + "_rise") != null:
+		return n + "_rise"
 	return n + ("_crouch" if drawn_posture() == "crouch" and sprite_tex(n + "_crouch") != null else "")
 
 
 ## Kneeling with his own image, legs and all (behind a set-up weapon he always kneels).
 func kneel_sprite() -> bool:
 	var n := body_sprite_name()
-	return n.ends_with("_crouch") or (n.ends_with("_set") and not n.contains("_prone"))
+	return n.ends_with("_crouch") or n.ends_with("_rise") or (n.ends_with("_set") and not n.contains("_prone"))
 
 
 ## Lying down with his own image (body_sprite_name ends in _prone): it is drawn unsquashed.
@@ -183,25 +185,26 @@ func prone_name() -> String:
 	return "soldier_" + (gunner_kind() if heavy else kind) + "_prone"
 
 
-## Getting up from the ground, for drawing: rise_t runs from 0 to 1. He gathers his knees under him,
-## is up on one knee for a moment, then stands (or stays there, in cover). For everything but the
-## drawing and his speed he's up at once.
-const RISE_TIME := 0.8
-const GATHERED := 0.5   # his knees are under him...
-const KNEELS := 0.58    # ...his kneeling picture has faded in over that...
-const STANDS := 0.85    # ...and he straightens up
-const FADE := 0.08
+## Getting up from the ground, for drawing: rise_t runs from 0 to 1. He draws his knees up beside
+## him, lifts his chest over them (his "rise" picture), is up on one knee for a moment, then stands
+## (or stays there, in cover). For everything but the drawing and his speed he's up at once.
+const RISE_TIME := 0.9
+const GATHERED := 0.36  # his knees are drawn up; the next picture fades in from here...
+const LIFTS := 0.44     # ...and has taken over
+const KNEELS := 0.68    # the same for the kneeling one
+const STANDS := 0.86    # and he straightens up
+const FADE := 0.08      # how long a picture takes to fade in over the last, and the last then to go
 
 
-## How he's drawn: his posture, but for a man still on his way up.
+## How he's drawn: his posture, but for a man still on his way up ("rise": halfway).
 func drawn_posture() -> String:
 	if rise_t >= 1.0 or posture == "prone":
 		return posture
-	return "prone" if rise_t < KNEELS else "crouch" if rise_t < STANDS else posture
+	return "prone" if rise_t < LIFTS else "rise" if rise_t < KNEELS else "crouch" if rise_t < STANDS else posture
 
 
 func is_rising() -> bool:
-	return rise_t < KNEELS and posture != "prone"
+	return rise_t < LIFTS and posture != "prone"
 
 
 ## How far he has gathered himself to get up (0 to 1).
@@ -218,18 +221,29 @@ func _update_rise(was: String, dt: float) -> void:
 		rise_t = minf(1.0, rise_t + dt / (RISE_TIME * (0.6 if in_melee else 1.0)))
 
 
-## A picture fading out under him or in over him as one stage of getting up gives way to the next.
+## As one stage of getting up gives way to the next: the next picture fading in over him, or the
+## last one going from under him.
 func _draw_rise_fade(over: bool) -> void:
 	if rise_t >= 1.0 or posture == "prone":
 		return
-	var kneeling := sprite_tex(prone_name().replace("_prone", "_crouch"))
 	if over:
-		if rise_t >= GATHERED and rise_t < KNEELS and kneeling:
-			draw_texture_rect(kneeling, sprite_rect(kneeling), false, Color(1, 1, 1, (rise_t - GATHERED) / (KNEELS - GATHERED)))
-	elif rise_t >= KNEELS and rise_t < KNEELS + FADE:
-		draw_mesh(Crawl.rise_mesh(Crawl.build_for(self), 1.0, Crawl.Layer.BODY), sprite_tex(prone_name()), Transform2D(), Color(1, 1, 1, 1.0 - (rise_t - KNEELS) / FADE))
-	elif rise_t >= STANDS and posture == "stand" and kneeling:
-		draw_texture_rect(kneeling, sprite_rect(kneeling), false, Color(1, 1, 1, clampf(1.0 - (rise_t - STANDS) / FADE, 0.0, 1.0)))
+		for next in [[LIFTS, "_rise"], [KNEELS, "_crouch"]]:
+			if rise_t < next[0] and rise_t > next[0] - FADE:
+				_draw_rise_picture(next[1], 1.0 - (next[0] - rise_t) / FADE)
+	else:
+		for last in [[LIFTS, "_prone"], [KNEELS, "_rise"], [STANDS, "_crouch"]]:
+			if rise_t >= last[0] and rise_t < last[0] + FADE and (last[0] < STANDS or posture == "stand"):
+				_draw_rise_picture(last[1], 1.0 - (rise_t - last[0]) / FADE)
+
+
+func _draw_rise_picture(which: String, alpha: float) -> void:
+	var t := sprite_tex(prone_name().replace("_prone", which))
+	if t == null:
+		return
+	if which == "_prone":
+		draw_mesh(Crawl.rise_mesh(Crawl.build_for(self), 1.0, Crawl.Layer.BODY), t, Transform2D(), Color(1, 1, 1, alpha))
+	else:
+		draw_texture_rect(t, sprite_rect(t), false, Color(1, 1, 1, alpha))
 
 
 ## How far into the crawling movement he's drawn: 0 (lying still) to Crawl.LEVELS.
@@ -631,7 +645,7 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		path_i += 1
 	var target := path[path_i]
 	var to := target - position
-	var spd := speed * map.speed_mult(position)
+	var spd := speed * map.speed_mult(position) * map.slope_mult(position, to.normalized())
 	if scorched:
 		spd *= 1.7  # nobody walks, or crawls, across molten ground
 	elif state == State.PINNED:
@@ -1054,7 +1068,7 @@ func _draw_body() -> void:
 		# a faint ring round your own men so they stand out from the ground (stronger while paused)
 		draw_arc(Vector2.ZERO, radius + 3.5, 0, TAU, 24, Color(1.0, 0.97, 0.88, 0.5 if main.paused else 0.22), 1.6 if main.paused else 1.2)
 	var prone := drawn_posture() == "prone"
-	var crouch := drawn_posture() == "crouch"
+	var crouch := drawn_posture() == "crouch" or drawn_posture() == "rise"
 	var r := radius
 	var off := lean_offset()  # leaning out round cover
 	var leg: Color = Color(RAIDER_COAT if kind.begins_with("raider") else colors.coat).darkened(0.18)
@@ -1599,10 +1613,11 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		if swings_arm() and sword.drawn():
 			_draw_swung_blade(b)
 		else:
-			_draw_blade(Crawl.point(self, Vector2(r * 1.7, -r * 0.8)) if flat else Vector2(r * 0.35, -r * 0.7), r * b.length, b.width,
+			_draw_blade(Crawl.point(self, Vector2(r * 1.7, -r * 0.8)) if flat \
+					else Vector2(r * 1.25, -r * 0.85) if drawn_posture() == "rise" else Vector2(r * 0.35, -r * 0.7), r * b.length, b.width,
 					b.steel, b.hilt, b.guard, b.glow)
 	elif kind == "pyre_warden":
-		_draw_pilot_light(Crawl.point(self, Vector2(r + (26.8 if flat else 12.9 if kneel_sprite() else 11.3), 3.6)))
+		_draw_pilot_light(Crawl.point(self, Vector2(r + (26.8 if flat else 19.3 if drawn_posture() == "rise" else 12.9 if kneel_sprite() else 11.3), 3.6)))
 
 
 ## The flame projector's pilot light: a small, dim flicker at the nozzle.
@@ -1624,7 +1639,7 @@ const ARM_LENGTH := {"sworn": 7.5, "legion": 6.0}  # each half of the sword arm 
 
 ## Is his sword arm moved by his Swordplay (on his feet or kneeling, with his baked picture)?
 func swings_arm() -> bool:
-	return sword != null and drawn_posture() != "prone" and body_sprite() != null
+	return sword != null and drawn_posture() != "prone" and drawn_posture() != "rise" and body_sprite() != null
 
 
 ## A pose's place for his hand, in his own frame.
