@@ -8,6 +8,7 @@ stand up off the deck to throw shade on what's below them.
 
 Units, axes and heights are bake.py's (x forward, y to its right, z up). What a builder should
 show is set on the model: m.roll (how far the tracks or wheels have turned, map units), m.wreck,
+m.steered (leave out the front wheels: they have a picture of their own, <kind>_wheel, that the game turns),
 and m.hurt (the picture battle damage is cut from: a skirt plate gone amidships and the track or
 wheel gone at the back, on both sides).
 """
@@ -717,15 +718,35 @@ def verdict_turret(m):
         m.ellipsoid((-13.6, y, 21.3), (0.45, 0.45, 0.7), "glow")
 
 
+TYRE = 5.3                   # the Outrider's wheels: radius, and how far out they stand
+AXLE, AXLE_Y = 10.2, 10.0
+
+
+def outrider_wheel(m, x=0.0, y=0.0):
+    """One fat lugged tyre on its hub. The front ones have a picture of their own (they steer)."""
+    r = TYRE
+    lugs = 17
+    for a, b, ra, rb in ((-3.0, -1.9, r - 1.6, r - 0.5), (-1.9, 1.9, r - 0.5, r - 0.5), (1.9, 3.0, r - 0.5, r - 1.6)):
+        m.frustum((x, y + a, r), (x, y + b, r), ra, rb, "carcass", sides=18)
+    for k in range(lugs):
+        for row in (-1, 1):
+            ang = 360.0 * (k + (0.25 if row > 0 else -0.25)) / lugs + math.degrees(m.roll / r)
+            if abs((ang + 180) % 360 - 180) > 115:
+                continue
+            with m.group((x, y, r), ry=ang):
+                with m.group((0, row * 1.55, r - 0.45), rz=row * 16, rx=-row * 9):
+                    m.box((-0.62, -1.35, -0.4), (0.62, 1.35, 0.75), "lug", chamfer=0.25)
+    m.cyl((x, y - 3.2, r), (x, y + 3.2, r), 2.2, "edge")
+
+
 def outrider_hull(m):
     """The Outrider: a stripped-down buggy. Fat lugged tyres on wishbones and springs, a rounded cowl,
     side pods, the driver sunk in the cab, the engine bare behind under a tall roll cage."""
     L, W = 34.0, 22.0
-    r = 5.3
-    lugs = 17
+    r = TYRE
     for sx in (-1, 1):
         for sy in (-1, 1):
-            x, y = sx * 10.2, sy * 10.0
+            x, y = sx * AXLE, sy * AXLE_Y
             for dx in (-1.8, 1.8):  # the wishbone and spring
                 m.capsule((x + dx, sy * 4.6, 6.0), (x, sy * 8.4, 5.4), 0.55, "edge")
             m.capsule((x, sy * 5.0, 9.2), (x, sy * 7.8, 6.4), 0.8, "bronze")
@@ -733,17 +754,9 @@ def outrider_hull(m):
                 m.cyl((x, y - sy * 2.6, r), (x, y - sy * 0.4, r), 2.3, "edge")  # the bare hub
                 m.cyl((x, y - sy * 0.4, r), (x, y + sy * 0.5, r), 1.1, "under")
                 continue
-            for a, b, ra, rb in ((-3.0, -1.9, r - 1.6, r - 0.5), (-1.9, 1.9, r - 0.5, r - 0.5), (1.9, 3.0, r - 0.5, r - 1.6)):
-                m.frustum((x, y + a, r), (x, y + b, r), ra, rb, "carcass", sides=18)
-            for k in range(lugs):
-                for row in (-1, 1):
-                    ang = 360.0 * (k + (0.25 if row > 0 else -0.25)) / lugs + math.degrees(m.roll / r)
-                    if abs((ang + 180) % 360 - 180) > 115:
-                        continue
-                    with m.group((x, y, r), ry=ang):
-                        with m.group((0, row * 1.55, r - 0.45), rz=row * 16, rx=-row * 9):
-                            m.box((-0.62, -1.35, -0.4), (0.62, 1.35, 0.75), "lug", chamfer=0.25)
-            m.cyl((x, y - sy * 0.5, r), (x, y + sy * 3.2, r), 2.2, "edge")
+            if sx > 0 and m.steered:
+                continue  # drawn on its own, so that it can steer
+            outrider_wheel(m, x, y)
     # the frame, the side pods, the cowl over the nose
     m.box((-15.5, -4.6, 3.0), (13.0, 4.6, 6.4), "under", chamfer=0.6)
     for s in (-1, 1):
@@ -881,6 +894,7 @@ VEHICLES = {
     "verdict": {"faction": "sworn", "L": 64.0, "W": 40.0, "hull": verdict_hull, "turret": verdict_turret,
                 "hull_rect": (-35.0, -22.0, 37.0, 22.0), "turret_rect": (-18.0, -17.0, 50.0, 17.0)},
     "outrider": {"faction": "sworn", "L": 34.0, "W": 22.0, "hull": outrider_hull, "turret": outrider_turret,
+                 "wheel": outrider_wheel, "wheel_rect": (-7.0, -5.0, 7.0, 5.0),
                  "pitch": math.tau * 5.3 / 17, "hull_rect": (-19.0, -14.0, 20.0, 14.0), "turret_rect": (-9.0, -8.0, 17.0, 8.0)},
 }
 

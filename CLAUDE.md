@@ -174,6 +174,12 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   one squad and under another and prints who stood on it, who got off, and that paths go straight again once it's cold.
   `--demo-molten` (with `--shot-at=x,y --shot-zoom=3 --shot-nohud`) lays one down at 2.5 s with the camera on it; add Godot's
   `--write-movie dir/f.png` (before the `--`) to see it flow, bubble and shimmer. The shimmer (`Support.Haze`) copies the screen, so phones go without.
+- Wheeled vehicles (`"wheels"` in `GameData.VEHICLES`: the turning circle's radius; only the Outrider so far) drive with
+  `scripts/wheels.gd`, not `Vehicle._drive`: they steer along the path and plan a manoeuvre (`_plan`) when that won't do. Their front
+  wheels are a picture of their own (`<kind>_wheel`, `bake.py outrider`), and the hull's leaves them out. `--test-wheels` (with
+  `--autotest --side=sworn`, headless) sends the buggies on 120 trips and prints how many were late, planned manoeuvres, last-resort
+  shuffles (should be about none) and any turning on the spot (`spun`, should be 0). `--demo-wheels` (add `--shot-zoom=3
+  --shot-nohud` and `--write-movie`) films them.
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).

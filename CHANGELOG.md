@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.30 (2026-12-23)
+- Outriders drive like the wheeled buggies they are instead of spinning on the spot. The front wheels steer (you can see
+  them turn), the back ones follow, and they only turn while they roll.
+- To go somewhere behind them they swing round in a wide turn, back up if it's close, or make a three-point turn where there
+  isn't the room, and they slow down for tight bends. Tracked vehicles still turn on the spot.
+- In a spot too tight for any of that they shuffle round slowly, so they can't get trapped.
+- Test aids: `--test-wheels` and `--demo-wheels`.
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.

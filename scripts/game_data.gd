@@ -2,7 +2,7 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.29"
+const VERSION := "1.30"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
@@ -179,9 +179,10 @@ const VEHICLES := {
 		"turn": 1.5, "length": 52.0, "width": 32.0, "capacity": 6,
 		"weapons": [{"weapon": "rotor_cannon", "mount": Vector2(8, 0)}]},
 	# a fast, lightly armoured recon buggy: four wheels, a roll cage, a turret stubber; they come
-	# as a squad of three (an Outrider Squadron)
+	# as a squad of three (an Outrider Squadron). "wheels": it steers like a car, and this is its tightest
+	# turning circle (radius, map units), instead of a tracked vehicle's "turn" (radians a second)
 	"outrider": {"name": "Outrider", "role": "buggy", "hp": 6, "armour": [5, 4, 4], "speed": 82.0, "strength": 2,
-		"turn": 2.6, "length": 34.0, "width": 22.0, "capacity": 0,
+		"wheels": 32.0, "length": 34.0, "width": 22.0, "capacity": 0,
 		"weapons": [{"weapon": "mass_stubber", "turret": true}]},
 	"verdict": {"name": "Verdict Tank", "role": "tank", "hp": 14, "armour": [9, 8, 6], "speed": 32.0,
 		"turn": 0.9, "length": 64.0, "width": 40.0, "capacity": 0,

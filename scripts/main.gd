@@ -218,6 +218,10 @@ func _ready() -> void:
 			_demo_crawl()
 		if "--demo-swords" in args:
 			_demo_swords()
+		if "--test-wheels" in args:
+			WheelsTest.run(self)
+		if "--demo-wheels" in args:
+			WheelsTest.demo(self)
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:

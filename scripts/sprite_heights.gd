@@ -11,7 +11,7 @@ const TALLEST := {
 	"hwgun_hw_gunner_s": 60.2,
 	"mortar_tube": 20.4,
 	"outrider_hull": 19.9,
-	"outrider_hurt": 20.3,
+	"outrider_hurt": 19.9,
 	"outrider_turret": 37.3,
 	"outrider_wreck": 17.1,
 	"outrider_wreck_turret": 16.9,

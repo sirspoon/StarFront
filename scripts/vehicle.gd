@@ -12,6 +12,7 @@ var armour: Array = [5, 4, 3]
 var length := 50.0
 var width := 30.0
 var turn_rate := 1.5
+var wheels: Wheels = null    # how it steers, if it's on wheels (tracked vehicles can turn on the spot)
 var capacity := 0
 var passengers: Array[Soldier] = []
 var slots: Array = []   # one per weapon: {weapon, turret, mount, cooldown, burst_left, burst_timer, target, angle, flash}
@@ -53,7 +54,8 @@ const SPRITES := {
 	"verdict": {"hull": Rect2(-35, -22, 72, 44), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
 		"rings": [17.95, 27.7, 37.5], "ring_w": 3.4, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
 	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-9, -8, 26, 16), "frames": 4,
-		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false},
+		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false,
+		"wheel": Rect2(-7, -5, 14, 10), "wheel_at": Vector2(10.2, 10.0)},  # the front wheels, which steer
 }
 const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun_*.png), round the mount
 ## Battle damage comes from a second picture of the hull (sprites/<kind>_hurt.png) with, on both sides,
@@ -84,7 +86,9 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	max_hp = hp
 	armour = vdata.armour
 	speed = vdata.speed
-	turn_rate = vdata.turn
+	turn_rate = vdata.get("turn", 0.0)
+	if vdata.has("wheels"):
+		wheels = Wheels.new(self, vdata.wheels)
 	length = vdata.length
 	width = vdata.width
 	capacity = vdata.capacity
@@ -285,6 +289,8 @@ func go_to(p: Vector2, run: bool) -> void:
 		return
 	path = map.find_vehicle_path(position, p)
 	path_i = 0
+	if wheels:
+		wheels.reset()
 	running = run
 
 
@@ -485,6 +491,11 @@ func _drive(dt: float) -> void:
 		moving = false
 		reversing = false
 		return
+	if wheels:
+		var rolled := wheels.drive(dt)
+		if rolled != 0.0:
+			_rolled(rolled)
+		return
 	var target := path[path_i]
 	var to := target - position
 	var dist := to.length()
@@ -524,7 +535,12 @@ func _drive(dt: float) -> void:
 		return
 	var step := minf(cur_speed * dt, dist)
 	position += Vector2.from_angle(facing) * step * (-1.0 if reversing else 1.0)
-	track_phase += step * (-1.0 if reversing else 1.0)
+	_rolled(step * (-1.0 if reversing else 1.0))
+
+
+## It has just moved that far: turn its tracks or wheels, and deal with whatever it drove over.
+func _rolled(step: float) -> void:
+	track_phase += step
 	_run_over(cur_speed)
 	var under: Array = []  # it flattens bushes, hedges and wire it drives over
 	for fx in [-0.4, 0.0, 0.4, 0.55]:
@@ -545,6 +561,7 @@ func _drive(dt: float) -> void:
 					main.sfx.play("collapse", map.center_of(c), -4.0, 0.15)
 	if not under.is_empty():
 		map.crush_cells(under)
+
 
 ## Men in the vehicle's path are shoved aside; going fast, it hits enemy soldiers it
 ## drives into (the crew steer clear of their own men).
@@ -730,6 +747,8 @@ func _draw() -> void:
 	elif team == main.player_team:
 		draw_rect(Rect2(-L * 0.5 - 4, -Wd * 0.5 - 4, L + 8, Wd + 8), Color(1.0, 0.97, 0.88, 0.5 if main.paused else 0.2), false, 1.6 if main.paused else 1.2)
 	if not spr.is_empty():
+		if spr.has("wheel"):
+			_draw_front_wheels(kick)
 		_draw_sprite_hull(Color.WHITE)
 		_draw_damage(L, Wd)
 		if role == "buggy":
@@ -797,6 +816,21 @@ func _draw_sprite_hull(mod: Color) -> void:
 				y0 = -edge
 		var part := Rect2(x0, y0, x1 - x0, y1 - y0)
 		draw_texture_rect_region(tex, part, Rect2((part.position - r.position) * px + Vector2(f * fw, 0), part.size * px), mod)
+
+
+## A buggy's front wheels, turned the way it's steering. They go under the hull, on its axle's springs.
+func _draw_front_wheels(kick: Vector2) -> void:
+	var tex := sprite_tex(vkind + "_wheel")
+	if tex == null:
+		return
+	var n: int = spr.get("frames", 1)
+	var fw := float(tex.get_width()) / n
+	var f := int(fposmod(track_phase, 4.0) / 4.0 * n) % n
+	for side in [-1.0, 1.0]:
+		var at: Vector2 = spr.wheel_at * Vector2(1, side)
+		draw_set_transform(kick + at.rotated(facing), facing + (wheels.steer if wheels else 0.0), Vector2.ONE)
+		draw_texture_rect_region(tex, spr.wheel, Rect2(f * fw, 0, fw, tex.get_height()))
+	draw_set_transform(kick, facing, Vector2.ONE)
 
 
 ## The name of the hull's height image, for its shadow and outline. A damaged one is put together, once,

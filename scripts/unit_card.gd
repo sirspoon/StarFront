@@ -246,7 +246,8 @@ func _build(sq: Squad, others: int) -> void:
 		top.add_child(_label("%d / %d / %d" % [v.armour[0], v.armour[1], v.armour[2]], 13))
 		top.add_child(_spacer(8))
 		var pl := _pace_level(float(v.vdata.speed))
-		top.add_child(_icon("speed", pl, "Pace: %s (%d), turns %s" % [_pace_name(pl), int(v.vdata.speed), "slowly" if float(v.vdata.turn) < 1.2 else "quickly"]))
+		top.add_child(_icon("speed", pl, "Pace: %s (%d), %s" % [_pace_name(pl), int(v.vdata.speed),
+				"on wheels: turns in a circle, not on the spot" if v.wheels else ("turns slowly" if v.turn_rate < 1.2 else "turns quickly")]))
 		top.add_child(_label(_pace_name(pl), 13))
 		if v.capacity > 0:
 			top.add_child(_spacer(8))
