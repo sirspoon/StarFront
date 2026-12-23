@@ -2,7 +2,7 @@
 
 A real-time squad tactics game (Close Combat style) in an original grimdark gothic sci-fi
 setting, made with Godot 4 (4.3+, GL Compatibility renderer, GDScript). See `README.md` for the
-layout and `docs/STYLE_GUIDE.md` for the setting.
+layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the work stands and what is next.
 
 ## Workflow
 - Commit and push straight to `main`. The owner pulls and runs it in the Godot editor on their PC.
