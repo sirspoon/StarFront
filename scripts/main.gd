@@ -213,6 +213,8 @@ func _ready() -> void:
 			_demo_molten()
 		if "--demo-crawl" in args:
 			_demo_crawl()
+		if "--demo-swords" in args:
+			_demo_swords()
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
@@ -826,6 +828,61 @@ func _demo_crawl() -> void:
 			men[i].path_i = 0
 			men[i].suppression = 0.0
 			men[i].wait_for_squad = false
+
+
+## Test aid: the swordsmen in the chapel square with the camera on them (--shot-at, --shot-zoom,
+## --shot-nohud): a row fighting (nobody is hurt), a row marching to and fro, and a row standing
+## about (going through the flourishes), to look at how they handle their blades.
+func _demo_swords() -> void:
+	ais.clear()
+	await get_tree().create_timer(0.3).timeout
+	hud.visible = not "--shot-nohud" in OS.get_cmdline_user_args()
+	var at := Vector2(map.plaza.position * BattleMap.CELL) + Vector2(300, 30)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	camera.position = at
+	camera.zoom = Vector2(shot_zoom, shot_zoom)
+	var sworn := soldiers.filter(func(s): return s.kind in ["oathblade", "blade_champion"])
+	sworn.sort_custom(func(a, b): return a.kind < b.kind)  # the champions first
+	var raiders := soldiers.filter(func(s): return s.kind in ["raider", "raider_sgt"])
+	raiders.sort_custom(func(a, b): return a.kind > b.kind)
+	for s in soldiers:
+		if not s.is_vehicle:
+			s.position = Vector2(40, 40) if s.team == 0 else Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL - Vector2(40, 40)
+			s.cooldown = 1e9
+			s.grenades = {}
+	var homes := {}
+	for i in sworn.size():  # by turns: fighting, marching, standing
+		homes[sworn[i]] = at + [Vector2(-55, -28), Vector2(-60, 32), Vector2(45, -28)][i % 3] + Vector2(0, (i / 3) * 100)
+		if i % 3 == 0 and i / 3 < raiders.size():
+			homes[raiders[i / 3]] = homes[sworn[i]] + Vector2(21, 0)
+	for s in homes:
+		s.position = homes[s]
+		s.max_hp = 1
+		s.visible = true
+	var shown := 0
+	while true:
+		await get_tree().process_frame
+		var out: bool = fmod(time, 6.0) < 3.0
+		if time > 1.5 + shown * 2.0:  # each flourish in turn
+			for i in sworn.size():
+				if i % 3 == 2:
+					sworn[i].sword.flourish(Swordplay.FLOURISHES.keys()[shown % Swordplay.FLOURISHES.size()])
+			shown += 1
+		for i in sworn.size():
+			if i % 3 == 1:  # (every frame: their squads would call them back)
+				sworn[i].path = PackedVector2Array([homes[sworn[i]] + Vector2(70.0 if out else 0.0, 0)])
+				sworn[i].path_i = 0
+				sworn[i].wait_for_squad = false
+			else:
+				sworn[i].halt()
+		for s in homes:
+			if s.is_alive():
+				s.hp = 1000
+				s.suppression = 0.0
+				s.morale = s.max_morale
 
 
 ## Test aid: a bombardment across --shot-at (or the objective) at 2.5 s, to look at the scar.
@@ -2276,6 +2333,8 @@ func resolve_blow(attacker: Soldier, foe: Soldier, m: Dictionary, landed: bool) 
 	var show := attacker.visible or foe.visible
 	var at := foe.position + (attacker.position - foe.position).normalized() * foe.radius
 	if not landed:
+		if foe.sword and show:
+			foe.sword.parry()
 		if m.blade and foe.melee.blade and show and randf() < 0.6:
 			sfx.play("melee_blade", at, 0.0, 0.05)  # blade on blade
 			effects.spark(at)
