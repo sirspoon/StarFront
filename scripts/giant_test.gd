@@ -58,6 +58,9 @@ static func run(m: Node) -> void:
 	var here := g.position
 	g.place(_open_ground(map))
 	await _wait(m, 0.2)
+	for s in m.soldiers:  # nobody else to shoot at
+		if s.team != g.team:
+			s.seen_by[g.team] = false
 	var line := ""
 	var wrong := 0
 	for deg in range(-180, 180, 30):
@@ -71,6 +74,23 @@ static func run(m: Node) -> void:
 		line += "  %d:%d" % [deg, n]
 		wrong += int((absi(deg) < 40 or absi(deg) > 140) and n > 0)
 	_say("nobody shoots ahead or astern", wrong == 0, "men able to fire at each angle:" + line)
+	foe.position = home
+	# the side guns: which can fire at a man at each angle
+	line = ""
+	wrong = 0
+	for deg in range(-180, 180, 45):
+		foe.position = g.position + Vector2.from_angle(deg_to_rad(deg) + g.facing) * 230.0
+		foe.seen_by[g.team] = true
+		var on := []
+		for sl in g.slots:
+			if sl.sponson != 0 and g.pick_target(sl.weapon, g._gun_from(sl), g.facing + sl.mid * sl.sponson, sl.arc) == foe:
+				on.append(sl.part.trim_prefix("gun_"))
+				wrong += int(sl.sponson * deg < 0 and absi(deg) != 180)
+			elif sl.sponson * deg > 0 and absi(deg) in [45, 90] and map.los_clear(g._gun_from(sl), foe.aim_point(g._gun_from(sl))):
+				on.append("(not %s)" % sl.part)  # it can see him, so it should
+				wrong += 1
+		line += "  %d:%s" % [deg, "+".join(on)]
+	_say("the side guns cover their own side and no other", wrong == 0, line)
 	foe.position = home
 	# across the map, through the objective
 	g.place(here)
@@ -197,6 +217,9 @@ static func gallery(m: Node) -> void:
 		sq.members.append(v)
 		v.position = at + [Vector2(-125, -90), Vector2(125, -90), Vector2(-125, 90), Vector2(125, 70)][i]
 		v.turret_angle = [0.0, -0.6, 0.5, 0.0][i]
+		if i == 1:
+			for sl in v.slots:  # its side guns swung right out
+				sl.aim = 1.5 * sl.sponson
 		if i == 0:
 			v.shield.take(GameData.WEAPONS.ruin_cannon, Vector2(-60, -400))
 			v.shield._blows[0][1] = 0.07

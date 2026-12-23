@@ -81,7 +81,7 @@ def giant_link(m, tw):
 G_L, G_W, G_TW, G_H = 190.0, 112.0, 23.0, 17.0
 G_GAP = -52.0                      # a broken track has lost everything behind this
 PORTS, PORT_X, PORT_STEP = 15, -43.0, 6.4   # firing ports a side (GameData.VEHICLES.goliath.ports)
-SPONSONS = ((59.0, 55.0), (-64.0, 46.0))  # the side guns (GameData.VEHICLES.goliath.weapons)
+SPONSONS = ((59.0, 53.5), (-64.0, 46.0))  # the side guns (GameData.VEHICLES.goliath.weapons)
 PYLONS = ((75.0, 28.5), (-52.0, 27.0))    # the shield's projectors (Vehicle.SPRITES)
 
 
@@ -179,23 +179,54 @@ def _gallery(m, s):
 
 
 def _sponsons(m, s):
-    """The barbettes at the four corners, for the side guns (pictures of their own: they traverse)."""
-    for x, y in SPONSONS:
-        at = s * y
-        if x > 0:  # the front pair stand right out over the tracks, in casemates of their own
-            m.convex([(x + dx, s * yy, z) for dx, yy, z in ((-13.0, 32.0, 17.6), (13.0, 32.0, 17.6), (-13.0, 51.0, 17.6), (13.0, 51.0, 17.6), (-7.0, 61.0, 17.6), (7.0, 61.0, 17.6),
-                                                             (-11.0, 32.0, 25.4), (11.0, 32.0, 25.4), (-11.0, 50.0, 23.4), (11.0, 50.0, 23.4), (-6.0, 58.4, 22.6), (6.0, 58.4, 22.6))], "paint")
-        tier(m, x - 10.5, x + 10.5, 4.0, 17.0, x - 9.0, x + 9.0, 3.0, 19.5, "under")
-        with m.group((x, at, 0)):
-            m.prism_xy([(9.4 * math.cos(math.tau * (k + 0.5) / 8) * 1.08, 9.4 * math.sin(math.tau * (k + 0.5) / 8)) for k in range(8)], 18.0, 25.0, "paint_lo", inset=1.4)
-            m.prism_xy([(7.8 * math.cos(math.tau * (k + 0.5) / 8) * 1.08, 7.8 * math.sin(math.tau * (k + 0.5) / 8)) for k in range(8)], 24.8, 28.6, "paint_hi", inset=1.2)
-            m.frustum((0, 0, 28.0), (0, 0, 30.0), 6.0, 5.4, "edge")
-            for k in range(8):
-                q = math.tau * k / 8
-                m.ellipsoid((8.4 * math.cos(q), 8.0 * math.sin(q), 25.0), (0.7, 0.7, 0.6), "bolt")
-            if m.wreck:
-                m.cyl((0, 0, 29.9), (0, 0, 30.2), 4.4, "void")
-        m.box((x - 5.0, min(s * 30.0, at), 18.0), (x + 5.0, max(s * 30.0, at), 24.0), "paint", chamfer=1.2)  # the way in from the hull
+    """The side guns' mounts (the guns are pictures of their own: they traverse): an open bay for each of
+    the front pair, a barbette for each of the rear pair."""
+    _gun_bay(m, s, *SPONSONS[0])
+    x, y = SPONSONS[1]
+    at = s * y
+    with m.group((x, at, 0)):
+        m.prism_xy([(9.4 * math.cos(math.tau * (k + 0.5) / 8) * 1.08, 9.4 * math.sin(math.tau * (k + 0.5) / 8)) for k in range(8)], 18.0, 25.0, "paint_lo", inset=1.4)
+        m.prism_xy([(7.8 * math.cos(math.tau * (k + 0.5) / 8) * 1.08, 7.8 * math.sin(math.tau * (k + 0.5) / 8)) for k in range(8)], 24.8, 28.6, "paint_hi", inset=1.2)
+        m.frustum((0, 0, 28.0), (0, 0, 30.0), 6.0, 5.4, "edge")
+        for k in range(8):
+            q = math.tau * k / 8
+            m.ellipsoid((8.4 * math.cos(q), 8.0 * math.sin(q), 25.0), (0.7, 0.7, 0.6), "bolt")
+        if m.wreck:
+            m.cyl((0, 0, 29.9), (0, 0, 30.2), 4.4, "void")
+    m.box((x - 5.0, min(s * 30.0, at), 18.0), (x + 5.0, max(s * 30.0, at), 24.0), "paint", chamfer=1.2)  # the way in from the hull
+
+
+def _gun_bay(m, s, x, y):
+    """A tall bay cut into the hull's side, open outwards, for a gun that swings out of it on an upright post: a
+    dark recess between two armoured jambs, a sill bulging out over the track, a roof with a sighting head."""
+    def block(pts, z0, z1, mat, inset=1.2):  # an armoured block over these corners, its top drawn in a little
+        cx, cy = (sum(p[i] for p in pts) / len(pts) for i in (0, 1))
+        r = max(math.hypot(p[0] - cx, p[1] - cy) for p in pts)
+        k = 1.0 - inset / r
+        m.convex([(x + px, s * py, z0) for px, py in pts] + [(x + cx + (px - cx) * k, s * (cy + (py - cy) * k), z1) for px, py in pts], mat)
+    # the sill: half a drum standing out from the side, with a raised lip
+    drum = [(12.0 * math.cos(math.pi * k / 8), y - 2.0 + 10.4 * math.sin(math.pi * k / 8)) for k in range(9)]
+    block([(12.0, 33.0)] + drum + [(-12.0, 33.0)], 14.6, 18.0, "paint_lo", 0.8)
+    for (ax, ay), (bx, by) in zip(drum, drum[1:]):
+        m.capsule((x + ax * 0.95, s * (y - 2.0 + (ay - y + 2.0) * 0.95), 18.2), (x + bx * 0.95, s * (y - 2.0 + (by - y + 2.0) * 0.95), 18.2), 0.8, "paint")
+    m.box((x - 10.4, min(s * 40.0, s * 53.0), 17.8), (x + 10.4, max(s * 40.0, s * 53.0), 18.3), "void")
+    # the jambs fore and aft, cut back so that the gun can swing past them
+    block([(10.0, 33.0), (17.0, 33.0), (17.0, 46.0), (13.4, 50.4), (10.0, 50.4)], 16.0, 28.0, "paint")
+    block([(-10.4, 33.0), (-15.0, 33.0), (-15.0, 52.0), (-12.6, 54.4), (-10.4, 54.4)], 16.0, 28.0, "paint")
+    # the roof, with a bevelled brow over the opening
+    block([(17.0, 32.0), (-15.0, 32.0), (-15.0, 41.0), (-10.0, 44.4), (10.0, 44.4), (17.0, 41.0)], 25.0, 30.0, "paint_hi", 1.6)
+    m.shell((x - 9.4, s * 44.2, 27.4), (x + 9.4, s * 44.2, 27.4), (1.1, 1.3), (1.1, 1.3), "edge", p=4, ends=8)
+    for px, py in ((-12.4, 34.4), (14.4, 34.4), (-12.4, 40.0), (14.4, 40.0)):
+        m.ellipsoid((x + px, s * py, 30.0), (0.7, 0.7, 0.6), "bolt")
+    # the sighting head: a hooded box with two eyes looking forward
+    if m.wreck and s > 0:
+        m.cyl((x - 1.0, s * 38.0, 29.8), (x - 1.0, s * 38.0, 30.2), 3.0, "void")
+        return
+    m.frustum((x - 1.0, s * 38.0, 29.6), (x - 1.0, s * 38.0, 31.4), 3.4, 2.8, "edge")
+    m.box((x - 6.0, s * 38.0 - 3.0, 31.0), (x + 4.4, s * 38.0 + 3.0, 35.4), "paint_dark", chamfer=1.2)
+    for d in (-1.35, 1.35):
+        m.cyl((x + 3.4, s * 38.0 + d, 33.4), (x + 5.6, s * 38.0 + d, 33.4), 1.25, "edge")
+        m.ellipsoid((x + 5.4, s * 38.0 + d, 33.6), (0.7, 0.95, 0.95), "void" if m.wreck else "lens")
 
 
 def _track_guards(m, s):

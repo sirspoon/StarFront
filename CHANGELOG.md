@@ -11,7 +11,8 @@
   hit anything close by), and four twin stubbers on the corners against infantry.
 - It drives through walls and whole buildings, wrecks, barricades, hedges and wire, and leaves rubble behind. Men are pushed out
   of its way; enemies who don't get clear can be crushed.
-- Its turret stands on a tall keep at the front, the gun reaching out past the nose; the front side guns stand straight out from the sides.
+- Its turret stands on a tall keep at the front, the gun reaching out past the nose; the front side guns sit
+  in tall bays cut into the hull's sides and swing out of them on an upright post, a curved shield turning with them.
 - It breaks a piece at a time: either track (it can't move), the turret (no main gun) and each of the four side guns. The unit card and the
   vehicle itself show what's gone.
 - A forcefield takes every hit until it's worn down. It's electric blue and barely visible until something hits it, when it flashes

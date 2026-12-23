@@ -525,7 +525,7 @@ def bake_gun(name, pool, q):
     m = Model(vehicles.vehicle_materials(faction, materials(faction)))
     m.roll, m.wreck, m.hurt, m.kept = 0.0, False, False, set()
     build(m)
-    r = bake(m, vehicles.GUN_RECT, px=vehicles.PX, pool=pool, ao_dist=8.0, **q)
+    r = bake(m, vehicles.GUN_RECTS.get(name, vehicles.GUN_RECT), px=vehicles.PX, pool=pool, ao_dist=8.0, **q)
     save_strip([to_images(*r[:2], gain=1.32 if faction == "legion" else 1.5, depth=0.6, worn=0.5)], "vgun_" + name)
 
 

@@ -61,6 +61,7 @@ const SPRITES := {
 		"wheel": Rect2(-7, -5, 14, 10), "wheel_at": Vector2(10.2, 10.0)},  # the front wheels, which steer
 }
 const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun_*.png), round the mount
+const GUN_RECTS := {"swivel": Rect2(-8, -8, 26, 16)}  # those that need another
 ## Battle damage comes from a second picture of the hull (sprites/<kind>_hurt.png) with, on both sides,
 ## a skirt plate gone amidships and the track (or wheel) gone at the back. It reaches HURT_TAIL
 ## further back, for the trailing links, and HURT_SIDE further out. HURT_SPLIT (x length) is where the
@@ -69,7 +70,7 @@ const HURT_TAIL := 24.0
 const HURT_SIDE := 4.0
 const HURT_SPLIT := -0.2
 ## A sponson gun covers its own flank, from dead ahead round to well behind: SPONSON_ARC either side
-## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST (or its own "rest").
+## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST (a gun can have its own "mid", "arc" and "rest").
 const SPONSON_MID := 1.4
 const SPONSON_ARC := 1.45
 const SPONSON_REST := 0.5
@@ -114,7 +115,7 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 		slots.append({"weapon": w, "turret": wd.get("turret", false), "mount": wd.get("mount", Vector2.ZERO),
 				"cooldown": randf_range(0.5, 2.0), "burst_left": 0, "burst_timer": 0.0, "target": null,
 				"angle": 0.0, "flash": 0.0, "pic": wd.get("pic", ""), "part": wd.get("part", ""), "scale": float(wd.get("scale", 1.0)),
-				"sponson": int(wd.get("sponson", 0)), "rest": float(wd.get("rest", SPONSON_REST)), "aim": float(wd.get("rest", SPONSON_REST)) * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
+				"sponson": int(wd.get("sponson", 0)), "rest": float(wd.get("rest", SPONSON_REST)), "mid": float(wd.get("mid", SPONSON_MID)), "arc": float(wd.get("arc", SPONSON_ARC)), "aim": float(wd.get("rest", SPONSON_REST)) * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
 				"modes": [w, GameData.WEAPONS[wd.alt]] if wd.has("alt") else []})
 	weapon = slots[0].weapon
 	launcher = vdata.get("launcher", false)
@@ -714,22 +715,22 @@ func _gun_angle(sl: Dictionary) -> float:
 
 ## A sponson gun picks its own targets on its side of the hull, swings on to them and fires.
 func _work_sponson(sl: Dictionary, dt: float, now: float) -> void:
-	var mid: float = SPONSON_MID * sl.sponson
+	var mid: float = sl.mid * sl.sponson
 	var eye := _gun_from(sl)
 	if sl.burst_left <= 0 and sl.cooldown <= 0.0 and shaken <= 0.0:
-		sl.target = pick_target(sl.weapon, eye, facing + mid, SPONSON_ARC)
+		sl.target = pick_target(sl.weapon, eye, facing + mid, sl.arc)
 		if sl.target == null:
 			sl.cooldown = randf_range(0.3, 0.6)
 	var t = sl.target
 	if t != null and (not is_instance_valid(t) or not t.is_alive()
-			or absf(angle_difference(facing + mid, (t.position - eye).angle())) > SPONSON_ARC):
+			or absf(angle_difference(facing + mid, (t.position - eye).angle())) > sl.arc):
 		t = null  # dead, or the hull has turned away from him
 		sl.target = null
 		sl.burst_left = 0
 	var want: float = sl.rest * sl.sponson
 	if t != null:
 		var at: Vector2 = position + (sl.mount as Vector2).rotated(facing)
-		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -SPONSON_ARC, SPONSON_ARC)
+		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -float(sl.arc), float(sl.arc))
 	sl.aim = move_toward(sl.aim, want, SPONSON_TURN * dt)
 	if t == null:
 		return
@@ -1388,10 +1389,14 @@ func _draw_mount(sl: Dictionary) -> void:
 	if gun != null:  # its picture, with a shadow on the hull under it
 		var hull_at := -Vector2.from_angle(facing) * hull_kick * 2.5
 		var size := Vector2.ONE * float(sl.scale)
-		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0) * float(sl.scale), heading, size)
-		draw_texture_rect(gun, GUN_RECT, false, Color(0, 0, 0, 0.45))
-		draw_set_transform(hull_at + m.rotated(facing), heading, size)
-		draw_texture_rect(gun, GUN_RECT, false)
+		var rect: Rect2 = GUN_RECTS.get(pic, GUN_RECT)
+		if pic == "swivel" and sl.sponson < 0:
+			size.y = -size.y  # its shield is on the outer side
+		# (as a matrix: draw_set_transform would mirror the map's up and down, not the gun's)
+		draw_set_transform_matrix(Transform2D(heading, size, 0.0, hull_at + m.rotated(facing) + Vector2(1.5, 2.0) * float(sl.scale)))
+		draw_texture_rect(gun, rect, false, Color(0, 0, 0, 0.45))
+		draw_set_transform_matrix(Transform2D(heading, size, 0.0, hull_at + m.rotated(facing)))
+		draw_texture_rect(gun, rect, false)
 		draw_set_transform(hull_at, facing, Vector2.ONE)
 		if sl.flash > 0.0:
 			draw_circle(m + dir * (17.0 if rotor else (12.5 * float(sl.scale) if sl.sponson != 0 else 14.0)), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
