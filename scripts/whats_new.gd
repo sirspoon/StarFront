@@ -9,6 +9,7 @@ const TEXT := """PROTOTYPE (before 1.0)
 - Outriders drive like wheeled buggies: they steer, swing round, back up and make three-point turns instead of spinning on the spot
 - A wind in every battle: smoke screens drift and thin out, and wrecks trail black smoke
 - No more white glare when smoke hangs near a fire
+- Your tanks change their main gun setting by themselves to suit the target; the Gun button (V) overrides it until they move on to another
 - A new battlefield, Cinder Ridge: rolling grassy hills with trench lines, bunkers and barbed wire (choose it in Options)
 - Hills hide what's behind them; troops higher up see further and shoot better downhill, and climbing is slower. The Cover view colours the ground by height
 - A summary after each battle shows how every unit did, on both sides

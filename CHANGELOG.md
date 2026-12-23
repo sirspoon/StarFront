@@ -45,6 +45,13 @@
   throw one. It hides a longer strip than before, for a shorter time (about 22 seconds instead of 26).
 - The scorched ground round a wreck fades out instead of ending in a hard circle.
 - The performance readout counts fires as well as flashes, and puffs of smoke.
+- Your tanks change their main gun setting by themselves, as the computer's do: the lance's beam or the cannon's AP
+  when there's an enemy vehicle they can hit (and for ten seconds after), pulses or HE for infantry. A target you order comes first, and a
+  wall you tell them to shell gets the setting that breaks walls best.
+- The Gun button (V) overrides it: the tank keeps your setting for the next squad, vehicle or wall it engages, and goes back to
+  choosing when it moves on to another or you order a different target. It stays on that squad while it can hit it, unless enemy armour turns up.
+- A tank set to pulses can now be told to shell a wall: it changes to the beam.
+- Test aid: `--test-tankgun`.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and

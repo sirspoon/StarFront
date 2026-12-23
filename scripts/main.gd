@@ -216,6 +216,8 @@ func _ready() -> void:
 			_test_pace()
 		if "--test-insignias" in args:
 			_test_insignias()
+		if "--test-tankgun" in args:
+			_test_tankgun()
 		if "--test-grenades" in args:
 			_test_grenades()
 		if "--demo-flame" in args:
@@ -556,6 +558,106 @@ func _test_insignias() -> void:
 	camera.zoom = Vector2(1.2, 1.2)
 	await get_tree().create_timer(1.0).timeout
 	print("  zoomed in: %d of %d living men drawn, %d insignias left" % [live.filter(func(x): return x.modulate.a == 1.0).size(), live.size(), insignias._at.size()])
+	get_tree().quit()
+
+
+## Test aid: the player's tank changing its main gun by itself, and the Gun button's override.
+## Everyone else is taken out of the way; enemies are stood in front of it one lot at a time.
+func _test_tankgun() -> void:
+	ais.clear()
+	_test_specials = true  # (side 0 by the player's rules)
+	battle_length = 0.0
+	await get_tree().create_timer(0.5).timeout
+	var tank: Vehicle = null
+	var foe: Vehicle = null
+	var foot: Array = []
+	for sq in squads:
+		var v = sq.vehicle()
+		if sq.team == player_team and v != null and v.role == "tank" and tank == null:
+			tank = v
+		elif sq.team != player_team and v != null and v.role == "tank" and foe == null:
+			foe = v
+		elif sq.team != player_team and v == null and sq.carrier() == null and not sq.has_mortars() and foot.size() < 2:
+			foot.append(sq)
+	var away := Vector2(BattleMap.W * BattleMap.CELL - 60.0, 60.0)
+	for s in soldiers:
+		if s != tank:
+			s.position = away if s.team != player_team else Vector2(60.0, away.y)  # (each side out of the other's reach)
+		if s == tank or s == foe or s.squad in foot:
+			s.max_hp = 100000.0  # nobody dies while this is checked
+			s.hp = s.max_hp
+		else:
+			s.state = Soldier.State.DEAD
+	start_counts = [0, 0]  # (so the battle doesn't end)
+	var at: String = (tank.slots[0].modes[0] if int(tank.slots[0].modes[0].pen) >= int(tank.slots[0].modes[1].pen) else tank.slots[0].modes[1]).mode
+	var c := tank.position
+	for y in range(100, BattleMap.H * BattleMap.CELL - 100, 32):  # a spot with a clear view ahead
+		var p := Vector2(tank.position.x, y)
+		if [-60, 0, 60].all(func(o): return map.los_clear(p, p + Vector2(260, o)) and map.walkable(map.cell_of(p + Vector2(260, o)))):
+			c = p
+			break
+	tank.position = c
+	var checks := [0, 0]
+	var show := func(what: String, want_at: bool) -> void:
+		var ok: bool = (tank.gun_mode() == at) == want_at
+		checks[0 if ok else 1] += 1
+		print("tank gun: %s -> %s, picked by player %s  %s" % [what, tank.gun_mode(), tank._gun_picked, "ok" if ok else "WRONG"])
+	var place := func(units: Array, offset: Vector2) -> void:
+		for i in units.size():
+			units[i].position = c + offset + Vector2(0, i * 9.0 - 20.0)
+	var hold := func(secs: float) -> void:
+		var until := time + secs
+		while time < until:
+			await get_tree().process_frame
+			for s in soldiers:  # (nor runs)
+				s.morale = 100.0
+				s.seen_by[player_team] = true  # (nor drops out of sight behind the grass)
+				if s != tank and not s.path.is_empty():
+					s.path.clear()
+			tank.shaken = 0.0
+	place.call(foot[0].members, Vector2(260, -50))
+	await hold.call(4.0)
+	show.call("infantry in front", false)
+	place.call([foe], Vector2(260, 60))
+	await hold.call(12.0)
+	show.call("a tank turns up", true)
+	foe.position = away
+	await hold.call(18.0)
+	show.call("the tank's gone", false)
+	tank.switch_gun()
+	await hold.call(6.0)  # (long enough to engage the first squad with it)
+	place.call(foot[1].members, Vector2(260, 50))
+	await hold.call(16.0)
+	show.call("button pressed, still on the same squad, another squad near", true)
+	place.call(foot[0].members, away - c)
+	await hold.call(16.0)
+	show.call("that squad's gone, on to the other", false)
+	place.call([foe], Vector2(260, -50))
+	await hold.call(12.0)
+	tank.switch_gun()
+	await hold.call(1.0)
+	show.call("a tank again, button pressed", false)
+	tank.squad.focus = foe
+	await hold.call(12.0)
+	show.call("then told to shoot the tank", true)
+	tank.squad.focus = foot[1].members.filter(func(m): return tank._can_hit(m, tank.slots[0].weapon, tank.position))[0]
+	await hold.call(12.0)
+	show.call("told to shoot a man, tank still there", false)
+	tank.squad.focus = null
+	foe.position = away
+	await hold.call(18.0)
+	show.call("infantry only again", false)
+	var wall := map.cell_of(c)
+	for x in range(-25, 26):
+		for y in range(-25, 26):
+			var n := map.cell_of(c) + Vector2i(x, y)
+			if map.get_t(n) == BattleMap.T.WALL and (wall == map.cell_of(c) or (n - map.cell_of(c)).length() < (wall - map.cell_of(c)).length()):
+				wall = n
+	print("  wall at %s, can breach: %s" % [wall, tank.squad.can_breach()])
+	tank.squad.fire_point = map.center_of(wall)
+	await hold.call(1.5)
+	show.call("told to shell a wall", tank.faction == "legion")  # (the beam, or HE)
+	print("tank gun test: %d right, %d wrong" % checks)
 	get_tree().quit()
 
 
@@ -3097,7 +3199,7 @@ func switch_guns() -> void:
 		var v = sq.vehicle()
 		if sq.selected and v != null and v.is_alive() and v.gun_mode() != "":
 			var m: String = v.switch_gun()
-			log_message("[color=#e8c070]%s: %s to %s[/color]" % [sq.name, "launchers loaded" if v.launcher else "main gun", m])
+			log_message("[color=#e8c070]%s: %s to %s[/color]" % [sq.name, "launchers loaded" if v.launcher else "main gun", m + ("" if v.launcher else " until it changes target")])
 	if hud != null:
 		hud._gun_buttons()
 

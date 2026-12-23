@@ -112,6 +112,7 @@ func setup(m: Node) -> void:
 			+ "Right click a wall (tank / lance team): shell it\n" \
 			+ "R assault   G get down   H halt   U unload\n" \
 			+ "V gun setting: beam / pulse, AP / HE, carrier HE / smoke\n" \
+			+ "   Tanks choose their own; V overrides it for one target\n" \
 			+ "C cover view: green low cover, blue windows,\n" \
 			+ "   white standing walls, yellow rubble, red wire\n" \
 			+ "O outlines: yours white, selected green, enemy red\n" \
@@ -224,7 +225,7 @@ var last_sel_sig := ""
 var bar_gap: Control
 const HINTS := {"Pace": "R/G", "Target": "F", "Support": "Q", "Halt": "H", "Unload": "U", "Gun": "V", "Grenade": "T", "Cover": "C", "Outlines": "O", "Pause": "Space", "Menu": "Esc"}
 const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (faster, charge into close combat, but fire less and easier to hit); or lying down (much harder to hit except from close up, crawl when moving)",
-		"Gun": "Switch the gun setting: a tank's main gun (beam / pulse, AP / HE), or the round a carrier's launchers fire (HE / smoke)",
+		"Gun": "Switch the gun setting. A tank's main gun (beam / pulse, AP / HE) changes by itself to suit the target; your choice lasts until it moves on to another. Also the round a carrier's launchers fire (HE / smoke)",
 		"Grenade": "Then tap a spot: infantry throw frags at men, tank-breakers at armour, smoke on open ground; carriers fire a salvo of the loaded round",
 		"Target": "Then tap a spot: the mortars shell it (no sight needed). Halt or a move order ends the mission",
 		"Unload": "Passengers get out", "Face": "Then drag: which way the squad faces", "Halt": "Stop and forget orders",
