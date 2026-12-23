@@ -24,7 +24,7 @@ const GUNSHIP_SPEED := 340.0
 const HOT := 20.0      # seconds a scar burns men who stand on it
 const COOLING := 34.0  # ...and until the last dull glow has gone
 const HOT_REACH := 28.0  # how far from its middle line it burns
-const BURN := 0.7      # wounds a second on fresh molten ground (armour helps some)
+const BURN := 1.2      # wounds a second on fresh molten ground (armour helps some)
 const BURN_ON := 0.35  # the share of that which sets him alight, to go on burning once he is off it
 const ROD_FALL := 0.25  # seconds a rod is seen streaking straight down before it hits
 
@@ -588,7 +588,7 @@ func _burn(dt: float) -> void:
 			s.avoid_heat()
 		s.morale -= 2.0 * s.nerve
 		var dose := BURN * 0.5 * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor))
-		s.scorch(dose * (1.0 - BURN_ON))
+		s.scorch(dose * (1.0 - BURN_ON), null)
 		if s.is_alive():
 			s.set_alight(dose * BURN_ON, null, scar.team)
 		else:

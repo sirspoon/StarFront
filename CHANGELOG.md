@@ -4,7 +4,7 @@
 - Damage can be a fraction of a wound (or of a vehicle's hull point), so weapons, armour and fires can be tuned in small
   steps. Guns, blades and blasts do what they did before.
 - Fire burns over time. The Pyre Warden's jet hurts everyone it catches a little and sets them alight: they take most
-  of the harm over the next six seconds or so, instead of a small chance of a whole wound at once. Another jet feeds the
+  of the harm over the next seven seconds or so, instead of a small chance of a whole wound at once. Another jet feeds the
   fire. Armour keeps part of the heat off instead of stopping it altogether or not at all.
 - Molten ground burns steadily for as long as a man stands on it, and he carries some of the fire off with him. Burning
   bushes, hedges and furniture set men alight too. Climbing into a carrier puts the fire out.

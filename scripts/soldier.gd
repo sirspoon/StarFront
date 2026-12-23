@@ -928,10 +928,11 @@ func set_alight(dose: float, from: Soldier, strike := -1) -> void:
 	main.show_flames(self)
 
 
-## Burnt by the ground he stands on: a steady loss, without the shock of being shot.
-func scorch(dmg: float) -> void:
+## Burnt, by a jet of flame or the ground he stands on: his nerve suffers by how much it hurts,
+## without the shock of being shot.
+func scorch(dmg: float, from: Soldier) -> void:
 	morale -= 10.0 * dmg * nerve
-	_lose(dmg, null)
+	_lose(dmg, from)
 
 
 func douse() -> void:
@@ -942,7 +943,7 @@ func douse() -> void:
 
 func _tick_burn(dt: float) -> void:
 	var lost := minf(burn, maxf(burn * GameData.BURN_SHARE, GameData.BURN_LEAST) * dt)
-	morale -= (10.0 * lost + 1.0 * dt) * nerve
+	morale -= (10.0 * lost + 0.5 * dt) * nerve
 	burn -= lost
 	burn_lost += lost
 	if burn < 0.0005:

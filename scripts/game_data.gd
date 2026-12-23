@@ -51,7 +51,7 @@ const WEAPONS := {
 	"heavy_mass_gun": {"name": "Heavy mass-reactive gun", "range": 600.0, "cooldown": 1.1, "burst": 10, "gap": 0.09,
 		"acc": 0.045, "ap": 0.45, "dmg": 2, "pen": 4, "vdmg": 2, "supp": 13.0, "tracer": Color(0.6, 0.85, 1.0), "width": 2.8},
 	"pyre_projector": {"name": "Pyre projector", "range": 115.0, "cooldown": 2.2, "burst": 1, "gap": 0.0,
-		"acc": 0.55, "ap": 0.5, "dmg": 0.7, "burn": 1.3, "pen": 3, "vdmg": 1, "supp": 28.0, "flame": true, "cone": 0.35,
+		"acc": 0.55, "ap": 0.5, "dmg": 1.0, "burn": 2.0, "pen": 3, "vdmg": 1, "supp": 28.0, "flame": true, "cone": 0.35,
 		"tracer": Color(1.0, 0.55, 0.15), "width": 4.0},
 	"hail_cannon": {"name": "Hail cannon", "range": 380.0, "cooldown": 3.2, "burst": 10, "gap": 0.05,
 		"acc": 0.1, "ap": 0.4, "dmg": 1, "pen": 4, "vdmg": 1, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.6},

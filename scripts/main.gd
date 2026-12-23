@@ -940,7 +940,7 @@ func _test_burn() -> void:
 	var out := {}
 	for s in men:
 		var harm: float = GameData.LETHALITY * (1.0 - s.armor * (1.0 - float(w.ap)))
-		s.take_hit(float(w.dmg) * harm, null)
+		s.scorch(float(w.dmg) * harm, null)
 		s.set_alight(float(w.burn) * harm, null)
 	while out.size() < men.size() and time - t0 < 60.0:
 		await get_tree().process_frame
@@ -2271,7 +2271,7 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 			hits[shooter.team] += 1
 			# everyone it catches is hurt a little and set alight; armour keeps some of it off him
 			var harm: float = GameData.LETHALITY * randf_range(0.6, 1.4) * (1.0 - e.armor * (1.0 - float(w.ap)))
-			e.take_hit(float(w.dmg) * harm, shooter)
+			e.scorch(float(w.dmg) * harm, shooter)
 			e.set_alight(float(w.burn) * harm, shooter)
 
 
