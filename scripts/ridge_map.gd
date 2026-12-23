@@ -399,7 +399,7 @@ func _field_walls() -> void:
 			var c := Vector2i(p)
 			a += rng.randf_range(-0.12, 0.12)
 			p += Vector2.from_angle(a)
-			if c.x < 17 or c.x > W - 18 or m.get_t(c) != T.OPEN or m.is_track(c) or not m.in_bounds(c) or rng.randf() < 0.2:
+			if c.x < 17 or c.x > W - 18 or m.get_t(c) != T.OPEN or m.is_track(c) or not m.in_bounds(c) or rng.randf() < 0.2 or _by_sandbags(c):
 				continue
 			if stone:
 				m._set_low(c, BattleMap.LowKind.STONE)
@@ -407,7 +407,25 @@ func _field_walls() -> void:
 				m.set_t(c, T.HEDGE)
 
 
-## A burnt-out vehicle, clear of the tracks.
+func _by_sandbags(c: Vector2i) -> bool:
+	for dx in range(-3, 4):
+		for dy in range(-3, 4):
+			var n := c + Vector2i(dx, dy)
+			if m.get_t(n) == T.LOW and m.low_kind[n.y * W + n.x] == BattleMap.LowKind.SANDBAGS:
+				return true
+	return false
+
+
+## Was any of r trench on this map (as it was before the wreck was put there)?
+func _trenched(r: Rect2i, was: PackedByteArray) -> bool:
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			if m.in_bounds(Vector2i(x, y)) and was[y * W + x] == T.TRENCH:
+				return true
+	return false
+
+
+## A burnt-out vehicle, clear of the tracks and trenches.
 func _wreck() -> void:
 	for attempt in 10:
 		var before := m.wrecks.size()
@@ -415,7 +433,7 @@ func _wreck() -> void:
 		m._make_wreck()
 		if m.wrecks.size() == before:
 			continue
-		if not _tracked((m.wrecks[-1][0] as Rect2i).grow(1)) and not redoubt.grow(5).intersects(m.wrecks[-1][0]):
+		if not _tracked((m.wrecks[-1][0] as Rect2i).grow(1)) and not _trenched(m.wrecks[-1][0], kept) and not redoubt.grow(5).intersects(m.wrecks[-1][0]):
 			return
 		m.grid = kept
 		var gone: Array = m.wrecks.pop_back()

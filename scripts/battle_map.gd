@@ -384,6 +384,7 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 
 
 func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	to = to.clamp(Vector2.ONE, world_size() - Vector2.ONE)  # (a way round a flank can point off the map)
 	var a := nearest_walkable(cell_of(from))
 	var b := nearest_walkable(cell_of(to))
 	var p := astar.get_point_path(a, b, true)  # as near as he can get, if there's no way in
@@ -425,6 +426,7 @@ func nearest_vehicle_cell(c: Vector2i) -> Vector2i:
 
 
 func find_vehicle_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	to = to.clamp(Vector2.ONE, world_size() - Vector2.ONE)
 	var a := nearest_vehicle_cell(cell_of(from))
 	var b := nearest_vehicle_cell(cell_of(to))
 	var p := vastar.get_point_path(a, b, true)  # as near as it can get, if there's no way through
