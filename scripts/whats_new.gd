@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEXT := """PROTOTYPE (before 1.0)
 - Zoom out and each unit becomes a clear insignia: white yours, green selected, red the enemy
+- Menus that fit the screen and scroll properly, with quicker buttons in Options
 - Faster drawing (roofs especially) and a performance readout in Options
 - Mortars and heavy guns carried on the shoulder; mortars shown properly set up on base plate and bipod
 - Lying-down men tightened up: proper legs, arms out to the weapon held well forward

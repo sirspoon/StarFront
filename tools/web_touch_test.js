@@ -1,6 +1,7 @@
 // Usage: build the web version (godot --headless --export-release "Web" build/web/index.html),
 // serve build/web on port 8765 (python3 -m http.server 8765), then:
 //   node tools/web_touch_test.js '[{"wait":35000},{"tap":[430,204]},{"wait":2000,"shot":"out.png"}]'
+// A second argument is added to the address, e.g. '?bake=0' (plain map: ready in seconds).
 // Coordinates are CSS pixels on an emulated Pixel 7 held sideways (863 x 360).
 // Drives the web build like a phone: taps, drags and pinches, with screenshots.
 const { chromium, devices } = require('playwright');
@@ -12,7 +13,7 @@ const steps = JSON.parse(process.argv[2]);
   const logs = [];
   page.on('console', m => { if (/SCRIPT|ERROR|error/i.test(m.text()) && !/MSAA|texture_storage/.test(m.text())) logs.push(m.text()); });
   page.on('pageerror', e => logs.push('pageerror: ' + e.message));
-  await page.goto('http://127.0.0.1:8765/index.html');
+  await page.goto('http://127.0.0.1:8765/index.html' + (process.argv[3] || ''));
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p[0], y: p[1], id: i })) });
   for (const s of steps) {
