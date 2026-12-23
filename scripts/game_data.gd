@@ -43,7 +43,7 @@ const WEAPONS := {
 	"sponson_stubber": {"name": "Twin stubber", "range": 340.0, "cooldown": 2.4, "burst": 8, "gap": 0.08,
 		"acc": 0.32, "ap": 0.15, "dmg": 1, "pen": 1, "supp": 8.0, "tracer": Color(1.0, 0.85, 0.45), "width": 1.2},
 	"sponson_mass": {"name": "Sponson mass stubber", "range": 340.0, "cooldown": 2.6, "burst": 6, "gap": 0.09,
-		"acc": 0.23, "ap": 0.35, "dmg": 2, "pen": 2, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.9},
+		"acc": 0.23, "ap": 0.35, "dmg": 2, "pen": 1, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.9},
 	"siege_cannon": {"name": "Siege cannon", "range": 620.0, "cooldown": 5.0, "burst": 1, "gap": 0.0,
 		"acc": 0.5, "ap": 0.6, "dmg": 3, "pen": 9, "vdmg": 6, "blast": 42.0, "wall": 80.0, "supp": 40.0,
 		"tracer": Color(1.0, 0.9, 0.6), "width": 3.5},
