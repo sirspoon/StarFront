@@ -7,6 +7,9 @@ extends RefCounted
 const TEXT := """PROTOTYPE (before 1.0)
 - Smoother airstrikes, with billowing explosions, and orbital rods that leave cracked molten craters which cool to black
 - Menus that fit the screen and scroll properly, with quicker buttons in Options
+- Kneeling men have proper poses; the Pyre Warden's fuel tanks are orange
+- Close combat troops have their own look; heavy guns and mortars are carried until they're set up
+- Every soldier remodelled: jointed armour, proper coats, packs and helmets, and natural poses lying down
 - Faster drawing (roofs especially) and a performance readout in Options
 - Mortars and heavy guns carried on the shoulder; mortars shown properly set up on base plate and bipod
 - Lying-down men tightened up: proper legs, arms out to the weapon held well forward

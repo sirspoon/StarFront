@@ -2261,6 +2261,8 @@ func _take_over_gun(s: Soldier) -> void:
 	if best == null:
 		return
 	best.heavy = true
+	s.gun_taken = true
+	s.queue_redraw()
 	best.weapon = s.weapon
 	best.setup_t = 0.0
 	best.ammo = s.ammo

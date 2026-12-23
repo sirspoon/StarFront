@@ -33,7 +33,7 @@ OUT = os.path.join(ROOT, "sprites")
 LIB = os.path.join(HERE, "tracer.so")
 
 MAXPL = 40
-CONVEX, ELLIPSOID, CAPSULE, CYLINDER = 0, 1, 2, 3
+CONVEX, ELLIPSOID, CAPSULE, CYLINDER, SHELL = 0, 1, 2, 3, 4
 PATTERNS = {"plain": 0, "plates": 1, "camo": 2, "track": 3, "grille": 4, "metal": 5, "sunburst": 6,
             "lens": 7, "glow": 8, "cloth": 9, "tread": 10, "chain": 11, "scroll": 12}
 
@@ -185,6 +185,23 @@ class Model:
         self.prims.append({"type": ELLIPSOID, "mat": self._mat(mat), "c": cw, "m": Minv,
                            "lo": cw - ext, "hi": cw + ext})
 
+    def shell(self, a, b, ra, rb, mat, up=(0, 0, 1), p=3, ends=6, clip=(-1.0, 1.0)):
+        """A rounded, tapering plate or limb from a to b: ra and rb are its half width and half
+        height at each end, `up` the way its height points. p: 2 = round in section, higher =
+        boxier; ends: how square its ends are; clip: cut it off flat part way along (-1..1)."""
+        a, b, up = self._w(a), self._w(b), self.R @ np.asarray(up, float)
+        ax = b - a
+        half = np.linalg.norm(ax) / 2
+        ax = ax / (2 * half)
+        w = np.cross(up, ax)
+        w /= np.linalg.norm(w)
+        Rw = np.column_stack([ax, w, np.cross(ax, w)])
+        size = np.array([half, (ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2])
+        taper = [(rb[k] - ra[k]) / (rb[k] + ra[k]) for k in (0, 1)]
+        c = (a + b) / 2
+        ext = np.abs(Rw) @ (size * np.array([1, 1 + abs(taper[0]), 1 + abs(taper[1])]))
+        self.prims.append({"type": SHELL, "mat": self._mat(mat), "c": c, "m": np.diag(1 / size) @ Rw.T,
+                           "shape": taper + [p, ends, clip[0], clip[1]], "lo": c - ext, "hi": c + ext})
 
     def emblem(self, r, mat, thick=0.36, turn=0.0):
         """A painted disc (radius r) lying flat in the group's frame at its origin, with a
@@ -207,7 +224,9 @@ def _to_c(prims, materials):
             for k, pl in enumerate(p["planes"]):
                 for j in range(4):
                     q.pl[k * 4 + j] = float(pl[j])
-        elif p["type"] == ELLIPSOID:
+        elif p["type"] in (ELLIPSOID, SHELL):
+            for j, v in enumerate(p.get("shape", ())):
+                q.pl[j] = float(v)
             for j in range(3):
                 q.c[j] = float(p["c"][j])
             for j in range(9):
@@ -947,13 +966,13 @@ def bake_vehicle(name, pool, q):
 def bake_soldier(kind, pool, q):
     import infantry
     faction, r = infantry.SOLDIERS[kind]
-    gain = 1.3 if faction == "legion" else 1.25  # rounded bodies lose a lot to the slope shading
+    gain = 1.25 if faction == "legion" else 1.15  # rounded bodies lose a lot to the slope shading
     # heavy gunners also come apart for when the gun is set up: the man alone, and the gun alone
-    variants = [(None, "soldier_" + kind), ("prone", "soldier_%s_prone" % kind)]
+    variants = [(None, "soldier_" + kind), ("crouch", "soldier_%s_crouch" % kind), ("prone", "soldier_%s_prone" % kind)]
     if kind in infantry.HEAVY:
         variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind), ("prone_set", "soldier_%s_prone_set" % kind)]
     if kind == "mortar_gunner":  # and the mortar set up on its own, with him back from it
-        variants += [("set", "soldier_%s_set" % kind), ("mortar", "mortar_tube")]
+        variants += [("set", "soldier_%s_set" % kind), ("mortar", "mortar_tube"), ("prone_set", "soldier_%s_prone_set" % kind)]
     for variant, name in variants:
         m = Model(infantry.soldier_materials(faction, materials(faction)))
         infantry.build(m, kind, variant)
