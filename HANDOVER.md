@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.25, 23 Dec 2026)
+# StarFront handover (as of v1.26, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the

@@ -509,6 +509,40 @@ def sworn_soldier(m, kind, r, variant):
         _scale(body, k, m.materials)
 
 
+# The sword arm in two pieces, each lying along +x from its joint, that the game turns and stretches
+# as he swings (scripts/soldier.gd ARM_LENGTH uses the same lengths; nothing shows of the arm
+# baked into his own picture, under the shoulder plate).
+ARM_LENGTH = {"sworn": (7.5, 7.5), "legion": (6.0, 6.0)}
+
+
+def arm_rect(length):
+    return (-3.0, -3.0, length + 3.0, 3.0)
+
+
+def sword_arm(m, faction, fore):
+    """The upper arm, or (fore) the forearm with its elbow and hand."""
+    L = ARM_LENGTH[faction][1 if fore else 0]
+    a, b = (0, 0, 33.0), (L, 0, 33.0)
+    if faction == "sworn":
+        if fore:
+            m.capsule(a, b, 1.2, "bodysuit")
+            m.shell(_at(a, b, 0.12), _at(a, b, 0.8), (1.95, 1.85), (1.35, 1.3), "plate", p=3, ends=6)
+            m.shell(_at(a, b, 0.66), _at(a, b, 0.82), (1.65, 1.55), (1.75, 1.65), "gauntlet", p=2, ends=8)  # the cuff
+            m.ellipsoid((0, 0, 33.3), (1.65, 1.65, 1.6), "steel")
+            m.shell((L, -1.2, 33.0), (L, 1.2, 33.0), (1.35, 1.3), (1.25, 1.2), "gauntlet", p=3, ends=4)
+        else:
+            m.capsule(a, b, 1.35, "bodysuit")
+            m.shell(_at(a, b, 0.0), _at(a, b, 0.84), (1.95, 1.85), (1.6, 1.6), "plate", p=2, ends=6)
+    elif fore:
+        m.shell(_at(a, b, -0.14), _at(a, b, 0.84), (1.5, 1.45), (1.2, 1.15), "coat_raider", p=2, ends=5)
+        m.shell(_at(a, b, 0.12), _at(a, b, 0.72), (1.75, 1.7), (1.45, 1.4), "trench_steel", p=3, ends=6)
+        m.shell((L, -1.0, 33.0), (L, 1.0, 33.0), (1.1, 1.05), (1.0, 0.95), "leather", p=3, ends=4)
+    else:
+        m.shell(_at(a, b, -0.1), _at(a, b, 1.1), (1.65, 1.65), (1.45, 1.45), "coat_raider", p=2, ends=4)
+        for j in range(2):
+            m.shell(_at(a, b, 0.05 + 0.3 * j), _at(a, b, 0.42 + 0.3 * j), (2.1 - 0.15 * j, 2.05 - 0.15 * j), (1.9 - 0.15 * j, 1.85 - 0.15 * j), "trench_steel", p=2, ends=5)
+
+
 # ---------------------------------------------------------------- the Legion
 
 def _legion_helm(m, leader=False, raider=False):

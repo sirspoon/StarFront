@@ -86,6 +86,10 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Crawling (`scripts/crawl.gd`): a moving lying man's picture, shadow and outline are drawn on one shared bent grid (`Crawl.mesh_for`).
   Its joints (`_find_build`) must match the `prone` poses in `tools/sprites/infantry.py`; anything drawn on him in code goes through
   `Crawl.point`. `--demo-crawl` (with `--autotest --shot-at=1400,630 --shot-zoom=4 --shot-nohud` and `--write-movie`) films every kind crawling.
+- Swords (`scripts/swordplay.gd`): blows, parries, sway and flourishes are tables of poses (hand, blade angle, foreshortened length,
+  body twist); `Soldier._draw_sword_arm` and `_draw_swung_blade` draw them on men standing or kneeling. It's for looks only and must use its own
+  random numbers and never change the fight. The arm is `sprites/arm_*` (`bake.py arms`; lengths must match `Soldier.ARM_LENGTH`).
+  `--demo-swords` (with `--autotest --seed=3 --shot-at=1330,640 --shot-zoom=6 --shot-nohud` and `--write-movie out.avi`) films them.
 - `--test-restart` (under xvfb, no `--autotest`) starts a battle, restarts it from the battle menu and
   prints whether the same battlefield and side came back. `--shot-options` saves the title screen with
   the Options panel open. Options are saved in `user://settings.cfg` (the address / command line wins).
