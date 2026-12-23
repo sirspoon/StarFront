@@ -49,6 +49,8 @@
   Vehicles can cross it. Its glow now fades to a dull red by the time it's safe, and the Cover view shows it in orange.
 - Strikes' explosions billow (soft fire and dust) instead of being flat discs.
 - Test aid: `--perf-support` prints frame times before, during and after each kind of strike.
+- Cover view: neighbouring squares of the same kind are joined into one shape, with a line only round its
+  outside. The lines stay a full pixel wide zoomed out, so none go missing.
 
 ## v1.23 (2026-12-23)
 - Menus fit the screen. Options, What's new and the Muster list now scroll between a fixed title and

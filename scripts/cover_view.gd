@@ -12,13 +12,30 @@ extends Node2D
 ##   red    - barbed wire: no cover, very slow to cross
 ##   orange - molten ground: burns men until it cools
 ## Collapsed walls are left uncoloured: they're gone.
+## Neighbouring squares of one kind are joined into a single shape, with a line only round its
+## outside. It's all drawn as rectangles rather than outlines, because those batch.
 
 const C := BattleMap.CELL
+
+enum Kind { NONE, LOW, WINDOW, SOLID, TRENCH, ROUGH, BUSH, HEDGE, HOT }
+
+## Each kind's fill colour, edge colour and edge width (0 = no edge).
+const LOOK := {
+	Kind.LOW: [Color(0.3, 1.0, 0.35, 0.38), Color(0.4, 1.0, 0.45, 0.85), 1.2],
+	Kind.WINDOW: [Color(0.35, 0.7, 1.0, 0.45), Color(0.5, 0.8, 1.0, 0.9), 1.2],
+	Kind.SOLID: [Color(0.95, 0.95, 1.0, 0.22), Color(1, 1, 1, 0.75), 1.0],
+	Kind.TRENCH: [Color(0.75, 0.45, 0.2, 0.4), Color(), 0.0],
+	Kind.ROUGH: [Color(1.0, 0.85, 0.3, 0.2), Color(), 0.0],
+	Kind.BUSH: [Color(0.6, 0.75, 0.3, 0.35), Color(), 0.0],
+	Kind.HEDGE: [Color(0.45, 0.6, 0.25, 0.5), Color(0.6, 0.75, 0.35, 0.9), 1.0],
+	Kind.HOT: [Color(1.0, 0.45, 0.1, 0.4), Color(), 0.0],
+}
 
 var main: Node
 var map: BattleMap
 var window := Rect2i()
 var showing := false
+var px := 1.0   # the size of a screen pixel in map units: edges are never thinner than this
 
 
 func setup(m: Node) -> void:
@@ -44,39 +61,118 @@ func _process(_dt: float) -> void:
 	var cam: Camera2D = main.camera
 	var half := get_viewport_rect().size * 0.5 / cam.zoom
 	var w := Rect2i(map.cell_of(cam.position - half) - Vector2i(2, 2), Vector2i((half * 2.0) / C) + Vector2i(5, 5))
-	if w != window:
+	var p := 1.02 / get_screen_transform().get_scale().x
+	if w != window or not is_equal_approx(p, px):
 		window = w
+		px = p
 		queue_redraw()
 
 
 func _draw() -> void:
 	if not showing:
 		return
-	for y in range(maxi(window.position.y, 0), mini(window.end.y, BattleMap.H)):
-		for x in range(maxi(window.position.x, 0), mini(window.end.x, BattleMap.W)):
-			var c := Vector2i(x, y)
-			var r := Rect2(Vector2(c) * C, Vector2(C, C))
+	var area := window.intersection(Rect2i(0, 0, BattleMap.W, BattleMap.H))
+	if not area.has_area():
+		return
+	# The kinds of the squares in view, with a ring of one square round them, so that every square
+	# in view has neighbours to compare with. Molten ground is kept apart: it lies under the rest.
+	var stride := area.size.x + 2
+	var kinds := PackedByteArray()
+	kinds.resize(stride * (area.size.y + 2))
+	var hot := kinds.duplicate()
+	var any_hot := false
+	for y in area.size.y + 2:
+		for x in stride:
+			var c := area.position + Vector2i(x - 1, y - 1)
+			if c.x < 0 or c.y < 0 or c.x >= BattleMap.W or c.y >= BattleMap.H:
+				continue
+			var t := map.get_t(c)
+			kinds[y * stride + x] = _kind_of(t)
 			if map.is_hot(c) and map.walkable(c):
-				draw_rect(r, Color(1.0, 0.45, 0.1, 0.4))
-			match map.get_t(c):
-				BattleMap.T.LOW:
-					draw_rect(r.grow(-1), Color(0.3, 1.0, 0.35, 0.38))
-					draw_rect(r.grow(-1), Color(0.4, 1.0, 0.45, 0.85), false, 1.2)
-				BattleMap.T.WINDOW:
-					draw_rect(r.grow(-1), Color(0.35, 0.7, 1.0, 0.45))
-					draw_rect(r.grow(-1), Color(0.5, 0.8, 1.0, 0.9), false, 1.2)
-				BattleMap.T.WALL, BattleMap.T.WRECK:
-					draw_rect(r, Color(0.95, 0.95, 1.0, 0.22))
-					draw_rect(r.grow(-0.5), Color(1, 1, 1, 0.75), false, 1.0)
-				BattleMap.T.TRENCH:
-					draw_rect(r, Color(0.75, 0.45, 0.2, 0.4))
-				BattleMap.T.RUBBLE, BattleMap.T.CRATER:
-					draw_rect(r.grow(-2), Color(1.0, 0.85, 0.3, 0.2))
-				BattleMap.T.BUSH:
-					draw_circle(r.get_center(), 5.0, Color(0.6, 0.75, 0.3, 0.35))
-				BattleMap.T.HEDGE:
-					draw_rect(r.grow(-1), Color(0.45, 0.6, 0.25, 0.5))
-					draw_rect(r.grow(-1), Color(0.6, 0.75, 0.35, 0.9), false, 1.0)
-				BattleMap.T.WIRE:
-					draw_line(r.position + Vector2(3, 3), r.end - Vector2(3, 3), Color(1.0, 0.3, 0.25, 0.9), 1.4)
-					draw_line(Vector2(r.position.x + 3, r.end.y - 3), Vector2(r.end.x - 3, r.position.y + 3), Color(1.0, 0.3, 0.25, 0.9), 1.4)
+				hot[y * stride + x] = Kind.HOT
+				any_hot = true
+			if t == BattleMap.T.WIRE:
+				_draw_wire(Vector2(c) * C)
+	if any_hot:
+		_draw_fills(hot, stride, area)
+	_draw_fills(kinds, stride, area)
+	_draw_edges(kinds, stride, area)
+
+
+func _kind_of(t: int) -> int:
+	match t:
+		BattleMap.T.LOW:
+			return Kind.LOW
+		BattleMap.T.WINDOW:
+			return Kind.WINDOW
+		BattleMap.T.WALL, BattleMap.T.WRECK:
+			return Kind.SOLID
+		BattleMap.T.TRENCH:
+			return Kind.TRENCH
+		BattleMap.T.RUBBLE, BattleMap.T.CRATER:
+			return Kind.ROUGH
+		BattleMap.T.BUSH:
+			return Kind.BUSH
+		BattleMap.T.HEDGE:
+			return Kind.HEDGE
+	return Kind.NONE
+
+
+func _draw_wire(p: Vector2) -> void:
+	var col := Color(1.0, 0.3, 0.25, 0.9)
+	draw_line(p + Vector2(3, 3), p + Vector2(C - 3, C - 3), col, 1.4)
+	draw_line(p + Vector2(3, C - 3), p + Vector2(C - 3, 3), col, 1.4)
+
+
+## Colours the squares, one rectangle for each run of the same kind along a row.
+func _draw_fills(kinds: PackedByteArray, stride: int, area: Rect2i) -> void:
+	for y in area.size.y:
+		var row := (y + 1) * stride + 1
+		var x := 0
+		while x < area.size.x:
+			var k := kinds[row + x]
+			var from := x
+			while x < area.size.x and kinds[row + x] == k:
+				x += 1
+			if k != Kind.NONE:
+				var p := Vector2(area.position + Vector2i(from, y)) * C
+				draw_rect(Rect2(p, Vector2((x - from) * C, C)), LOOK[k][0])
+
+
+## Draws the line round each joined shape, just inside its outer edge. The strips never overlap,
+## so the see-through colour stays even at the corners.
+func _draw_edges(kinds: PackedByteArray, stride: int, area: Rect2i) -> void:
+	for y in area.size.y:
+		for x in area.size.x:
+			var i := (y + 1) * stride + x + 1
+			var k := kinds[i]
+			if k == Kind.NONE or LOOK[k][2] == 0.0:
+				continue
+			var col: Color = LOOK[k][1]
+			var w := maxf(LOOK[k][2], px)
+			var p := Vector2(area.position + Vector2i(x, y)) * C
+			var up := kinds[i - stride] != k
+			var down := kinds[i + stride] != k
+			var left := kinds[i - 1] != k
+			var right := kinds[i + 1] != k
+			if up:
+				draw_rect(Rect2(p, Vector2(C, w)), col)
+			if down:
+				draw_rect(Rect2(p + Vector2(0, C - w), Vector2(C, w)), col)
+			var top := w if up else 0.0
+			var tall := C - top - (w if down else 0.0)
+			if left:
+				draw_rect(Rect2(p + Vector2(0, top), Vector2(w, tall)), col)
+			if right:
+				draw_rect(Rect2(p + Vector2(C - w, top), Vector2(w, tall)), col)
+			# Where the shape turns inwards, the lines of the squares either side stop at this
+			# square's corner: fill the corner in.
+			var dot := Vector2(w, w)
+			if not up and not left and kinds[i - stride - 1] != k:
+				draw_rect(Rect2(p, dot), col)
+			if not up and not right and kinds[i - stride + 1] != k:
+				draw_rect(Rect2(p + Vector2(C - w, 0), dot), col)
+			if not down and not left and kinds[i + stride - 1] != k:
+				draw_rect(Rect2(p + Vector2(0, C - w), dot), col)
+			if not down and not right and kinds[i + stride + 1] != k:
+				draw_rect(Rect2(p + Vector2(C - w, C - w), dot), col)
