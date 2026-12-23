@@ -236,6 +236,12 @@ func _ready() -> void:
 			_demo_swords()
 		if "--test-sponsons" in args:
 			SponsonTest.run(self)
+		if "--test-goliath" in args:
+			GiantTest.run(self)
+		if "--demo-goliath" in args:
+			GiantTest.demo(self)
+		if "--gallery-goliath" in args:
+			GiantTest.gallery(self)
 		if "--test-wheels" in args:
 			WheelsTest.run(self)
 		if "--demo-wheels" in args:
@@ -1792,6 +1798,8 @@ func _spawn_team(team: int) -> void:
 	var defs: Array = f.squads
 	if not armies[team].is_empty():
 		defs = GameData.army_defs(factions[team], armies[team])
+	if autotest and "--goliath" in OS.get_cmdline_user_args() and f.has("extra"):  # test aid: a giant on top of the usual force
+		defs = defs.slice(0, defs.size() / 2) + f.extra + defs.slice(defs.size() / 2)
 	var counts := {}
 	for i in defs.size():
 		var def: Dictionary = defs[i]
@@ -1824,6 +1832,12 @@ func _spawn_team(team: int) -> void:
 			var v := _spawn_vehicle(team, def.carrier, cy, counts)
 			for s in sq.members:
 				v.take_aboard(s)
+	# foot squads start the battle inside a giant, as many as will fit (put them out with Unload)
+	for g in soldiers.filter(func(s): return s.is_giant and s.team == team):
+		for sq in squads:
+			if sq.team == team and sq.vehicle() == null and sq.carrier() == null and not sq.has_mortars() and g.free_space() >= sq.members.size():
+				for s in sq.members:
+					g.take_aboard(s)
 
 
 ## A squad of vehicles (the Outriders): one squad, several vehicles, side by side.
@@ -1857,10 +1871,10 @@ func _spawn_vehicle(team: int, kind_id: String, cy: int, counts: Dictionary) -> 
 	sq.faction = factions[team]
 	counts[vd.name] = counts.get(vd.name, 0) + 1
 	sq.name = "%s %s" % [vd.name, GameData.NUMERALS[counts[vd.name] - 1]]
-	var v := Vehicle.new()
+	var v := Vehicle.make(kind_id)
 	v.setup_vehicle(self, sq, team, kind_id)
 	var cx := 11 if team == 0 else BattleMap.W - 12
-	v.position = map.center_of(map.nearest_vehicle_cell(Vector2i(cx, cy)))
+	v.position = map.center_of(Vector2i(cx, clampi(cy, 8, BattleMap.H - 9)) if v.is_giant else map.nearest_vehicle_cell(Vector2i(cx, cy)))
 	v.facing = 0.0 if team == 0 else PI
 	v.turret_angle = v.facing
 	units_layer.add_child(v)
@@ -1869,6 +1883,8 @@ func _spawn_vehicle(team: int, kind_id: String, cy: int, counts: Dictionary) -> 
 	sq.start_size = 1
 	start_counts[team] += v.strength
 	squads.append(sq)
+	if v.is_giant:
+		v.settle()
 	return v
 
 
@@ -2227,8 +2243,11 @@ func _separate(dt: float) -> void:
 					_push_apart(a, soldiers[other[ib]], k)
 	for vi in vehicles.size():
 		var v := soldiers[vehicles[vi]]
+		if v.is_giant:
+			v.shove_aside(dt)
+			continue
 		for o in soldiers:
-			if o == v or not o.is_alive() or (o.is_vehicle and vehicles.find(soldiers.find(o)) < vi):
+			if o == v or not o.is_alive() or o.is_giant or (o.is_vehicle and vehicles.find(soldiers.find(o)) < vi):
 				continue
 			_push_apart(v, o, k)
 
@@ -2275,7 +2294,7 @@ func _update_spotting() -> void:
 			for o in soldiers:
 				if o.team != team or not o.is_alive() or o.state == Soldier.State.ROUTING:
 					continue
-				var d2 := o.position.distance_squared_to(s.position)
+				var d2 := o.position.distance_squared_to(s.aim_point(o.position) if s.is_giant else s.position)
 				var os := sight
 				if o.heavy and o.is_set_up():
 					os = minf(SIGHT, sight * 1.7)  # a gun team watching its arc picks out men in cover further off
@@ -2283,7 +2302,7 @@ func _update_spotting() -> void:
 					os *= 1.0 + 0.25 * maxf(0.0, map.high_ground(o.position, s.position))  # high ground sees further
 				if d2 > os * os:
 					continue
-				if d2 < 2500.0 or map.los_clear(o.position, s.exposed_pos()):
+				if d2 < 2500.0 or map.los_clear(o.position, s.aim_point(o.position)):
 					seen = true
 					break
 			s.seen_by[team] = seen
@@ -2309,12 +2328,13 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		return
 	shots[shooter.team] += 1
 	_fire_sound(shooter, w, muzzle)
-	var d := shooter.position.distance_to(target.position)
+	var tpos := target.aim_point(shooter.position) if target.is_giant else target.position
+	var d := shooter.position.distance_to(tpos)
 	var p: float = w.acc * lerpf(1.0, 0.45, clampf(d / w.range, 0.0, 1.0)) * GameData.ACCURACY
 	var cover := 0.0
 	var rear := 0.0  # caught from behind in a trench
 	if target.is_vehicle:
-		p = minf(0.95, p * 1.6)  # big target, and it can't hide in a crater
+		p = minf(0.95, p * (2.6 if target.is_giant else 1.6))  # big target, and it can't hide in a crater
 	else:
 		rear = target.trench_rear(shooter.position)
 		cover = map.cover_vs(target.exposed_pos(), shooter.position) * (1.0 - 0.5 * rear)
@@ -2364,7 +2384,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 	var hit := randf() < p
 	if hit:
 		hits[shooter.team] += 1
-	var end := target.position
+	var end := tpos
 	if not hit:
 		end += Vector2.from_angle(randf() * TAU) * randf_range(8.0, 24.0) * (2.0 if w.get("blast", 0.0) > 0.0 else 1.0)
 	var show := shooter.visible or target.visible
@@ -2385,11 +2405,11 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		_shot_lights(muzzle, end, w)
 	if target.is_vehicle and hit:
 		var got_in: bool = target.receive_hit(w, shooter.position, shooter)
-		if show:
+		if show and not target.last_hit_shielded:  # (a shield shows its own hits)
 			if got_in:
-				effects.explosion(target.position + Vector2(randf_range(-8, 8), randf_range(-8, 8)), 14.0)
+				effects.explosion(tpos + Vector2(randf_range(-8, 8), randf_range(-8, 8)), 14.0)
 			else:
-				var sp := target.position + (shooter.position - target.position).normalized() * target.radius
+				var sp := tpos if target.is_giant else target.position + (shooter.position - target.position).normalized() * target.radius
 				effects.spark(sp)
 				sfx.play("clang", sp, 0.0, 0.12)
 				if randf() < 0.5:
@@ -2498,7 +2518,7 @@ func beam_tick(v: Vehicle, sl: Dictionary, dt: float) -> void:
 		if o == v or not o.is_alive() or not o.is_vehicle or o.team == v.team:
 			continue  # (the crew lay the beam over their own side's vehicles and men)
 		var k := (o.position - from).dot(dir)
-		if k > 0.0 and k < best and (from + dir * k).distance_to(o.position) < o.radius:
+		if k > 0.0 and k < best and o.hull_gap(from + dir * k) < 0.0:
 			best = k
 			hit_vehicle = o
 	if hit_vehicle != null:
@@ -2969,6 +2989,8 @@ func on_vehicle_destroyed(v: Vehicle, killer: Soldier) -> void:
 		for o in killer.squad.members:
 			if o.is_alive():
 				o.morale = minf(o.max_morale, o.morale + 10.0)
+	if v.is_giant:
+		v.blow_up()
 	if v.team == player_team or v.visible:
 		var col := "#e8c070" if v.team == player_team else "#9fd0ff"
 		log_message("[color=%s]%s has been destroyed![/color]" % [col, v.squad.name])
@@ -3212,6 +3234,10 @@ func _deploy_snap() -> void:
 			var dest: Vector2 = m.path[m.path.size() - 1]
 			dest.x = minf(dest.x, DEPLOY_X - 10.0)
 			var c := map.cell_of(dest)
+			if m.is_giant:  # it stays wholly inside, and lands on whatever is there
+				m.place(Vector2(clampf(dest.x, m.length * 0.5 + 6.0, DEPLOY_X - m.length * 0.5), dest.y))
+				moved = true
+				continue
 			c = map.nearest_vehicle_cell(c) if m.is_vehicle else map.nearest_walkable(c)
 			if map.center_of(c).x > DEPLOY_X:
 				c.x = int(DEPLOY_X / BattleMap.CELL) - 2
@@ -3239,6 +3265,8 @@ func begin_battle() -> void:
 		return
 	deploying = false
 	hud.show_deploy(false)
+	for s in soldiers.filter(func(o): return o.is_giant):
+		s.settle()  # whatever it was put down on is flattened now
 	# guns placed during deployment are already set up and laid
 	for s in soldiers:
 		if s.is_alive() and not s.is_vehicle and not s.moving:
@@ -3365,7 +3393,7 @@ func _soldier_at(p: Vector2, team: int, extra := 8.0) -> Soldier:
 		if s.team != team or not s.is_alive() or not s.visible:
 			continue
 		var d := s.position.distance_to(p)
-		if d < s.radius + extra and d < bd:
+		if s.hull_gap(p) < extra and d < bd:
 			bd = d
 			best = s
 	return best
@@ -3447,6 +3475,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				var v = sq.vehicle()
 				if sq.selected and v != null:
 					v.unload()
+				elif sq.selected and sq.carrier() != null and sq.carrier().is_giant:
+					sq.carrier().unload(sq)
 		elif k == KEY_G:
 			var any_up := _player_squads().any(func(q): return q.selected and not q.prone)
 			touch_button("Down", any_up)
@@ -4135,6 +4165,8 @@ func touch_button(key: String, on: bool) -> void:
 				var v = sq.vehicle()
 				if sq.selected and v != null:
 					v.unload()
+				elif sq.selected and sq.carrier() != null and sq.carrier().is_giant:
+					sq.carrier().unload(sq)
 		"Gun":
 			switch_guns()
 

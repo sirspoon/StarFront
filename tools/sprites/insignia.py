@@ -15,7 +15,7 @@ CELL, SS, COLS = 128, 4, 6
 NAMES = ["legion_edge", "legion_rim", "legion_field", "sworn_edge", "sworn_rim", "sworn_field",
          "line", "assault", "stubber", "heavy", "lance", "mortar",
          "flame", "bastion", "tank", "carrier", "buggy", "dot",
-         "block"]
+         "block", "giant"]
 
 
 class Pen:
@@ -130,6 +130,16 @@ def mark(name):
         else:
             pen.poly([(1.6, 13.6), (1.6, 4.8), (16.6, 4.8), (22.8, 11), (22.8, 13.6)])
             pen.box(4.2, 7.4, 9.2, 10.4, 0)
+    elif name == "giant":  # a tower of a tank: long tracks, two decks, one great gun
+        pen.d.rounded_rectangle([pen.p(-0.6, 15), pen.p(24.6, 22.4)], radius=3.6 * pen.k, fill=255)
+        for x in (3.4, 7.7, 12, 16.3, 20.6):
+            pen.disc(x, 18.7, 1.5, 0)
+        pen.poly([(0.6, 14.2), (0.6, 10.4), (20, 10.4), (23.4, 14.2)])
+        for x in (4, 8, 12, 16):
+            pen.box(x, 11.6, x + 1.6, 13.2, 0)
+        pen.poly([(3, 9.6), (4.4, 2), (12.6, 2), (15, 9.6)])
+        pen.box(12, 3.6, 22, 7.4)
+        pen.box(21, 2.6, 24.4, 8.4)
     elif name == "buggy":  # two big wheels, a roll cage and a gun
         for x in (5.4, 18.6):
             pen.disc(x, 17.6, 4.6)

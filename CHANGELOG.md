@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.33 (2026-12-23)
+- New Legion unit: the Goliath, a super-heavy tracked transport about three times as long as a tank. Pick it on the Muster screen (650
+  points, one per force); the computer's Legion sometimes brings one too.
+- It moves at about half a man's marching pace and takes about 20 seconds to turn right round.
+- It carries 30. The men inside fire out of the ports along both sides, each covering 90 degrees; nobody covers the front or the
+  back. Your foot squads start the battle aboard, as many as fit. Unload (U) puts everyone out, on the side away from the enemy; with
+  just one of the squads inside selected, only that squad gets out.
+- Weapons: a great cannon in the top turret with a very large blast (it won't fire where your own men would be caught, and can't
+  hit anything close by), and four twin stubbers on the corners against infantry.
+- It drives through walls and whole buildings, wrecks, barricades, hedges and wire, and leaves rubble behind. Men are pushed out
+  of its way; enemies who don't get clear can be crushed.
+- Its turret stands on a tall keep at the front, the gun reaching out past the nose; the front side guns sit
+  in tall bays cut into the hull's sides and swing out of them on an upright post, a curved shield turning with them.
+- It breaks a piece at a time: either track (it can't move), the turret (no main gun) and each of the four side guns. The unit card and the
+  vehicle itself show what's gone.
+- A forcefield takes every hit until it's worn down. It's electric blue and barely visible until something hits it, when it flashes
+  and buzzes. Left alone it slowly recovers, but once it collapses it's gone for the
+  battle. Enemies right up against the hull are inside it.
+- Test aids: `--goliath`, `--test-goliath`, `--demo-goliath`, `--gallery-goliath`, `--log-giants`.
+
 ## v1.32 (2026-12-23)
 - The Sworn's orbital bombardment follows the path you draw with your finger or the mouse, bends and all, instead of a
   straight line between its two ends. The rods land evenly spaced along it, and the molten ground is one scar bent the same way,

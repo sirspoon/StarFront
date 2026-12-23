@@ -42,6 +42,8 @@ var flash := 0.0
 var walk := 0.0
 var seen_by := [true, true]
 var is_vehicle := false
+var last_hit_shielded := false  # the last shot at it was stopped by a forcefield
+var is_giant := false     # several times a tank's size: see Giant
 var stall := 0.0      # seconds since his progress was last checked while walking
 var want_step := 0.0  # how far he should have got in that time
 var stalls := 0       # checks in a row that found him held up
@@ -320,6 +322,16 @@ func exposed_pos() -> Vector2:
 	return position + lean_offset() if lean != 0.0 else position
 
 
+## The point of him to shoot at from `from` (for something huge, the nearest part of it).
+func aim_point(_from: Vector2) -> Vector2:
+	return exposed_pos()
+
+
+## How far p is from his side (negative: inside).
+func hull_gap(p: Vector2) -> float:
+	return position.distance_to(p) - radius
+
+
 func go_to(p: Vector2, run: bool) -> void:
 	if not is_alive() or state == State.ROUTING:
 		return
@@ -367,7 +379,10 @@ func avoid_heat() -> void:
 
 func tick(dt: float, now: float) -> void:
 	if state == State.EMBARKED:
-		position = carrier.position
+		if carrier.is_giant:
+			carrier.man_port(self, dt, now)
+		else:
+			position = carrier.position
 		return
 	if not is_alive():
 		return
@@ -477,9 +492,9 @@ func _try_board() -> void:
 	if not is_instance_valid(v) or not v.is_alive() or v.free_space() <= 0:
 		board_vehicle = null
 		return
-	if position.distance_to(v.position) < v.radius + radius + 8.0:
+	if v.hull_gap(position) < radius + 8.0 or (v.is_giant and path_i >= path.size() and v.near_boarding(position)):
 		v.take_aboard(self)
-	elif path_i >= path.size() or path[path.size() - 1].distance_to(v.position) > 30.0:
+	elif path_i >= path.size() or not v.near_boarding(path[path.size() - 1]):
 		path = map.find_path(position, v.position)
 		path_i = 0
 		running = true
@@ -766,6 +781,48 @@ func _fight(dt: float, now: float) -> void:
 			reload_t = RELOAD  # that load's spent: change the ammunition
 
 
+## Riding in something with firing ports: he shoots out of his at whatever is within `half` of the
+## way it looks (mid), braced on its sill. (Mortars and flamers can't be used from in there.)
+func fight_from_port(dt: float, now: float, mid: float, half: float) -> void:
+	flash = maxf(0.0, flash - dt)
+	suppression = maxf(0.0, suppression - dt * 12.0)
+	posture = "stand"
+	moving = false
+	if mortar or weapon.get("flame", false):
+		return
+	if heavy:
+		setup_t = 1.0
+		deploy_dir = mid
+	cooldown -= dt
+	if burst_left > 0:
+		burst_timer -= dt
+		if burst_timer <= 0.0:
+			burst_left -= 1
+			burst_timer = weapon.gap
+			if is_instance_valid(burst_target) and burst_target.is_alive():
+				facing = (burst_target.position - position).angle()
+				flash = 0.06
+				last_fire_time = now
+				main.resolve_shot(self, burst_target, weapon, position + Vector2.from_angle(facing) * 5.0)
+		return
+	if cooldown > 0.0:
+		return
+	squad.focus = carrier.squad.focus
+	burst_target = pick_target(weapon, position, mid, half)
+	if burst_target == null:
+		facing = mid
+		cooldown = randf_range(0.3, 0.6)
+		return
+	burst_left = weapon.burst
+	burst_timer = 0.0
+	cooldown = float(weapon.cooldown) * randf_range(0.85, 1.2)
+	if heavy:
+		ammo -= 1
+		if ammo <= 0:
+			ammo = MAG
+			cooldown += RELOAD
+
+
 # ---------------------------------------------------------------- close combat
 
 ## Pinned, or lying flat in the Down stance: easy meat for a man with a blade.
@@ -940,7 +997,7 @@ func hurt_by(_w: Dictionary) -> bool:
 
 func _can_hit(e: Soldier, w: Dictionary, from: Vector2) -> bool:
 	return e.is_alive() and e.seen_by[team] and e.hurt_by(w) \
-			and from.distance_to(e.position) <= w.range and map.los_clear(from, e.exposed_pos())
+			and from.distance_to(e.aim_point(from) if e.is_giant else e.position) <= w.range and map.los_clear(from, e.aim_point(from))
 
 
 ## Best enemy for weapon w fired from `from`: the squad's ordered target if possible,
@@ -958,7 +1015,7 @@ func pick_target(w: Dictionary, from: Vector2, mid := 0.0, half := TAU) -> Soldi
 			continue
 		if e.in_melee and is_instance_valid(e.melee_target) and e.melee_target.team == team:
 			continue  # he's grappling with one of ours: no clear shot
-		var d := from.distance_to(e.position)
+		var d := from.distance_to(e.aim_point(from) if e.is_giant else e.position)
 		if d > w.range or absf(angle_difference(mid, (e.position - from).angle())) > half:
 			continue
 		var score := d + (250.0 if e.state == State.ROUTING else 0.0)
@@ -971,7 +1028,7 @@ func pick_target(w: Dictionary, from: Vector2, mid := 0.0, half := TAU) -> Soldi
 		cands.append([score, e])
 	cands.sort_custom(func(a, b): return a[0] < b[0])
 	for c in cands:
-		if map.los_clear(from, c[1].exposed_pos()):
+		if map.los_clear(from, c[1].aim_point(from)):
 			return c[1]
 	return null
 

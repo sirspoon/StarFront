@@ -53,11 +53,15 @@ const SPRITES := {
 	"pilgrim": {"hull": Rect2(-29, -18, 60, 36), "frames": 4},
 	"verdict": {"hull": Rect2(-35, -25, 72, 50), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
 		"rings": [17.95, 27.7, 37.5], "ring_w": 3.4, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
+	# (a giant: its tracks are strips along the sides, "strip" wide, in <kind>_tracks; see Giant)
+	"goliath": {"hull": Rect2(-118, -70, 224, 140), "turret": Rect2(-40, -34, 148, 68), "turret_at": Vector2(42, 0),
+		"strip": 39.0, "pitch": 8.0, "muzzle": 103.0, "pylons": [Vector2(75, 28.5), Vector2(75, -28.5), Vector2(-52, 27), Vector2(-52, -27)]},
 	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-9, -8, 26, 16), "frames": 4,
 		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false,
 		"wheel": Rect2(-7, -5, 14, 10), "wheel_at": Vector2(10.2, 10.0)},  # the front wheels, which steer
 }
 const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun_*.png), round the mount
+const GUN_RECTS := {"swivel": Rect2(-8, -8, 26, 16)}  # those that need another
 ## Battle damage comes from a second picture of the hull (sprites/<kind>_hurt.png) with, on both sides,
 ## a skirt plate gone amidships and the track (or wheel) gone at the back. It reaches HURT_TAIL
 ## further back, for the trailing links, and HURT_SIDE further out. HURT_SPLIT (x length) is where the
@@ -66,7 +70,7 @@ const HURT_TAIL := 24.0
 const HURT_SIDE := 4.0
 const HURT_SPLIT := -0.2
 ## A sponson gun covers its own flank, from dead ahead round to well behind: SPONSON_ARC either side
-## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST.
+## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST (a gun can have its own "mid", "arc" and "rest").
 const SPONSON_MID := 1.4
 const SPONSON_ARC := 1.45
 const SPONSON_REST := 0.5
@@ -110,8 +114,8 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 		var w: Dictionary = GameData.WEAPONS[wd.weapon]
 		slots.append({"weapon": w, "turret": wd.get("turret", false), "mount": wd.get("mount", Vector2.ZERO),
 				"cooldown": randf_range(0.5, 2.0), "burst_left": 0, "burst_timer": 0.0, "target": null,
-				"angle": 0.0, "flash": 0.0, "pic": wd.get("pic", ""),
-				"sponson": int(wd.get("sponson", 0)), "aim": SPONSON_REST * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
+				"angle": 0.0, "flash": 0.0, "pic": wd.get("pic", ""), "part": wd.get("part", ""), "scale": float(wd.get("scale", 1.0)),
+				"sponson": int(wd.get("sponson", 0)), "rest": float(wd.get("rest", SPONSON_REST)), "mid": float(wd.get("mid", SPONSON_MID)), "arc": float(wd.get("arc", SPONSON_ARC)), "aim": float(wd.get("rest", SPONSON_REST)) * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
 				"modes": [w, GameData.WEAPONS[wd.alt]] if wd.has("alt") else []})
 	weapon = slots[0].weapon
 	launcher = vdata.get("launcher", false)
@@ -129,6 +133,31 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 		add_child(engine_sound)
 		engine_sound.pitch_scale = 0.75 if role == "tank" else (1.25 if role == "buggy" else 0.9)
 		engine_sound.autoplay = true  # starts when the vehicle is placed on the map
+
+
+## The right kind of vehicle for kind_id: an ordinary one, or a giant.
+static func make(kind_id: String) -> Vehicle:
+	return Giant.new() if GameData.VEHICLES[kind_id].has("parts") else Vehicle.new()
+
+
+## Does its main gun go off with a blast that rocks the hull?
+func _big_gun() -> bool:
+	return role == "tank"
+
+
+## Is this gun out of action? (Giants' can be shot off.)
+func _gun_dead(_sl: Dictionary) -> bool:
+	return false
+
+
+## Where a sponson gun looks for targets from.
+func _gun_from(_sl: Dictionary) -> Vector2:
+	return position
+
+
+## Anything about its state worth a line on its unit card.
+func card_notes() -> Array[String]:
+	return []
 
 
 ## The main gun's settings (beam / pulse, AP / HE): which one is loaded, and switching.
@@ -452,8 +481,12 @@ func _destroy(from: Soldier) -> void:
 		s.morale -= 35.0 * s.nerve
 		if randf() < 0.35:
 			s.take_hit(99, from)
-	map.add_wreck(position)
+	_leave_wreck()
 	queue_redraw()
+
+
+func _leave_wreck() -> void:
+	map.add_wreck(position)
 
 
 func take_aboard(s: Soldier) -> void:
@@ -474,7 +507,13 @@ func _exit_point() -> Vector2:
 	return map.center_of(map.nearest_cool(p))
 
 
-func unload() -> void:
+## Whether a man heading for p is on his way to get in.
+func near_boarding(p: Vector2) -> bool:
+	return p.distance_to(position) <= 30.0
+
+
+## (only: just this squad, from a vehicle that carries several.)
+func unload(_only: Squad = null) -> void:
 	if passengers.is_empty() or not is_alive():
 		return
 	var sq: Squad = passengers[0].squad
@@ -564,7 +603,7 @@ func _drive(dt: float) -> void:
 	var dist := to.length()
 	var final := path_i == path.size() - 1
 	# take corners smoothly: head for the next point once close to this one
-	if (not final and dist < 12.0) or (final and dist < 3.0):
+	if (not final and dist < (30.0 if is_giant else 12.0)) or (final and dist < 3.0):
 		path_i += 1
 		return
 	# held up: another vehicle is on the spot, or it keeps missing it by a little. Near enough will do
@@ -578,9 +617,9 @@ func _drive(dt: float) -> void:
 		drive_t = 0.0
 		drive_from = position
 	var ang := to.angle()
-	var top := speed * (1.35 if running else 1.0) * sqrt(map.speed_mult(position) * map.slope_mult(position, Vector2.from_angle(facing)))
+	var top := _top_speed()
 	# a short move to somewhere behind it: back up rather than turning all the way round
-	reversing = final and dist < 90.0 and absf(wrapf(ang - facing, -PI, PI)) > 2.3 and (reversing or cur_speed < 4.0)
+	reversing = final and dist < maxf(90.0, length * 1.3) and absf(wrapf(ang - facing, -PI, PI)) > 2.3 and (reversing or cur_speed < 4.0)
 	var want := ang + (PI if reversing else 0.0)
 	var diff := wrapf(want - facing, -PI, PI)
 	var turn := turn_rate * dt
@@ -588,6 +627,8 @@ func _drive(dt: float) -> void:
 	# full speed when lined up; slower through a turn; pivot on the spot if it's well off
 	var factor := 0.0 if absf(diff) > 1.1 else cos(diff)
 	var goal := top * factor * (0.45 if reversing else 1.0)
+	if is_giant:  # it turns so slowly that it could circle a point for ever: stop and turn towards it first
+		goal = 0.0 if absf(diff) > 0.5 else minf(goal, turn_rate * dist / maxf(2.0 * sin(absf(diff)), 0.01))
 	if final:
 		goal = minf(goal, sqrt(2.0 * top * 1.2 * dist))  # brake to stop on the spot
 	var accel := top * (0.6 if goal > cur_speed else 1.4)
@@ -599,6 +640,11 @@ func _drive(dt: float) -> void:
 	var step := minf(cur_speed * dt, dist)
 	position += Vector2.from_angle(facing) * step * (-1.0 if reversing else 1.0)
 	_rolled(step * (-1.0 if reversing else 1.0))
+
+
+## As fast as it can go over the ground it's on.
+func _top_speed() -> float:
+	return speed * (1.35 if running else 1.0) * sqrt(map.speed_mult(position) * map.slope_mult(position, Vector2.from_angle(facing)))
 
 
 ## It has just moved that far: turn its tracks or wheels, and deal with whatever it drove over.
@@ -669,21 +715,22 @@ func _gun_angle(sl: Dictionary) -> float:
 
 ## A sponson gun picks its own targets on its side of the hull, swings on to them and fires.
 func _work_sponson(sl: Dictionary, dt: float, now: float) -> void:
-	var mid: float = SPONSON_MID * sl.sponson
+	var mid: float = sl.mid * sl.sponson
+	var eye := _gun_from(sl)
 	if sl.burst_left <= 0 and sl.cooldown <= 0.0 and shaken <= 0.0:
-		sl.target = pick_target(sl.weapon, position, facing + mid, SPONSON_ARC)
+		sl.target = pick_target(sl.weapon, eye, facing + mid, sl.arc)
 		if sl.target == null:
 			sl.cooldown = randf_range(0.3, 0.6)
 	var t = sl.target
 	if t != null and (not is_instance_valid(t) or not t.is_alive()
-			or absf(angle_difference(facing + mid, (t.position - position).angle())) > SPONSON_ARC):
+			or absf(angle_difference(facing + mid, (t.position - eye).angle())) > sl.arc):
 		t = null  # dead, or the hull has turned away from him
 		sl.target = null
 		sl.burst_left = 0
-	var want: float = SPONSON_REST * sl.sponson
+	var want: float = sl.rest * sl.sponson
 	if t != null:
 		var at: Vector2 = position + (sl.mount as Vector2).rotated(facing)
-		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -SPONSON_ARC, SPONSON_ARC)
+		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -float(sl.arc), float(sl.arc))
 	sl.aim = move_toward(sl.aim, want, SPONSON_TURN * dt)
 	if t == null:
 		return
@@ -704,6 +751,8 @@ func _aim_and_fire(dt: float, now: float) -> void:
 	for sl in slots:
 		sl.flash = maxf(0.0, sl.flash - dt)
 		sl.cooldown -= dt
+		if _gun_dead(sl):
+			continue
 		if sl.sponson != 0:
 			_work_sponson(sl, dt, now)
 			continue
@@ -762,7 +811,7 @@ func _aim_and_fire(dt: float, now: float) -> void:
 					main.beam_start(self, sl)
 				else:
 					main.resolve_point_shot(self, bp, sl.weapon, _mount_pos(sl))
-					if sl.turret and role == "tank":
+					if sl.turret and _big_gun():
 						main.big_gun_fx(self, _mount_pos(sl), Vector2.from_angle(turret_angle))
 				sl.cooldown = sl.weapon.cooldown * randf_range(0.9, 1.15)
 			continue
@@ -789,8 +838,10 @@ func _aim_and_fire(dt: float, now: float) -> void:
 		sl.burst_left = sl.weapon.burst
 		sl.burst_timer = 0.0
 		sl.cooldown = sl.weapon.cooldown * randf_range(0.9, 1.15)
+	if _gun_dead(slots[0]):
+		return  # its turret is jammed where it was
 	var tdiff := wrapf(turret_goal - turret_angle, -PI, PI)
-	var tr := 3.2 if role == "buggy" else 1.3  # a buggy's pintle gun swings round fast
+	var tr: float = 3.2 if role == "buggy" else vdata.get("turret_turn", 1.3)  # a buggy's pintle gun swings round fast
 	turret_angle += clampf(tdiff, -tr * dt, tr * dt)
 
 
@@ -804,7 +855,7 @@ func _fire(sl: Dictionary, t: Soldier, now: float) -> void:
 		sl.beam_point = null
 		main.beam_start(self, sl)
 		return
-	if sl.turret and (sl.weapon.get("light", false) or role != "tank"):
+	if sl.turret and (sl.weapon.get("light", false) or not _big_gun()):
 		recoil = maxf(recoil, 0.3)  # a pulse, or a buggy's stubber: a kick, not a tank gun's blast
 	elif sl.turret:
 		recoil = 1.0
@@ -1337,13 +1388,18 @@ func _draw_mount(sl: Dictionary) -> void:
 	var gun := sprite_tex("vgun_" + pic) if not spr.is_empty() else null
 	if gun != null:  # its picture, with a shadow on the hull under it
 		var hull_at := -Vector2.from_angle(facing) * hull_kick * 2.5
-		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0), heading, Vector2.ONE)
-		draw_texture_rect(gun, GUN_RECT, false, Color(0, 0, 0, 0.45))
-		draw_set_transform(hull_at + m.rotated(facing), heading, Vector2.ONE)
-		draw_texture_rect(gun, GUN_RECT, false)
+		var size := Vector2.ONE * float(sl.scale)
+		var rect: Rect2 = GUN_RECTS.get(pic, GUN_RECT)
+		if pic == "swivel" and sl.sponson < 0:
+			size.y = -size.y  # its shield is on the outer side
+		# (as a matrix: draw_set_transform would mirror the map's up and down, not the gun's)
+		draw_set_transform_matrix(Transform2D(heading, size, 0.0, hull_at + m.rotated(facing) + Vector2(1.5, 2.0) * float(sl.scale)))
+		draw_texture_rect(gun, rect, false, Color(0, 0, 0, 0.45))
+		draw_set_transform_matrix(Transform2D(heading, size, 0.0, hull_at + m.rotated(facing)))
+		draw_texture_rect(gun, rect, false)
 		draw_set_transform(hull_at, facing, Vector2.ONE)
 		if sl.flash > 0.0:
-			draw_circle(m + dir * (17.0 if rotor else (12.5 if sl.sponson != 0 else 14.0)), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
+			draw_circle(m + dir * (17.0 if rotor else (12.5 * float(sl.scale) if sl.sponson != 0 else 14.0)), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
 		return
 	draw_circle(m, 5.0, DARK)
 	draw_circle(m, 4.2, Color(0.2, 0.19, 0.18))

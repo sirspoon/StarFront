@@ -451,6 +451,7 @@ def materials(faction="legion", phase=0.0, burn=0.0, track_y=14.44, track_hw=4.5
         "lens": {"pattern": "lens", "col": (0.2, 0.3, 0.32), "shine": 0.3},
         "lamp": {"pattern": "lens", "col": (0.95, 0.92, 0.72), "emit": 0.2, "shine": 1.0},
         "glow": {"pattern": "glow", "col": (1.0, 0.5, 0.2), "emit": 0.45},
+        "shield_glow": {"pattern": "glow", "col": (0.12, 0.42, 0.95), "emit": 0.4},
         "exhaust_glow": {"pattern": "glow", "col": (0.75, 0.3, 0.1), "emit": 0.35},
         "vent_glow": {"pattern": "glow", "col": (0.85, 0.32, 0.08), "emit": 0.4},
         "red_glow": {"pattern": "glow", "col": (1.0, 0.22, 0.1), "emit": 0.6},
@@ -524,7 +525,7 @@ def bake_gun(name, pool, q):
     m = Model(vehicles.vehicle_materials(faction, materials(faction)))
     m.roll, m.wreck, m.hurt, m.kept = 0.0, False, False, set()
     build(m)
-    r = bake(m, vehicles.GUN_RECT, px=vehicles.PX, pool=pool, ao_dist=8.0, **q)
+    r = bake(m, vehicles.GUN_RECTS.get(name, vehicles.GUN_RECT), px=vehicles.PX, pool=pool, ao_dist=8.0, **q)
     save_strip([to_images(*r[:2], gain=1.32 if faction == "legion" else 1.5, depth=0.6, worn=0.5)], "vgun_" + name)
 
 
@@ -563,6 +564,7 @@ def main():
     build_lib()
     sys.path.insert(0, HERE)
     import aircraft
+    import giants
     import infantry
     import scenery
     import vehicles
@@ -570,7 +572,7 @@ def main():
     quick = "--quick" in sys.argv
     q = {"ss": 2, "ao": 6} if quick else {"ss": 3, "ao": 16}
     if not args:
-        args = ["vehicles", "infantry", "kestrel", "scenery"]
+        args = ["vehicles", "giants", "infantry", "kestrel", "scenery"]
     with Pool(os.cpu_count()) as pool:
         for name in args:
             if name == "vehicles":
@@ -578,6 +580,9 @@ def main():
                     bake_vehicle(kind, pool, q)
                 for gun in vehicles.GUNS:
                     bake_gun(gun, pool, q)
+            elif name == "giants" or name in giants.GIANTS:
+                for kind in giants.GIANTS if name == "giants" else [name]:
+                    giants.bake_giant(kind, pool, q)
             elif name in vehicles.GUNS:
                 bake_gun(name, pool, q)
             elif name == "infantry":

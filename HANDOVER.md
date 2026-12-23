@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.30, 23 Dec 2026)
+# StarFront handover (as of v1.33, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the
@@ -30,6 +30,10 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
 - **Combined update (v1.32)**: also the after-battle summary, new close combat sounds, wheeled steering, deadlier close-range fire, wind-blown
   smoke, tanks picking their own gun setting, sponson guns and trench fighting. Balance with it all in: 60 battles, Legion 29, Sworn 31, but the
   Sworn won 12 of 15 on the foundry (and 14 of 20 there just before the sponsons): worth evening up.
+
+- **Goliath (v1.33)**: the Legion's super-heavy transport, with breaking parts, a shield, firing ports and driving through buildings, all built to be
+  reused; see "Giants" in `CLAUDE.md`. Still to come: giants for the Sworn, picking a part to aim at, track repair in the field, sheltering behind the
+  hull. It isn't balanced: meant to be formidable until the Sworn have an answer.
 
 - **Cinder Ridge (v1.30)**: a hilly map with trenches, bunkers and wire (`scripts/ridge_map.gd`); see "Hills" in `CLAUDE.md`.
 

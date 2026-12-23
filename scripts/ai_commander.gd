@@ -136,6 +136,9 @@ func _goal(sq: Squad) -> Vector2:
 func _think_vehicle(v: Vehicle) -> void:
 	if not v.is_alive():
 		return
+	if v.is_giant:
+		_think_giant(v)
+		return
 	var c := v.position
 	var goal := _goal(v.squad)
 	var idx: int = v.squad.members.find(v)
@@ -163,6 +166,35 @@ func _think_vehicle(v: Vehicle) -> void:
 		v.go_to(_step(c, enemy.position, 150.0, true), false)
 	elif c.distance_to(goal) > 200.0:
 		v.go_to(_step(c, goal, 240.0, true), false)
+
+
+var _giant_shot := {}  # giant -> when it last fired
+
+
+## A giant rolls up beside the objective (not over it), firing as it comes, and puts its troops out there;
+## sooner if it can't go on or is nearly done for. Then it stands and shoots, and moves on when there's nothing to shoot at.
+func _think_giant(v: Giant) -> void:
+	var r: Rect2 = main.map.objective_rect.grow(v.width * 0.5 + 30.0)
+	var goal := Vector2(r.position.x if v.position.x < r.get_center().x else r.end.x, clampf(v.position.y, r.position.y, r.end.y))
+	var there := v.position.distance_to(goal) < 90.0
+	if not v.passengers.is_empty() and (there or not v.can_move() or v.hp < v.max_hp * 0.35):
+		v.unload()
+	if v.is_firing():
+		_giant_shot[v] = main.time
+	if not v.can_move() or v.moving:
+		return
+	if not v.passengers.is_empty():
+		if not there:
+			v.go_to(goal, false)
+	elif main.time - float(_giant_shot.get_or_add(v, main.time)) > 12.0:
+		# nothing to shoot at from here: on towards the enemy, or round to the far side of the objective
+		var foe: Soldier = main.nearest_seen_enemy(team, v.position)
+		var to := Vector2(r.end.x if goal.x == r.position.x else r.position.x, r.position.y if v.position.y < r.get_center().y else r.end.y)
+		if foe != null and v.hull_gap(foe.position) > 140.0:
+			to = foe.position.move_toward(v.position, 220.0)
+		if to.distance_to(v.position) > 40.0:
+			v.go_to(to, false)
+		_giant_shot[v] = main.time
 
 
 func _think(sq: Squad) -> void:

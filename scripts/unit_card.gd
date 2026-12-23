@@ -25,6 +25,7 @@ const SPECIALS := {
 	"flame": ["Flamer", "Flamer: a jet of fire round cover; sets the scenery alight"],
 	"breach": ["Breacher", "Breaks walls: can shell or blast a way through buildings"],
 	"carrier": ["Carrier", "Carrier: men board it (right click it) and unload (U)"],
+	"giant": ["Giant", "Giant: drives through walls and buildings. Breaks a piece at a time: a broken track stops it, a broken turret or side gun stops firing. Its shield takes every hit until it's worn down, recovers slowly when left alone, and once it collapses it's gone. Enemies right up against it are inside the shield"],
 	"indirect": ["Indirect fire", "Mortars: lob rounds over walls, no sight needed (but not from under a roof). Target (F) then tap: a fire mission; otherwise they shell enemies your side can see. Inaccurate, tighter with each salvo on a mission. Gun (V): HE or smoke (5 smoke salvos a battle). It takes about 10 s to set up and 10 s to pack up before moving. Smoke ends the current mission and waits for a new target, fires one salvo there, then goes back to HE"],
 	"modes": ["2 settings", "Main gun has two settings and picks the one that suits its target; V overrides it until it moves on"],
 	"launcher": ["Launchers", "Grenade launchers: Grenade (T) then tap a spot to fire six of the loaded round there (it turns to face the spot); Gun (V) switches HE / smoke. Three salvos of each"],
@@ -62,7 +63,7 @@ func show_squad(sq: Squad, others: int) -> void:
 	var v = sq.vehicle()
 	var s := "%d|%d|%d|%d|%s|%s|%s" % [sq.get_instance_id(), sq.alive().size(), _aboard(sq), others,
 			sq.grenade_count("he") * 100 + sq.grenade_count("ap") * 10 + sq.grenade_count("smoke") + sq.smoke_left * 1000,
-			v.gun_mode() if v != null else "", (str(sq.alive().size()) + str(v.passengers.size()) + str(v.launch_ammo) + str(v.plate_off) + str(v.track_off)) if v != null else ""]
+			v.gun_mode() if v != null else "", (str(sq.alive().size()) + str(v.passengers.size()) + str(v.launch_ammo) + str(v.plate_off) + str(v.track_off) + str(v.card_notes())) if v != null else ""]
 	if s != sig or squad != sq:
 		sig = s
 		squad = sq
@@ -274,6 +275,12 @@ func _build(sq: Squad, others: int) -> void:
 			box.add_child(_row([mi, morale]))
 	else:
 		morale = null
+	if v != null and not v.card_notes().is_empty():  # a giant's shield, and what's been broken
+		var nf := _flow()
+		for t in v.card_notes():
+			var l := _label(t, 13, Color(0.5, 0.78, 1.0) if t.begins_with("Shield ") and not t.ends_with("collapsed") else Color(1.0, 0.5, 0.35))
+			nf.add_child(l)
+		box.add_child(nf)
 	# weapons as tags, and their reach on one scale
 	var guns := _gun_list(sq)
 	var wf := _flow()
@@ -462,6 +469,8 @@ func _specials(sq: Squad) -> Array:
 	if v != null:
 		if v.capacity > 0:
 			out.append("carrier")
+		if v.is_giant:
+			out.append("giant")
 		if v.can_breach():
 			out.append("breach")
 		if v.launcher:
@@ -780,6 +789,11 @@ class CardIcon:
 				draw_rect(Rect2(1, 5, 14, 7), C)
 				draw_rect(Rect2(1, 12, 14, 2.5), D)
 				draw_rect(Rect2(10, 6.5, 3, 3), D)
+			"giant":
+				draw_rect(Rect2(1, 10, 14, 5), C)
+				draw_rect(Rect2(2, 6.5, 11, 3), C)
+				draw_rect(Rect2(3, 2, 5, 4), C)
+				draw_line(Vector2(8, 4), Vector2(15, 4), C, 2.4)
 			"launcher":
 				for k in 3:
 					draw_rect(Rect2(2 + k * 4.2, 5 + absf(k - 1) * 2.0, 3.2, 8), C)

@@ -671,7 +671,7 @@ func _hit(at: Vector2, w: Dictionary, team: int) -> void:
 	main.record.strike = team
 	main._blast(at, w, null, main.effects_visible_at(at), true)
 	for v in main.soldiers:
-		if v.is_vehicle and v.is_alive() and v.position.distance_to(at) < float(w.blast) * 0.5 + v.radius:
+		if v.is_vehicle and v.is_alive() and v.hull_gap(at) < float(w.blast) * 0.5:
 			v.receive_hit(w, v.position - Vector2.from_angle(v.facing) * 20.0, null)
 	main.record.strike = -1
 	var after := 0

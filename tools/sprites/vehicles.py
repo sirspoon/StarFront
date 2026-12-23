@@ -927,6 +927,37 @@ def twin(m):
         m.box((-2.6, y - 0.4, z + 1.2), (0.4, y + 0.4, z + 1.9), "belt_brass", chamfer=0.2)
 
 
+def swivel(m):
+    """The Goliath's front side gun, aiming along +x: two barrels one above the other on an upright post, with a tall
+    curved shield standing round its outer side (+y; the game mirrors it for the left), so that it closes
+    the bay while the gun points ahead and swings back out of the way as the gun comes round."""
+    m.frustum((0, 0, 17.0), (0, 0, 19.0), 4.4, 3.8, "edge")
+    m.cyl((0, 0, 18.0), (0, 0, 29.4), 2.2, "under")
+    m.cyl((0, 0, 28.6), (0, 0, 30.0), 2.7, "edge")
+    m.ellipsoid((0, 0, 30.0), (1.1, 1.1, 0.6), "bolt")
+    m.box((-4.2, -2.0, 19.6), (3.4, 2.0, 27.6), "gunmetal", chamfer=0.7)  # the breeches
+    for k in range(3):
+        m.box((-3.6 + k * 1.0, -1.5, 27.4), (-3.1 + k * 1.0, 1.5, 28.1), "edge", chamfer=0.2)
+    for z, x1 in ((21.0, 14.6), (25.4, 13.6)):  # the lower barrel is a little longer, so it shows from above
+        for k in range(4):  # bellows
+            m.cyl((3.2 + k * 0.8, 0, z), (3.7 + k * 0.8, 0, z), 1.75, "under")
+        m.cyl((3.0, 0, z), (x1 - 0.8, 0, z), 1.2, "gun_steel")
+        m.cyl((x1 - 1.6, 0, z), (x1, 0, z), 1.6, "edge")
+        m.cyl((x1 - 0.1, 0, z), (x1 + 0.05, 0, z), 0.9, "void")
+    m.box((6.8, -1.75, 19.4), (11.4, 1.75, 27.0), "primer", chamfer=0.8)  # their pierced sleeve
+    for k in range(3):
+        m.cyl((7.9 + k * 1.3, 0, 26.6), (7.9 + k * 1.3, 0, 27.1), 0.42, "void")
+    cable(m, [(-3.0, -1.8, 26.0), (-1.0, -3.6, 25.0), (2.4, -3.2, 24.0), (4.6, -1.6, 22.6)], 0.5, "belt_brass")
+    ring = [(6.6 * math.cos(math.radians(a)), 6.6 * math.sin(math.radians(a))) for a in (38, 66, 94, 122, 150, 178)]
+    for k, (a, b) in enumerate(zip(ring, ring[1:])):  # the shield: tall facets, leaning in at the top
+        m.convex([(p[0] * r, p[1] * r, z) for p in (a, b) for r, z in ((1.0, 17.0), (0.84, 17.0), (1.0, 28.0), (0.84, 28.0), (0.88, 31.0), (0.74, 31.0))],
+                 "paint_lo" if k % 2 else "paint")
+        m.capsule((a[0] * 0.81, a[1] * 0.81, 31.0), (b[0] * 0.81, b[1] * 0.81, 31.0), 0.42, "edge")
+    for q in (52, 108, 164):  # the arms that hold it to the post
+        q = math.radians(q)
+        m.capsule((1.6 * math.cos(q), 1.6 * math.sin(q), 28.6), (5.4 * math.cos(q), 5.4 * math.sin(q), 28.6), 0.5, "edge")
+
+
 def mass(m):
     """The Sworn's sponson gun: a stubby mass stubber in a hooded housing, aiming along +x."""
     z = 24.0
@@ -957,5 +988,7 @@ VEHICLES = {
 }
 
 # The hulls' own guns, drawn over GUN_RECT round the mount (Vehicle.GUN_RECT in the game).
-GUNS = {"stubber": ("legion", stubber), "rotor": ("sworn", rotor), "twin": ("legion", twin), "mass": ("sworn", mass)}
+GUNS = {"stubber": ("legion", stubber), "rotor": ("sworn", rotor), "twin": ("legion", twin), "mass": ("sworn", mass),
+        "swivel": ("legion", swivel)}
 GUN_RECT = (-6.0, -5.0, 18.0, 5.0)
+GUN_RECTS = {"swivel": (-8.0, -8.0, 18.0, 8.0)}  # those that need another (Vehicle.GUN_RECTS)

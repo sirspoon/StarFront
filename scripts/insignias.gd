@@ -13,13 +13,14 @@ const COLS := 6
 const CELLS := ["legion_edge", "legion_rim", "legion_field", "sworn_edge", "sworn_rim", "sworn_field",
 		"line", "assault", "stubber", "heavy", "lance", "mortar",
 		"flame", "bastion", "tank", "carrier", "buggy", "dot",
-		"block"]
+		"block", "giant"]
 
 const ZOOM_IN := 0.76    # closer than this: the men themselves
 const ZOOM_OUT := 0.70   # further than this: insignias (between the two, whichever was showing)
 const FADE := 0.2        # seconds to change over
 const SIZE := 42.0       # on screen
 const VEHICLE_SIZE := 50.0
+const GIANT_SIZE := 64.0
 const APART := 1.04      # how close two insignias may come, as a share of their size
 const LAYOUT_EVERY := 0.1
 
@@ -66,7 +67,7 @@ func _process(dt: float) -> void:
 	if fade == 0.0 and was == 0.0:
 		return
 	for s in main.soldiers:  # the dead and the wrecks stay as they are
-		s.modulate.a = 1.0 - fade if s.is_alive() else 1.0
+		s.modulate.a = 1.0 - fade if s.is_alive() and not s.is_giant else 1.0  # (a giant is plain to see from any height)
 	if fade == 0.0:
 		_at.clear()
 		_goal.clear()
@@ -88,6 +89,8 @@ func _men(sq: Squad) -> Array:
 
 
 func _size(sq: Squad) -> float:
+	if sq.members[0].is_giant:
+		return GIANT_SIZE
 	return VEHICLE_SIZE if sq.members[0].is_vehicle else SIZE
 
 

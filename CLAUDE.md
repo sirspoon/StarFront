@@ -143,7 +143,7 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - `--log-guns` prints each change of a tank's main gun setting (beam / pulse, AP / HE), each carrier launcher
   salvo (LAUNCH) and each barricade or sandbag cell a vehicle crashes through (BASH).
 - Sponson guns ("sponson" in `GameData.VEHICLES`, `Vehicle._work_sponson`) cover only their own flank (`SPONSON_MID`, `SPONSON_ARC`) and aim relative to the
-  hull. `--test-sponsons` (with `--autotest`, headless is fine) checks which fire at a man at each angle; `--no-sponsons` leaves
+  hull (a gun can have its own "mid", "arc" and "rest"). `--test-sponsons` (with `--autotest`, headless is fine) checks which fire at a man at each angle; `--no-sponsons` leaves
   them off for balance runs; `--shot-sponson` (with `--shot-team=0|1`) waits for one firing and centres a screenshot on its tank.
 - `--log-slots` prints, for each squad order, how good the best gun's firing spot is against the squad's average
   (`--no-gun-slots` turns off giving the best guns first pick, to compare).
@@ -245,6 +245,15 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).
+- Giants (`scripts/giant.gd`, `Giant extends Vehicle`; so far the Legion's Goliath): any entry in `GameData.VEHICLES` with "parts" is one (make vehicles with
+  `Vehicle.make`). Its pieces are meant for the Sworn's giants too: `VehicleParts` (parts that break, each with its own armour), `EnergyShield` ("shield"), firing ports
+  ("ports", `Soldier.fight_from_port`), and `BattleMap.find_giant_path` / `flatten` / `occupied` (drive through buildings; others path round it). It's a long
+  box, not a circle (its turret stands forward of the middle, "turret_at"): use `hull_gap(p)` and `aim_point(from)`, never the distance to `position`, for how near it is or what to shoot at.
+  Models: `tools/sprites/giants.py` (`bake.py giants`, 5 px a unit; `<kind>_tracks` holds the track strips, rolling and broken).
+  `--goliath` (with `--autotest`) adds one to the Legion's test force; `--log-giants` prints where it is and its state every 20 s.
+  With both `--goliath` and: `--test-goliath` (headless, about 40 s) checks boarding, ports, driving through the objective, the shield and each part breaking;
+  `--demo-goliath` drives it through the nearest building; `--gallery-goliath` (with `--shot=out.png --shot-at=1290,770
+  --shot-zoom=2.4 --shot-nohud --shot-noroofs`) shows it whole, damaged and wrecked beside a Vigil.
 - Insignias (`scripts/insignias.gd`): zoomed out past `Insignias.ZOOM_OUT` they stand in for the units (living men and
   vehicles are faded out with `modulate`). One sheet, `python3 tools/sprites/insignia.py` (needs pillow) -> `sprites/insignia.png`,
   one draw call for all. A new kind of unit needs an entry in `GameData.MARKS`, and a new mark a drawing there plus its name in

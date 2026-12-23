@@ -1273,6 +1273,9 @@ func show_unit_preview(faction: String, u: Dictionary) -> void:
 	for b in bodies:
 		cell.x = maxf(cell.x, (b.length + 16.0) if b.is_vehicle else b.radius * 2.0 + (40.0 if b.heavy or b.mortar else 18.0))
 		cell.y = maxf(cell.y, (b.width + 12.0) if b.is_vehicle else b.radius * 2.0 + 14.0)
+	var giant: bool = bodies[0].is_vehicle and bodies[0].is_giant
+	if giant:
+		cell += Vector2(76.0, 60.0)  # room for its gun, which reaches out past its nose, and its shield
 	var rows := ceili(bodies.size() / float(cols))
 	var block := Vector2(cols * cell.x, rows * cell.y)
 	var below := 0.0
@@ -1284,6 +1287,8 @@ func show_unit_preview(faction: String, u: Dictionary) -> void:
 		b.facing = 0.0
 		if b.is_vehicle:
 			b.turret_angle = 0.0
+		if giant:
+			b.position.x -= 14.0
 		holder.add_child(b)
 	if carrier != null:
 		carrier.position = Vector2(block.x * 0.5, block.y + below * 0.5)
@@ -1307,7 +1312,7 @@ func show_unit_preview(faction: String, u: Dictionary) -> void:
 
 
 func _preview_vehicle(faction: String, sq: Squad, k: String) -> Vehicle:
-	var v := Vehicle.new()
+	var v := Vehicle.make(k)
 	v.setup_vehicle(main, sq, 1, k)
 	if v.engine_sound != null:
 		v.engine_sound.queue_free()
