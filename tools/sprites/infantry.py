@@ -64,6 +64,7 @@ def soldier_materials(faction, base):
         "plate_dark": {"pattern": "metal", "col": tuple(c * 0.6 for c in coat), "wear": 0.4, "dirt": 0.3},
         "armour_dark": {"pattern": "plain", "col": tuple(c * 0.6 for c in base["armour"]["col"]), "shine": 0.2},
         "tank_brass": {"pattern": "metal", "col": (0.42, 0.36, 0.24), "shine": 0.3},
+        "fuel_orange": {"pattern": "metal", "col": (0.88, 0.37, 0.05), "wear": 0.35, "dirt": 0.12, "shine": 0.2},
         "plume": {"pattern": "cloth", "cols": [(0.72, 0.12, 0.08)], "scale": 1.0},
         "cape": {"pattern": "cloth", "cols": [tuple(c * 0.68 for c in coat)], "scale": 9.0},
         "bone_plate": {"pattern": "metal", "col": (0.6, 0.54, 0.42), "wear": 0.4, "dirt": 0.25},
@@ -142,6 +143,17 @@ def _elbow(sh, hand, s, reach, out, z):
     return ((sh[0] + hand[0]) / 2.0 - s * dy / d * bend, (sh[1] + hand[1]) / 2.0 + s * dx / d * bend, z)
 
 
+def _lower(prims, dz):
+    """Moves solids down by dz (kneeling)."""
+    d = (0.0, 0.0, dz)
+    for p in prims:
+        for key in ("lo", "hi", "c", "a", "b"):
+            if key in p:
+                p[key] = p[key] - d
+        if "planes" in p:
+            p["planes"] = [q - (0.0, 0.0, 0.0, q[2] * dz) for q in p["planes"]]
+
+
 def _scale(prims, k, materials):
     """Makes solids k times bigger about the origin (the heavy armour)."""
     for p in prims:
@@ -162,6 +174,12 @@ def _scale(prims, k, materials):
 PRONE_WEAPON = {"legion": 11.5, "sworn": 15.5}
 BLADE_HAND = {"legion": (0.35, -0.7), "sworn": (0.25, -0.75)}
 PRONE_BLADE_HAND = (1.7, -0.8)
+
+# Kneeling (in cover, and a gunner at his set-up weapon): the standing man lowered by KNEEL_DROP,
+# leaning forward KNEEL_LEAN degrees from the hips, one knee down and the other up in front.
+KNEEL_DROP = 10.0
+KNEEL_LEAN = 12.0
+KNEEL_WEAPON = 1.6  # how much further forward the lean carries his weapon
 
 
 # ---------------------------------------------------------------- the Sworn
@@ -213,15 +231,15 @@ def _sworn_pack(m, loader=False):
 
 
 def _sworn_tanks(m):
-    """The Pyre Warden's fuel: two banded tanks leaning back off a frame, valves on top."""
+    """The Pyre Warden's fuel: two banded orange tanks leaning back off a frame, valves on top."""
     m.shell((-5.4, 0, 26.5), (-5.8, 0, 39.0), (4.6, 1.6), (4.9, 1.8), "pack_metal", up=(-1, 0, 0), p=5, ends=8)
     for s in (-1, 1):
-        a, b = (-7.6, s * 2.75, 25.5), (-10.2, s * 2.75, 41.0)
-        m.shell(a, b, (2.5, 2.5), (2.5, 2.5), "tank_brass", up=(-1, 0, 0), p=2, ends=4)
+        a, b = (-7.4, s * 2.75, 25.0), (-12.6, s * 2.75, 40.5)
+        m.shell(a, b, (2.5, 2.5), (2.5, 2.5), "fuel_orange", up=(-1, 0, 0), p=2, ends=4)
         for t in (0.24, 0.72):
             m.cyl(_at(a, b, t), _at(a, b, t + 0.07), 2.62, "leather_dark")
         m.cyl(_at(a, b, 0.97), _at(a, b, 1.08), 0.8, "steel")
-    m.capsule((-10.2, -2.75, 42.0), (-10.2, 2.75, 42.0), 0.45, "steel")  # the pipe between them
+    m.capsule((-12.9, -2.75, 41.4), (-12.9, 2.75, 41.4), 0.45, "steel")  # the pipe between them
 
 
 def _sworn_torso(m, bastion=False):
@@ -413,7 +431,8 @@ def sworn_soldier(m, kind, r, variant):
     k = {"pyre_warden": 1.14, "bastion": 1.18}.get(kind, 1.0)
     # the weapon and his hands on it
     rear, fore = SWORN_GRIPS.get(kind, ((5.6, 3.4), (11.2, 1.6)))
-    dx, wz = (PRONE_WEAPON["sworn"], 6.0) if prone else (0.0, 35.0)
+    kneel = variant in ("crouch", "set")
+    dx, wz = (PRONE_WEAPON["sworn"], 6.0) if prone else (KNEEL_WEAPON if kneel else 0.0, 35.0)
     hz = wz - 1.4
     grip = (0.8, 0.6, 0.0)
     if deployed:
@@ -433,6 +452,8 @@ def sworn_soldier(m, kind, r, variant):
             left = (fore[0] + dx, fore[1], hz)
         hands = ((rear[0] + dx, rear[1], hz), left)
     hands = [tuple(c / k for c in h) for h in hands]
+    if kneel:
+        _lower(m.prims, KNEEL_DROP * k)
     n0 = len(m.prims)
 
     def trunk():
@@ -463,9 +484,13 @@ def sworn_soldier(m, kind, r, variant):
     else:
         if cape is not None:
             _sworn_cape(m, **cape)
-        trunk()
-        shoulders()
-        sh, sz, reach, out, ez, neck, tilt = 0.5, 37.5, 8.0, 2.6, 33.0, (0.6, 0, 40.6), {}
+        lean = KNEEL_LEAN if kneel else 0.0
+        with m.group((0, 0, 23.0), ry=lean):
+            with m.group((0, 0, -23.0)):
+                trunk()
+                shoulders()
+        fwd = math.sin(math.radians(lean))
+        sh, sz, reach, out, ez, neck, tilt = 0.5 + 14.5 * fwd, 37.5, 8.0, 2.6, 33.0, (0.6 + 17.6 * fwd, 0, 40.4 if kneel else 40.6), {}
     for s, hand in ((1, hands[0]), (-1, hands[1])):
         if s < 0 and fore is None and not prone:
             el = (-1.6, -8.8, 32.0)  # the blade arm, bent at his side
@@ -474,6 +499,11 @@ def sworn_soldier(m, kind, r, variant):
         _sworn_arm(m, (sh, s * 7.3, sz), el, hand, grip if s < 0 else (1, 0, 0))
     with m.group(neck, **tilt):
         _sworn_helm(m, leader, blades)
+    if kneel:
+        _lower(m.prims[n0:], KNEEL_DROP)
+        _sworn_leg(m, (0.0, -3.2, 12.0), (12.4, -6.0, 12.0), (11.2, -6.4, 3.2), (15.0, -7.0, 1.8))
+        m.shell((11.2, -5.7, 12.9), (15.0, -6.6, 12.2), (1.9, 1.8), (1.5, 1.5), "steel", p=2, ends=3)  # the raised knee's plate
+        _sworn_leg(m, (0.0, 3.2, 11.0), (1.5, 6.0, 3.6), (-9.6, 6.6, 3.0), (-13.4, 7.2, 2.0))
     if k != 1.0:
         body = m.prims[n0:]
         _scale(body, k, m.materials)
@@ -702,7 +732,8 @@ def legion_soldier(m, kind, r, variant):
     leader = kind in ("sergeant", "raider_sgt", "mortar_sgt")
     coat, dark, light = ("coat_raider",) * 3 if raider else ("coat", "coat_dark", "coat_light")
     rear, fore = LEGION_GRIPS.get(kind, ((2.6, 3.4), (7.8, 2.7)))
-    dx, wz = (PRONE_WEAPON["legion"], 5.0) if prone else (0.0, 32.7)
+    kneel = variant in ("crouch", "set")
+    dx, wz = (PRONE_WEAPON["legion"], 5.0) if prone else (KNEEL_WEAPON if kneel else 0.0, 32.7)
     hz = wz - 0.9
     if kind == "lancer":
         hz = wz - 0.4 if prone else 36.8
@@ -741,9 +772,13 @@ def legion_soldier(m, kind, r, variant):
         sx = hip + 12.0
         sh, sy, sz, reach, out, ez, neck, tilt = sx, 5.4, 6.0, 7.6, 2.8, 2.0, (sx + 1.8, 0.3, 5.8), {"ry": 26, "rz": 4}
     else:
-        _legion_pack(m, kind, deployed)
-        _legion_torso(m, raider, leader, prone)
-        sh, sy, sz, reach, out, ez, neck, tilt = 0.2, 5.7, 34.2, 6.0, 1.8, 31.4, (0.6, 0, 37.2), {}
+        lean = KNEEL_LEAN if kneel else 0.0
+        with m.group((0, 0, 23.0), ry=lean):
+            with m.group((0, 0, -23.0)):
+                _legion_pack(m, kind, deployed)
+                _legion_torso(m, raider, leader, prone or kneel)
+        fwd = math.sin(math.radians(lean))
+        sh, sy, sz, reach, out, ez, neck, tilt = 0.2 + 11.2 * fwd, 5.7, 34.2, 6.0, 1.8, 31.4, (0.6 + 14.2 * fwd, 0, 37.0 if kneel else 37.2), {}
     for s, hand in ((1, hands[0]), (-1, hands[1])):
         if s < 0 and fore is None and not prone:
             el = (-1.4, -6.6, 30.6)  # the blade arm, bent at his side
@@ -757,6 +792,14 @@ def legion_soldier(m, kind, r, variant):
             m.shell(_at(el, hand, 0.12), _at(el, hand, 0.72), (1.75, 1.7), (1.45, 1.4), "trench_steel", p=3, ends=6)
     with m.group(neck, **tilt):
         _legion_helm(m, leader, raider)
+    if kneel:
+        _lower(m.prims, KNEEL_DROP)
+        # his skirts spread on the ground behind him, one knee up in front, the other foot tucked back
+        m.shell((-2.6, 0, 1.5), (-0.6, 0, 14.5), (6.3, 6.0), (4.9, 3.6), dark, up=(1, 0, 0), p=3, ends=8)
+        for y in (-3.4, 0.0, 3.4):
+            m.capsule((-7.9, y * 1.2, 2.0), (-3.9, y, 14.0), 0.7, coat)
+        _legion_leg(m, (0.4, -2.4, 11.6), (9.6, -4.7, 10.6), (8.6, -5.0, 2.6), (11.4, -5.5, 1.4), coat, dark)
+        _legion_leg(m, (0.0, 2.4, 9.6), (1.6, 4.6, 2.8), (-7.8, 5.0, 2.4), (-10.6, 5.4, 1.4), coat, dark)
 
 
 # kind: (faction, radius)
@@ -826,8 +869,8 @@ def mortar_piece(m, r):
 
 
 def build(m, kind, variant=None):
-    """variant: None: the man as he carries his weapon; "set": a gunner back from his set-up gun, hands
-    on its grips; "gun": that gun alone; "mortar": the set-up mortar alone; "prone" and "prone_set":
+    """variant: None: the man as he carries his weapon; "crouch": kneeling; "set": a
+    gunner kneeling back from his set-up gun, hands on its grips; "gun": that gun alone; "mortar": the set-up mortar alone; "prone" and "prone_set":
     lying down."""
     faction, r = SOLDIERS[kind]
     if variant == "mortar":

@@ -968,7 +968,7 @@ def bake_soldier(kind, pool, q):
     faction, r = infantry.SOLDIERS[kind]
     gain = 1.25 if faction == "legion" else 1.15  # rounded bodies lose a lot to the slope shading
     # heavy gunners also come apart for when the gun is set up: the man alone, and the gun alone
-    variants = [(None, "soldier_" + kind), ("prone", "soldier_%s_prone" % kind)]
+    variants = [(None, "soldier_" + kind), ("crouch", "soldier_%s_crouch" % kind), ("prone", "soldier_%s_prone" % kind)]
     if kind in infantry.HEAVY:
         variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind), ("prone_set", "soldier_%s_prone_set" % kind)]
     if kind == "mortar_gunner":  # and the mortar set up on its own, with him back from it

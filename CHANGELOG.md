@@ -9,13 +9,16 @@
 - Close combat troops stand out from the rest: Trench Raiders in brown coats with a steel back plate, an armoured
   blade arm and a red band across a dark helmet; Oathblades with bone-coloured helms and shoulder plates and a
   bone half cape behind the sword arm (their Champion a full one). Zoomed far out they keep those colours.
+- Kneeling men have their own pictures (one knee down, the other up in front, leaning into the weapon) instead of the
+  standing one squashed with legs drawn under it; gunners kneel at their set-up weapons the same way.
+- The Pyre Warden's fuel tanks are bright orange.
 - Heavy guns and mortars look carried until they're set up, lying down too (over the shoulder, along his back), and are
   never shown twice: the mortar's base plate leaves his back once it's down, a lying mortar man has his own
   set-up picture, and a gunner who falls leaves his set-up weapon standing (or has none if another man took it).
 - The sprite tracer has a new solid, the shell (a rounded, tapering plate or limb), and thin rods no longer
   come out speckled white.
-- The pictures are the same sizes as before, one per man, so drawing them costs the same; the files are about
-  0.7 MB bigger in all.
+- Still one picture per man, the same sizes as before, and a kneeling man takes three fewer draw calls. The new kneeling
+  pictures add about 2.5 MB to the files (with the rest) and up to ~23 MB of graphics memory if every kind is on the field.
 
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about

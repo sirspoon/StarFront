@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Kneeling men have proper poses; the Pyre Warden's fuel tanks are orange
 - Close combat troops have their own look; heavy guns and mortars are carried until they're set up
 - Every soldier remodelled: jointed armour, proper coats, packs and helmets, and natural poses lying down
 - Faster drawing (roofs especially) and a performance readout in Options

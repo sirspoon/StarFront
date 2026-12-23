@@ -155,7 +155,15 @@ func body_sprite_name() -> String:
 		return n + "_set"  # back from his set-up mortar (it's drawn on its own)
 	if posture == "prone" and sprite_tex(n + "_prone") != null:
 		return n + ("_prone_set" if heavy and setup_t > 0.0 else "_prone")
-	return n + ("_set" if heavy and setup_t > 0.0 else "")
+	if heavy and setup_t > 0.0:
+		return n + "_set"
+	return n + ("_crouch" if posture == "crouch" and sprite_tex(n + "_crouch") != null else "")
+
+
+## Kneeling with his own image, legs and all (behind a set-up weapon he always kneels).
+func kneel_sprite() -> bool:
+	var n := body_sprite_name()
+	return n.ends_with("_crouch") or (n.ends_with("_set") and not n.contains("_prone"))
 
 
 ## Lying down with his own image (body_sprite_name ends in _prone): it is drawn unsquashed.
@@ -848,6 +856,8 @@ func _draw_body() -> void:
 			draw_circle(Vector2(-r * 1.95 + k, sgn * r * 0.4), r * 0.26, Color(0.12, 0.11, 0.1))  # boots
 		bscale = Vector2.ONE if own else Vector2(1.1, 0.82)
 		draw_set_transform(off, fa, bscale)
+	elif main.camera.zoom.x >= LOD_ZOOM and body_sprite() != null and kneel_sprite():
+		pass  # his own kneeling image has its legs baked in
 	elif crouch:
 		# kneeling: one knee forward, the other foot tucked behind
 		draw_circle(Vector2(r * 0.55, -r * 0.55), r * 0.36, leg if faction != "sworn" else Color(0.17, 0.16, 0.16))  # knee forward (a steel knee plate on the Sworn)
@@ -866,7 +876,7 @@ func _draw_body() -> void:
 	elif bs != null:
 		_draw_sprite_body(bs)
 		if sun_shadow:
-			var hs := SHADOW_HEIGHT * ((1.0 if prone_sprite() else 0.3) if prone else 0.65 if crouch else 1.0)
+			var hs := SHADOW_HEIGHT * ((1.0 if prone_sprite() else 0.3) if prone else 0.65 if crouch and not kneel_sprite() else 1.0)
 			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs)
 		if gun_shadow:
 			if heavy and setup_t > 0.0:
@@ -1017,6 +1027,8 @@ func _draw_simple() -> void:
 	draw_line(Vector2(0, 2), Vector2(r + (14.0 if heavy else 7.0), 2), Color(0.1, 0.1, 0.1), 3.0 if heavy else 1.8)
 	# (close combat troops keep their colours: the raiders' brown coats, the Oathblades' bone helms)
 	draw_circle(Vector2(r * 0.15, 0), r * 0.42, OATHBLADE_BONE if kind in ["oathblade", "blade_champion"] else Color(colors.armour))
+	if kind == "pyre_warden":
+		draw_circle(Vector2(-r * 0.75, 0), r * 0.35, Color(0.88, 0.4, 0.08))  # his orange tanks
 	if faction == "sworn":
 		draw_circle(Vector2(r * 0.35, 0), r * 0.15, Color(1.0, 0.35, 0.15))
 
@@ -1319,7 +1331,7 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
 				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
 	elif kind == "pyre_warden":
-		_draw_pilot_light(Vector2(r + (26.8 if prone_sprite() else 11.3), 3.6))
+		_draw_pilot_light(Vector2(r + (26.8 if prone_sprite() else 12.9 if kneel_sprite() else 11.3), 3.6))
 
 
 ## The flame projector's pilot light: a small, dim flicker at the nozzle.
