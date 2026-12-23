@@ -31,7 +31,10 @@ def soldier_materials(faction, base):
         "coat": {"pattern": "cloth", "cols": [coat], "scale": 9.0, "dirt": 0.0, "wear": 0.0},
         "coat_dark": {"pattern": "cloth", "cols": [tuple(c * 0.8 for c in coat)], "scale": 9.0},
         "coat_light": {"pattern": "cloth", "cols": [tuple(min(1, c * 1.06) for c in coat)], "scale": 9.0},
-        "coat_raider": {"pattern": "cloth", "cols": [tuple(c * 0.68 for c in coat)], "scale": 9.0},
+        "coat_raider": {"pattern": "cloth", "cols": [(0.28, 0.215, 0.16)], "scale": 9.0},
+        "trench_steel": {"pattern": "metal", "col": (0.3, 0.3, 0.28), "wear": 0.4, "dirt": 0.25},
+        "helmet_raider": {"pattern": "plain", "col": (0.2, 0.19, 0.17), "shine": 0.15, "wear": 0.3},
+        "raider_red": {"pattern": "plain", "col": (0.5, 0.13, 0.08), "wear": 0.4},
         "leather": {"pattern": "plain", "col": (0.30, 0.22, 0.14), "shine": 0.1},
         "leather_dark": {"pattern": "plain", "col": (0.22, 0.16, 0.1)},
         "pack": {"pattern": "cloth", "cols": [(0.27, 0.28, 0.22)], "scale": 9.0},
@@ -63,6 +66,8 @@ def soldier_materials(faction, base):
         "tank_brass": {"pattern": "metal", "col": (0.42, 0.36, 0.24), "shine": 0.3},
         "plume": {"pattern": "cloth", "cols": [(0.72, 0.12, 0.08)], "scale": 1.0},
         "cape": {"pattern": "cloth", "cols": [tuple(c * 0.68 for c in coat)], "scale": 9.0},
+        "bone_plate": {"pattern": "metal", "col": (0.6, 0.54, 0.42), "wear": 0.4, "dirt": 0.25},
+        "bone_cloth": {"pattern": "cloth", "cols": [(0.56, 0.5, 0.39)], "scale": 9.0},
         "bone_strip": {"pattern": "plain", "col": (0.92, 0.88, 0.78)},
         "heavy_body": {"pattern": "metal", "col": (0.2, 0.19, 0.185) if sworn else (0.22, 0.23, 0.19), "wear": 0.4, "dirt": 0.2, "shine": 0.3},
         "jacket": {"pattern": "grille", "cols": [(0.2, 0.19, 0.185) if sworn else (0.22, 0.23, 0.19), (0.05, 0.05, 0.045)], "scale": 1.6},
@@ -161,21 +166,24 @@ PRONE_BLADE_HAND = (1.7, -0.8)
 
 # ---------------------------------------------------------------- the Sworn
 
-def _sworn_helm(m, leader=False):
-    """A close helm on a laminated neck, its origin at the base of the neck, facing +x."""
+def _sworn_helm(m, leader=False, blades=False):
+    """A close helm on a laminated neck, its origin at the base of the neck, facing +x. The
+    Oathblades' is bone-coloured, with a tall steel fin."""
     m.shell((0, 0, -1.6), (0, 0, 2.2), (3.6, 3.5), (3.0, 2.9), "bodysuit", up=(1, 0, 0), p=2)
     for k in range(2):  # the neck guard's lames, flaring out behind
         m.shell((-2.5 - 0.7 * k, 0, 2.6 - 1.2 * k), (0.8, 0, 2.6 - 1.2 * k), (2.5 + 0.4 * k, 0.9), (2.9 + 0.3 * k, 0.9), "plate_dark", p=2, ends=2)
-    m.shell((-3.3, 0, 5.0), (3.0, 0, 5.0), (2.6, 2.7), (2.1, 2.3), "plate", p=2, ends=3)          # the skull
+    m.shell((-3.3, 0, 5.0), (3.0, 0, 5.0), (2.6, 2.7), (2.1, 2.3), "bone_plate" if blades else "plate", p=2, ends=3)  # the skull
     m.shell((-0.2, 0, 4.0), (4.0, 0, 3.6), (2.65, 2.3), (1.25, 1.5), "armour_dark", p=3, ends=4)  # the beaked visor
     m.box((2.9, -1.15, 4.6), (3.2, 1.15, 6.0), "visor")                                         # the eye slit
-    m.shell((0.6, 0, 5.9), (2.9, 0, 5.8), (2.35, 0.9), (1.75, 0.7), "plate", p=3, ends=5)            # the brow over it
+    m.shell((0.6, 0, 5.9), (2.9, 0, 5.8), (2.35, 0.9), (1.75, 0.7), "bone_plate" if blades else "plate", p=3, ends=5)  # the brow over it
     for s in (-1, 1):
         m.cyl((-0.4, s * 2.35, 4.7), (-0.4, s * 2.85, 4.7), 0.75, "gauntlet")                     # the visor's hinges
     if leader:  # a red horsehair crest in a bronze holder, falling behind him
         m.shell((-1.6, 0, 7.5), (1.6, 0, 7.6), (0.55, 0.8), (0.4, 0.7), "trim_metal", p=2, ends=4)
         for a, b, w in (((1.2, 0, 8.3), (-2.4, 0, 8.6), 0.8), ((-1.8, 0, 8.6), (-5.0, 0.3, 7.0), 0.95), ((-4.4, 0.25, 7.3), (-7.2, 0.8, 4.6), 0.75)):
             m.shell(a, b, (w, 0.9), (w, 0.9), "plume", p=2, ends=3)
+    elif blades:
+        m.shell((-4.2, 0, 7.2), (2.4, 0, 7.4), (0.3, 1.9), (0.22, 0.9), "steel", p=2, ends=4)
     else:
         m.shell((-3.0, 0, 7.0), (2.0, 0, 7.05), (0.42, 0.8), (0.3, 0.6), "gauntlet", p=2, ends=4)  # the ridge
 
@@ -237,7 +245,7 @@ def _sworn_torso(m, bastion=False):
             m.shell((0, s * 5.8, 19.0), (0, s * 5.0, 25.0), (1.6, 3.6), (1.4, 2.9), "plate_dark", up=(1, 0, 0), p=3, ends=8)
 
 
-def _sworn_pauldron(m, s, edge="steel", lames=3):
+def _sworn_pauldron(m, s, edge="steel", lames=3, top="plate"):
     """Lames over a shoulder, the top one the widest, each with a dark steel (a leader's: bronze)
     lower edge; the broken chain painted small on the left."""
     rows = ((9.3, 37.0, 2.6, 1.3, 50), (8.25, 38.6, 3.0, 1.35, 34), (6.7, 39.9, 3.4, 1.75, 16))
@@ -247,7 +255,7 @@ def _sworn_pauldron(m, s, edge="steel", lames=3):
     for k, (y, z, l, w, tilt) in enumerate(rows):
         with m.group((-0.3, s * y, z), rx=-s * tilt):
             m.shell((-l - 0.35, s * 0.35, -0.35), (l + 0.35, s * 0.35, -0.35), (w + 0.15, 1.1), (w + 0.15, 1.1), edge, p=3, ends=3)
-            m.shell((-l, 0, 0), (l, 0, 0), (w, 1.3), (w, 1.3), "plate" if k >= len(rows) - 2 else "plate_dark", p=3, ends=3)
+            m.shell((-l, 0, 0), (l, 0, 0), (w, 1.3), (w, 1.3), top if k == len(rows) - 1 else "plate" if k == len(rows) - 2 else "plate_dark", p=3, ends=3)
     if s < 0:
         with m.group((-0.3, -6.75, 41.2), rx=14):
             m.emblem(1.0, "chain_dull", thick=0.4)
@@ -281,11 +289,11 @@ def _sworn_leg(m, hip, knee, ankle, toe):
     m.shell(_at(ankle, toe, 0.5), _at(ankle, toe, 1.0), (1.6, 1.4), (1.2, 1.0), "gauntlet", p=3, ends=3)
 
 
-def _sworn_cape(m, hip=None):
-    """A leader's cape in heavy folds, its tattered hem edged in bronze: hanging out behind him, or
+def _sworn_cape(m, hip=None, mat="cape", folds=range(7)):
+    """A leader's cape (an Oathblade's half cape: just the `folds` behind his sword arm) in heavy folds, its tattered hem edged in bronze: hanging out behind him, or
     (hip: where a lying man's hips are) spread over his back and thighs, dragged a little to one side."""
     ragged = (0.9, -0.2, 0.5, -0.7, 0.2, -0.3, 1.0)
-    for k in range(7):
+    for k in folds:
         t = (k - 3) / 3.0
         if hip is None:
             a, b = (-3.0, t * 5.2, 34.0 - abs(t)), (-17.4 + ragged[k] + 2.4 * t * t, t * 7.4, 23.0 - 1.5 * abs(t))
@@ -293,7 +301,7 @@ def _sworn_cape(m, hip=None):
             a, b = (hip + 10.0, t * 4.8, 11.0 - 1.4 * t * t), (hip - 13.0 + ragged[k], t * 7.6 + 1.0, 8.8 - 1.8 * t * t)
         lift = 0.35 * (k % 2)
         a, b = (a[0], a[1], a[2] + lift), (b[0], b[1], b[2] + lift)
-        m.shell(a, b, (1.7, 0.9), (2.5, 1.1), "cape", p=2, ends=30)
+        m.shell(a, b, (1.7, 0.9), (2.5, 1.1), mat, p=2, ends=30)
         m.shell(a, b, (1.72, 0.94), (2.54, 1.16), "tank_brass", p=2, ends=30, clip=(0.88, 0.95))
 
 
@@ -385,8 +393,6 @@ def _sworn_weapon(m, kind, prone):
         m.cyl((18.0, y, z), (19.6, y, z), 1.9, "gun_steel")
     elif kind in ("oathblade", "blade_champion", "hw_loader_s"):
         _pistol(m, 3.6, z)
-    elif kind == "hw_gunner_s":
-        _heavy_gun(m, 31.0, 7.0, 2.0, z, laser=False, belt=True)
     else:
         _sworn_carbine(m, 1.5, 3.2, z)
 
@@ -394,7 +400,7 @@ def _sworn_weapon(m, kind, prone):
 # where each weapon is held (right hand, left hand) as he stands; the rest hold the carbine
 SWORN_GRIPS = {"cannoneer": ((2.6, 5.2), (10.8, 1.2)), "bastion": ((3.2, 5.6), (13.0, 0.8)), "breacher": ((3.0, 4.6), (10.6, 1.4)),
                "pyre_warden": ((4.0, 5.2), (13.2, 1.9)), "hw_loader_s": ((4.4, 4.2), (6.6, 2.4)), "oathblade": ((4.4, 4.0), None),
-               "blade_champion": ((4.4, 4.0), None), "hw_gunner_s": ((2.8, 6.4), (6.0, -2.2))}
+               "blade_champion": ((4.4, 4.0), None)}
 
 
 def sworn_soldier(m, kind, r, variant):
@@ -402,6 +408,8 @@ def sworn_soldier(m, kind, r, variant):
     leg straight back and the other drawn up a little). `variant` as in build()."""
     prone, deployed = (variant or "").startswith("prone"), (variant or "").endswith("set")
     leader = kind in ("champion", "blade_champion")
+    blades = kind in ("oathblade", "blade_champion")
+    cape = {"champion": {}, "blade_champion": {"mat": "bone_cloth"}, "oathblade": {"mat": "bone_cloth", "folds": range(3)}}.get(kind)
     k = {"pyre_warden": 1.14, "bastion": 1.18}.get(kind, 1.0)
     # the weapon and his hands on it
     rear, fore = SWORN_GRIPS.get(kind, ((5.6, 3.4), (11.2, 1.6)))
@@ -411,9 +419,10 @@ def sworn_soldier(m, kind, r, variant):
     if deployed:
         rear, fore = _deployed_hands(r)
         hands = (rear + (hz,), fore + (hz,))
-    elif kind == "hw_gunner_s" and not prone:
-        _carried_gun(m, kind, r, "sworn")
-        hands = _carry(r, "sworn")[3]
+    elif kind == "hw_gunner_s":
+        # on his shoulder until it's set up; lying down, still over his shoulder and along his back
+        _carried_gun(m, kind, r, "sworn", 16.5 if prone else None)
+        hands = ((14.0, 9.6, 8.0), (18.5, -3.0, 2.0)) if prone else _carry(r, "sworn")[3]
     else:
         with m.group((dx, 0, wz - 35.0)):
             _sworn_weapon(m, kind, prone)
@@ -435,14 +444,14 @@ def sworn_soldier(m, kind, r, variant):
 
     def shoulders():
         for s in (-1, 1):
-            _sworn_pauldron(m, s, "trim_metal" if leader else "steel", 4 if kind == "bastion" else 3)
+            _sworn_pauldron(m, s, "trim_metal" if leader else "steel", 4 if kind == "bastion" else 3, "bone_plate" if blades else "plate")
 
     if prone:
         hip, hip_z = (-11.0 if deployed else -7.0), 5.6
         _sworn_leg(m, (hip - 2.0, -3.1, 5.0), (hip - 12.6, -4.8, 3.4), (hip - 22.0, -5.8, 2.8), (hip - 25.3, -8.3, 1.9))
         _sworn_leg(m, (hip - 1.8, 3.2, 5.0), (hip - 10.8, 7.4, 3.4), (hip - 20.0, 6.7, 2.8), (hip - 23.0, 9.5, 1.9))
-        if leader:
-            _sworn_cape(m, hip)
+        if cape is not None:
+            _sworn_cape(m, hip, **cape)
         with m.group((hip, 0, hip_z), ry=82):  # chest a little off the ground
             with m.group((0, 0, -23.0)):
                 trunk()
@@ -452,8 +461,8 @@ def sworn_soldier(m, kind, r, variant):
                 shoulders()
         sh, sz, reach, out, ez, neck, tilt = sx + 0.6, 7.4, 10.0, 3.6, 2.6, (sx + 2.4, 0.5, 8.6), {"ry": 24, "rz": 4}
     else:
-        if leader:
-            _sworn_cape(m)
+        if cape is not None:
+            _sworn_cape(m, **cape)
         trunk()
         shoulders()
         sh, sz, reach, out, ez, neck, tilt = 0.5, 37.5, 8.0, 2.6, 33.0, (0.6, 0, 40.6), {}
@@ -464,7 +473,7 @@ def sworn_soldier(m, kind, r, variant):
             el = _elbow((sh, s * 7.3), hand, s, reach, out, ez)
         _sworn_arm(m, (sh, s * 7.3, sz), el, hand, grip if s < 0 else (1, 0, 0))
     with m.group(neck, **tilt):
-        _sworn_helm(m, leader)
+        _sworn_helm(m, leader, blades)
     if k != 1.0:
         body = m.prims[n0:]
         _scale(body, k, m.materials)
@@ -476,14 +485,17 @@ def _legion_helm(m, leader=False, raider=False):
     """A steel helmet with a rolled brim over a rebreather and goggles, its origin at the base of
     the neck, facing +x. Sergeants: a brass crest."""
     m.capsule((0, 0, -1.0), (0.3, 0, 3.0), 1.5, "rubber")
+    dome = "helmet_raider" if raider else "helmet"
     m.shell((-3.7, 0, 3.0), (3.5, 0, 3.3), (3.15, 0.45), (2.9, 0.4), "helmet_dark", p=2, ends=2)  # the brim
-    m.shell((-3.0, 0, 4.0), (2.8, 0, 4.0), (2.55, 2.5), (2.35, 2.3), "helmet", p=2, ends=2)       # the dome
+    m.shell((-3.0, 0, 4.0), (2.8, 0, 4.0), (2.55, 2.5), (2.35, 2.3), dome, p=2, ends=2)           # the dome
+    if raider:  # a broad red band painted across it from ear to ear
+        m.shell((-3.0, 0, 4.0), (2.8, 0, 4.0), (2.6, 2.56), (2.4, 2.36), "raider_red", p=2, ends=2, clip=(-0.32, 0.12))
     m.shell((-2.9, 0, 3.9), (2.7, 0, 3.9), (2.62, 1.0), (2.42, 1.0), "leather_dark", p=2, ends=2, clip=(-0.98, 0.7))  # its band
     if leader:
         m.shell((-2.8, 0, 6.2), (2.3, 0, 6.3), (0.42, 1.2), (0.36, 0.9), "brass", p=2, ends=4)
         m.shell((2.0, 0, 3.6), (3.3, 0, 3.4), (1.3, 0.7), (0.9, 0.4), "brass", p=2, ends=4)
     else:
-        m.shell((-2.3, 0, 6.2), (1.9, 0, 6.2), (0.28, 0.42), (0.24, 0.4), "helmet", p=2, ends=4)
+        m.shell((-2.3, 0, 6.2), (1.9, 0, 6.2), (0.28, 0.42), (0.24, 0.4), dome, p=2, ends=4)
     for s in (-1, 1):  # goggles
         m.cyl((2.3, s * 1.05, 2.3), (3.5, s * 1.15, 2.1), 0.85, "rubber")
         m.cyl((3.5, s * 1.15, 2.1), (3.6, s * 1.15, 2.1), 0.62, "lens")
@@ -512,8 +524,11 @@ def _legion_torso(m, raider, leader, prone):
         for a, b in (((-3.9, s * 1.6, 25.6), (-3.7, s * 3.2, 32.0)), ((-3.7, s * 3.2, 32.0), (-2.2, s * 3.9, 36.0)), ((-2.2, s * 3.9, 36.0), (1.8, s * 3.8, 36.0)),
                      ((1.8, s * 3.8, 36.0), (3.7, s * 3.0, 31.5))):  # the straps of his webbing
             m.capsule(a, b, 0.42, "leather")
-    if raider:  # a bandolier across his back and chest, and grenades on his belt
-        path = [(1.6, -4.4, 36.0), (-1.8, -3.9, 36.0), (-3.7, -1.8, 32.0), (-3.8, 1.2, 28.6), (-3.3, 3.8, 26.2)]
+    if raider:  # a steel back and breast plate, a bandolier across it, and grenades on his belt
+        m.shell((0, 0, 28.6), (0, 0, 36.6), (4.9, 3.75), (5.3, 3.55), "trench_steel", up=(1, 0, 0), p=4, ends=8)
+        for y in (-3.6, 3.6):
+            m.cyl((-3.4, y, 30.2), (-4.0, y, 30.2), 0.4, "gun_steel")
+        path = [(1.6, -4.4, 36.4), (-1.8, -3.9, 36.6), (-4.1, -1.8, 32.6), (-4.2, 1.2, 29.0), (-3.6, 3.8, 26.2)]
         for a, b in zip(path, path[1:]):
             m.shell(a, b, (0.95, 0.5), (0.95, 0.5), "leather", up=(-1, 0, 0.3), p=3)
         for a, b in zip(path[1:], path[2:]):
@@ -529,8 +544,8 @@ def _legion_torso(m, raider, leader, prone):
         m.shell((-3.4, -4.7, 25.0), (-3.0, -5.3, 20.6), (0.8, 0.5), (1.1, 0.5), "sash", up=(-1, 0, 0), p=2)
 
 
-def _legion_pack(m, kind, prone):
-    """What he carries on his back."""
+def _legion_pack(m, kind, deployed):
+    """What he carries on his back (a mortar's base plate only until it's set up)."""
     if kind.startswith("raider"):
         return
     if kind == "hw_loader":  # a crate of power cells on a carrying frame
@@ -553,7 +568,7 @@ def _legion_pack(m, kind, prone):
         m.capsule((-6.4, -1.4, 37.4), (-3.0, -4.6, 35.8), 0.45, "rubber")
         return
     m.shell((-5.6, 0, 25.4), (-5.4, 0, 35.4), (3.5, 2.3), (3.2, 2.0), "pack", up=(-1, 0, 0), p=4, ends=7)
-    if kind == "mortar_gunner":  # the mortar's base plate slung over his pack
+    if kind == "mortar_gunner" and not deployed:  # the mortar's base plate slung over his pack
         with m.group((-8.0, 0.0, 31.0), ry=78):
             m.cyl((0, 0, -0.5), (0, 0, 0.5), 4.4, "gun_parkerized")
             m.cyl((0, 0, -0.9), (0, 0, 0.0), 1.3, "gun_steel")
@@ -566,6 +581,8 @@ def _legion_pack(m, kind, prone):
         m.box((-8.45, s * 1.8 - 0.35, 28.0), (-7.4, s * 1.8 + 0.35, 34.6), "leather")
         m.box((-8.6, s * 1.8 - 0.5, 29.6), (-8.2, s * 1.8 + 0.5, 30.6), "tank_brass")
         m.shell((-5.2, s * 4.2, 25.8), (-5.2, s * 4.2, 30.6), (1.0, 1.5), (0.95, 1.4), "pack", up=(-1, 0, 0), p=3)  # side pockets
+    if kind == "mortar_gunner":
+        return
     # his blanket roll across the top
     m.shell((-6.2, -4.8, 36.6), (-6.2, 4.8, 36.6), (1.65, 1.6), (1.65, 1.6), "blanket_wool", p=2, ends=10)
     for s in (-1, 1):
@@ -656,12 +673,6 @@ def _legion_weapon(m, kind, prone):
         _barrel(m, 13.2, 17.5, y, z, 0.55)
         for s in (-1, 1):  # the bipod: spread when he lies down, else folded back under the barrel
             m.capsule((12.6, y + s * 0.5, z - 0.6), (13.6, y + s * 3.0, 32.7 - 4.6) if prone else (7.6, y + s * 0.8, z - 1.2), 0.32, "gun_steel")
-    elif kind == "hw_gunner":
-        _heavy_gun(m, 26.0, 5.5, 2.0, z, laser=True, belt=False)
-    elif kind == "mortar_gunner":
-        # lying down: the tube on the ground along his right side
-        with m.group((-14.0, 6.6, z - 3.2), rz=3):
-            _mortar_tube(m)
     else:
         _lumen_rifle(m, 3.2, z)
 
@@ -679,7 +690,7 @@ def _mortar_tube(m):
 
 
 LEGION_GRIPS = {"gunner": ((2.4, 3.9), (8.8, 2.4)), "lancer": ((3.0, 4.4), (6.6, 3.6)), "raider": ((2.6, 3.8), None),
-                "raider_sgt": ((2.6, 3.8), None), "hw_gunner": ((2.4, 5.4), (4.6, -1.8)), "mortar_gunner": ((-1.6, 5.6), (1.0, -1.2))}
+                "raider_sgt": ((2.6, 3.8), None)}
 
 
 def legion_soldier(m, kind, r, variant):
@@ -698,14 +709,17 @@ def legion_soldier(m, kind, r, variant):
     grip = (0.8, 0.6, 0.0)
     if deployed:
         rear, fore = _deployed_hands(r)
+        if prone and kind == "mortar_gunner":
+            rear, fore = (6.6, 5.6), (6.6, -5.6)  # either side of the base plate
         hands = (rear + (hz,), fore + (hz,))
-    elif kind in ("hw_gunner", "mortar_gunner") and not prone:
+    elif kind in ("hw_gunner", "mortar_gunner"):
+        # on his shoulder until it's set up; lying down, still over his shoulder and along his back
         if kind == "hw_gunner":
-            _carried_gun(m, kind, r, "legion")
+            _carried_gun(m, kind, r, "legion", 11.0 if prone else None)
         else:
-            with m.group((-6.6, 5.9, 38.0)):
+            with m.group((-8.0, 5.9, 10.0) if prone else (-6.6, 5.9, 38.0)):
                 _mortar_tube(m)
-        hands = _carry(r, "legion")[3]
+        hands = ((13.0, 6.6, 6.0), (15.0, -2.2, 1.4)) if prone else _carry(r, "legion")[3]
     else:
         with m.group((dx, 0, wz - 32.7)):
             _legion_weapon(m, kind, prone)
@@ -716,18 +730,18 @@ def legion_soldier(m, kind, r, variant):
             left = (fore[0] + dx, fore[1], hz)
         hands = ((rear[0] + dx, rear[1], hz), left)
     if prone:
-        hip = -8.2 if deployed else -5.0
-        k = 0.86 if deployed else 1.0  # (legs drawn up a little, to stay in the picture)
+        hip = -9.6 if deployed and kind == "mortar_gunner" else -8.2 if deployed else -5.0  # (clear of the mortar's base plate)
+        k = (0.8 if kind == "mortar_gunner" else 0.86) if deployed else 1.0  # (legs drawn up a little, to stay in the picture)
         _legion_leg(m, (hip - 1.0, -2.2, 4.0), (hip - 9.4 * k, -3.6, 2.6), (hip - 16.8 * k, -4.4, 2.1), (hip - 19.0 * k, -6.4, 1.4), coat, dark)
         _legion_leg(m, (hip - 1.0, 2.2, 4.0), (hip - 7.8 * k, 5.2, 2.6), (hip - 15.0 * k, 4.6, 2.1), (hip - 16.9 * k, 6.7, 1.4), coat, dark)
         with m.group((hip, 0, 4.2), ry=82):
             with m.group((0, 0, -23.0)):
-                _legion_pack(m, kind, prone)
+                _legion_pack(m, kind, deployed)
                 _legion_torso(m, raider, leader, prone)
         sx = hip + 12.0
         sh, sy, sz, reach, out, ez, neck, tilt = sx, 5.4, 6.0, 7.6, 2.8, 2.0, (sx + 1.8, 0.3, 5.8), {"ry": 26, "rz": 4}
     else:
-        _legion_pack(m, kind, prone)
+        _legion_pack(m, kind, deployed)
         _legion_torso(m, raider, leader, prone)
         sh, sy, sz, reach, out, ez, neck, tilt = 0.2, 5.7, 34.2, 6.0, 1.8, 31.4, (0.6, 0, 37.2), {}
     for s, hand in ((1, hands[0]), (-1, hands[1])):
@@ -736,6 +750,11 @@ def legion_soldier(m, kind, r, variant):
         else:
             el = _elbow((sh, s * sy), hand, s, reach, out, ez)
         _legion_arm(m, (sh, s * sy, sz), el, hand, coat, dark if raider else light, grip if s < 0 else (1, 0, 0))
+        if raider and s < 0:  # his blade arm is armoured: lames on the shoulder, a steel vambrace
+            a = (sh, s * sy, sz)
+            for j in range(3):
+                m.shell(_at(a, el, -0.3 + 0.3 * j), _at(a, el, 0.1 + 0.3 * j), (2.25 - 0.15 * j, 2.2 - 0.15 * j), (2.05 - 0.15 * j, 2.0 - 0.15 * j), "trench_steel", p=2, ends=5)
+            m.shell(_at(el, hand, 0.12), _at(el, hand, 0.72), (1.75, 1.7), (1.45, 1.4), "trench_steel", p=3, ends=6)
     with m.group(neck, **tilt):
         _legion_helm(m, leader, raider)
 
@@ -769,9 +788,11 @@ def _carry(r, faction):
     return y, z, back, hands
 
 
-def _carried_gun(m, kind, r, faction):
+def _carried_gun(m, kind, r, faction, lying_z=None):
+    """The gun on his shoulder (lying_z: how high it lies along a lying man's back)."""
     L, w, _, laser, belt = HEAVY[kind]
     y, z, back, _ = _carry(r, faction)
+    z = lying_z or z
     with m.group((-back, y, z)):
         _heavy_gun(m, r + L, w, 0.0, 0.0, laser=laser, belt=belt, carry=True)
 

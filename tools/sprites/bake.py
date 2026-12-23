@@ -972,7 +972,7 @@ def bake_soldier(kind, pool, q):
     if kind in infantry.HEAVY:
         variants += [("set", "soldier_%s_set" % kind), ("gun", "hwgun_" + kind), ("prone_set", "soldier_%s_prone_set" % kind)]
     if kind == "mortar_gunner":  # and the mortar set up on its own, with him back from it
-        variants += [("set", "soldier_%s_set" % kind), ("mortar", "mortar_tube")]
+        variants += [("set", "soldier_%s_set" % kind), ("mortar", "mortar_tube"), ("prone_set", "soldier_%s_prone_set" % kind)]
     for variant, name in variants:
         m = Model(infantry.soldier_materials(faction, materials(faction)))
         infantry.build(m, kind, variant)

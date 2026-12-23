@@ -74,6 +74,7 @@ const SETUP_TIME := 2.5       # seconds to set a heavy gun up
 const ARC := 1.3              # once set up it covers this far either side (radians) without moving it
 var heavy := false            # carries a heavy gun (the loader takes it over if the gunner falls)
 var setup_t := 0.0            # 0..1: how far the gun is set up
+var gun_taken := false        # he fell and another man has his heavy gun now
 var mortar := false           # crews a mortar (fired by the squad, see Mortars)
 var mortar_set := 0.0         # 0..1: how far the mortar is set up (base plate down, laid)
 var deploy_dir := 0.0         # the way it was set up facing
@@ -117,6 +118,8 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 
 
 static var _sprite_cache := {}
+const RAIDER_COAT := Color(0.33, 0.25, 0.19)
+const OATHBLADE_BONE := Color(0.62, 0.56, 0.44)
 const SPRITE_PX := 7.0  # baked soldier images have 7 pixels to a map unit
 
 ## A baked image with its normal map (so the battle's lights shade it as it turns), loaded once.
@@ -147,6 +150,8 @@ func body_sprite() -> CanvasTexture:
 func body_sprite_name() -> String:
 	var n := "soldier_" + (gunner_kind() if heavy else kind)
 	if mortar and mortar_set >= 0.5 and sprite_tex(n + "_set") != null:
+		if posture == "prone" and sprite_tex(n + "_prone_set") != null:
+			return n + "_prone_set"
 		return n + "_set"  # back from his set-up mortar (it's drawn on its own)
 	if posture == "prone" and sprite_tex(n + "_prone") != null:
 		return n + ("_prone_set" if heavy and setup_t > 0.0 else "_prone")
@@ -811,7 +816,7 @@ func _draw_body() -> void:
 	var crouch := posture == "crouch"
 	var r := radius
 	var off := lean_offset()  # leaning out round cover
-	var leg: Color = Color(colors.coat).darkened(0.18)
+	var leg: Color = Color(RAIDER_COAT if kind.begins_with("raider") else colors.coat).darkened(0.18)
 	if faction == "sworn" and body_sprite() != null:
 		leg = Color(colors.armour).darkened(0.15)  # armoured legs, the dark red of the plate
 	# shadow: long and low when lying flat, small when kneeling
@@ -1006,11 +1011,12 @@ func _draw_conscript() -> void:
 ## Zoomed right out: a body, a head and a gun line in the side's colours.
 func _draw_simple() -> void:
 	var r := radius
-	var coat: Color = colors.coat
+	var coat: Color = RAIDER_COAT if kind.begins_with("raider") else colors.coat
 	draw_circle(Vector2.ZERO, r * 0.85, Color(0.03, 0.03, 0.03))
 	draw_circle(Vector2.ZERO, r * 0.75, coat)
 	draw_line(Vector2(0, 2), Vector2(r + (14.0 if heavy else 7.0), 2), Color(0.1, 0.1, 0.1), 3.0 if heavy else 1.8)
-	draw_circle(Vector2(r * 0.15, 0), r * 0.42, Color(colors.armour))
+	# (close combat troops keep their colours: the raiders' brown coats, the Oathblades' bone helms)
+	draw_circle(Vector2(r * 0.15, 0), r * 0.42, OATHBLADE_BONE if kind in ["oathblade", "blade_champion"] else Color(colors.armour))
 	if faction == "sworn":
 		draw_circle(Vector2(r * 0.35, 0), r * 0.15, Color(1.0, 0.35, 0.15))
 
@@ -1403,7 +1409,20 @@ func _draw_corpse() -> void:
 	var bs := body_sprite() if main.camera.zoom.x >= LOD_ZOOM else null
 	if bs != null:
 		# face down where he fell, sprawled (his lying-down image, legs and all, when there is one)
-		var flat := sprite_tex("soldier_" + (gunner_kind() if heavy else kind) + "_prone")
+		var piece := ""  # the heavy gun or mortar he had set up: left standing where it was, not on his back too
+		if heavy and setup_t > 0.0:
+			piece = "hwgun_" + gunner_kind()
+		elif mortar and mortar_set >= 0.5:
+			piece = "mortar_tube"
+		if piece != "" and not gun_taken and sprite_tex(piece) != null:
+			draw_set_transform(Vector2.ZERO, facing, Vector2.ONE)
+			var pr := sprite_rect(sprite_tex(piece))
+			pr.position.x += deploy_gap() if heavy else 0.0
+			draw_texture_rect(sprite_tex(piece), pr, false, Color(0.7, 0.68, 0.66))
+		var flat_name := "soldier_" + (gunner_kind() if heavy else kind) + "_prone"
+		if (piece != "" or gun_taken) and sprite_tex(flat_name + "_set") != null:
+			flat_name += "_set"
+		var flat := sprite_tex(flat_name)
 		draw_set_transform(Vector2.ZERO, facing + 2.2, Vector2.ONE if flat else Vector2(1.0, 0.85))
 		draw_texture_rect(flat if flat else bs, sprite_rect(flat, true) if flat else sprite_rect(bs), false, Color(0.5, 0.46, 0.43))
 		return

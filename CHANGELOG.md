@@ -6,6 +6,12 @@
   shoulder capes, webbing, buckled packs, puttees and boots. New versions of their weapons too.
 - Lying down is a proper firing position: propped on the elbows, legs apart with one drawn up, instead of a
   tipped-over standing body on tube legs. A lying man's sword is in his hand, not at his back.
+- Close combat troops stand out from the rest: Trench Raiders in brown coats with a steel back plate, an armoured
+  blade arm and a red band across a dark helmet; Oathblades with bone-coloured helms and shoulder plates and a
+  bone half cape behind the sword arm (their Champion a full one). Zoomed far out they keep those colours.
+- Heavy guns and mortars look carried until they're set up, lying down too (over the shoulder, along his back), and are
+  never shown twice: the mortar's base plate leaves his back once it's down, a lying mortar man has his own
+  set-up picture, and a gunner who falls leaves his set-up weapon standing (or has none if another man took it).
 - The sprite tracer has a new solid, the shell (a rounded, tapering plate or limb), and thin rods no longer
   come out speckled white.
 - The pictures are the same sizes as before, one per man, so drawing them costs the same; the files are about
