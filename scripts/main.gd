@@ -245,7 +245,7 @@ func _ready() -> void:
 
 ## Test aid: puts a squad in the Down stance into the longest straight stretch of trench, prints the
 ## cover a man there gets from each side (and from behind), then pins half of them and checks nobody
-## lies down. With --shot-at-trench a screenshot is centred on them.
+## lies down. It prints where (for --shot-at), and quits unless a screenshot was asked for.
 func _test_trench() -> void:
 	var run: Array[Vector2i] = []
 	for x in range(20, BattleMap.W - 20):  # not under the edge of the picture
@@ -274,8 +274,7 @@ func _test_trench() -> void:
 		sq.members[i].halt()
 		sq.members[i].position = map.center_of(run[i % run.size()])
 	sq.set_prone(true)
-	if "--shot-at-trench" in OS.get_cmdline_user_args():
-		camera.position = at
+	print("trench: at %d,%d" % [at.x, at.y])
 	var m: Soldier = sq.members[0]
 	m.position = at
 	await get_tree().process_frame
@@ -300,7 +299,7 @@ func _test_trench() -> void:
 				checks += 1
 				flat += 1 if s.posture == "prone" else 0
 	print("trench: lying down in it %d of %d times looked" % [flat, checks])
-	if not "--shot-at-trench" in OS.get_cmdline_user_args():
+	if not "--shot=" in " ".join(OS.get_cmdline_user_args()):
 		get_tree().quit()
 
 
