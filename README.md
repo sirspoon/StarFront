@@ -36,6 +36,7 @@ If it struggles or crashes, add `?safe` to the address (or one at a time: `?shad
 | Right drag from the selected squad (or its last waypoint) | Face that way |
 | Right click an enemy / your carrier / a wall | Focus fire / climb aboard / shell it (tank or Lance Team) |
 | R / G / H / U | Assault / get down / halt / unload |
+| O | Outlines round troops on / off: yours white, selected green, enemies in sight red |
 | Alt + click a soldier | Pick out single soldiers |
 | 1-9 | Select a squad and jump to it |
 | Space | Pause (orders still work) |

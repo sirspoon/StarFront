@@ -41,6 +41,14 @@
   come out speckled white.
 - Still one picture per man, the same sizes as before, and a kneeling man takes three fewer draw calls. The new kneeling
   pictures add about 2.5 MB to the files (with the rest) and up to ~23 MB of graphics memory if every kind is on the field.
+## v1.23 (2026-12-23)
+- New option "Troop outlines", off to begin with: a bright line round every soldier and vehicle, white for
+  yours, green for whatever is selected, red for enemies your men can see. It isn't darkened by the night
+  lighting. Switch it in Options (it changes at once, without restarting the battle) or with O or
+  the outlined-man button on the command bar in battle.
+  While it's on, it replaces the faint rings round your men and the green selection rings.
+- `scripts/troop_outline.gd` and `.gdshader` trace the line from each picture's height image, so new or
+  redrawn soldiers get one without extra work. `--outlines=1` / `?outlines=1`; `--test-outlines` checks the switches.
 
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about

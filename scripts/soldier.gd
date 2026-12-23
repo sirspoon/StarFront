@@ -115,6 +115,9 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 		sun_shadow = SunShadow.make(self)
 		if heavy or mortar or data.get("loader", false):
 			gun_shadow = SunShadow.make(self)  # the heavy gun's (or mortar's), once it's set up
+		outline = TroopOutline.make(self)
+		if heavy or mortar or data.get("loader", false):
+			gun_outline = TroopOutline.make(self)
 
 
 static var _sprite_cache := {}
@@ -190,6 +193,8 @@ func deploy_gap() -> float:
 var sun_shadow: SunShadow = null
 var posture_lock := ""  # test aid (--gallery-pose): holds him in this posture
 var gun_shadow: SunShadow = null
+var outline: TroopOutline = null      # the "Troop outlines" option
+var gun_outline: TroopOutline = null  # the same for a set-up heavy gun or mortar
 const SHADOW_HEIGHT := 0.3  # men are drawn far bigger than life beside the vehicles: their shadows aren't
 
 
@@ -808,6 +813,11 @@ func _draw() -> void:
 
 
 func _draw_body() -> void:
+	var outlined := TroopOutline.shows(self)
+	if outline:
+		outline.visible = outlined  # (placed below)
+	if gun_outline and not outlined:
+		gun_outline.visible = false
 	if state == State.DEAD:
 		if sun_shadow:
 			sun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)  # lying flat: no shadow to speak of
@@ -815,7 +825,10 @@ func _draw_body() -> void:
 			gun_shadow.place("", Rect2(), Vector2.ZERO, 0.0)
 		_draw_corpse()
 		return
-	if squad.selected:
+	if outlined:
+		if outline == null:  # no baked picture to outline: a ring instead
+			draw_arc(Vector2.ZERO, radius + 4.0, 0, TAU, 24, TroopOutline.color_for(self), 1.5)
+	elif squad.selected:
 		draw_arc(Vector2.ZERO, radius + 5.0, 0, TAU, 28, Color(0.45, 1.0, 0.45, 0.85), 1.5)
 	elif team == main.player_team and not main.autotest_hide_outline:
 		# a faint ring round your own men so they stand out from the ground (stronger while paused)
@@ -832,7 +845,8 @@ func _draw_body() -> void:
 		draw_set_transform(off + Vector2(2, 3) - Vector2.from_angle(facing) * r * 0.6, facing, Vector2(1.9, 0.8))
 	else:
 		draw_set_transform(Vector2(3, 4), 0, Vector2(0.85, 0.7) if crouch else Vector2(1, 0.8))
-	draw_circle(Vector2.ZERO, r + 1.0, Color(0, 0, 0, 0.35))  # stays where he stands: leaning out, his body pulls away from it
+	if not (outlined and outline):  # (it would dim one side of the outline)
+		draw_circle(Vector2.ZERO, r + 1.0, Color(0, 0, 0, 0.35))  # stays where he stands: leaning out, his body pulls away from it
 	if absf(lean) > 0.05:
 		# leaning out round cover: his body stretched from where he stands to where he looks out
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
@@ -871,6 +885,8 @@ func _draw_body() -> void:
 		draw_circle(Vector2(-sw, r * 0.38), r * 0.32, leg)
 	var bs := body_sprite() if main.camera.zoom.x >= LOD_ZOOM else null
 	set_meta("body_tf", Transform2D(fa, bscale, 0.0, off))
+	if outlined and outline:
+		_place_outline(off, fa, bscale)
 	if main.camera.zoom.x < LOD_ZOOM:
 		_draw_simple()
 	elif bs != null:
@@ -880,7 +896,7 @@ func _draw_body() -> void:
 			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs)
 		if gun_shadow:
 			if heavy and setup_t > 0.0:
-				gun_shadow.place("hwgun_" + gunner_kind(), Rect2(Vector2(-2.3 * r + deploy_gap(), -1.45 * r), sprite_tex("hwgun_" + gunner_kind()).diffuse_texture.get_size() / SPRITE_PX), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
+				gun_shadow.place("hwgun_" + gunner_kind(), gun_rect(), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
 			elif mortar and mortar_set >= 0.5 and sprite_tex("mortar_tube") != null:
 				var mt := sprite_tex("mortar_tube")
 				gun_shadow.place("mortar_tube", sprite_rect(mt), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
@@ -914,6 +930,25 @@ func _draw_body() -> void:
 		draw_circle(Vector2(0, -radius - 6.0), 2.5, Color(1.0, 0.8, 0.2))
 	elif state == State.ROUTING:
 		draw_circle(Vector2(0, -radius - 6.0), 2.5, Color(1, 1, 1))
+
+
+## The line round his picture, and round his heavy gun or mortar when that stands apart from him.
+func _place_outline(off: Vector2, angle: float, scl: Vector2) -> void:
+	var col := TroopOutline.color_for(self)
+	outline.place(body_sprite_name(), sprite_rect(body_sprite(), prone_sprite()), col, off, angle, scl)
+	if gun_outline == null:
+		return
+	if heavy and setup_t > 0.0:
+		gun_outline.place("hwgun_" + gunner_kind(), gun_rect(), col, off, angle)
+	elif mortar and mortar_set >= 0.5 and sprite_tex("mortar_tube") != null:
+		gun_outline.place("mortar_tube", sprite_rect(sprite_tex("mortar_tube")), col, off, angle)
+	else:
+		gun_outline.visible = false
+
+
+## Where a set-up heavy gun's image is drawn.
+func gun_rect() -> Rect2:
+	return Rect2(Vector2(-2.3 * radius + deploy_gap(), -1.45 * radius), sprite_tex("hwgun_" + gunner_kind()).diffuse_texture.get_size() / SPRITE_PX)
 
 
 ## A Legion soldier from above: a long greatcoat with its skirts behind him, webbing and

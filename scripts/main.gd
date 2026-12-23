@@ -146,6 +146,7 @@ func _ready() -> void:
 		elif a.begins_with("--shot-zoom="):
 			shot_zoom = float(a.trim_prefix("--shot-zoom="))
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	TroopOutline.load_option()
 	previous_stage = Settings.last_stage()
 	Settings.stage("starting (%s)" % Settings.summary())
 	touch_mode = "--touch" in args or DisplayServer.is_touchscreen_available() \
@@ -178,6 +179,8 @@ func _ready() -> void:
 			_perf_blast()
 		if "--test-orders" in args:
 			_test_orders()
+		if "--test-outlines" in args:
+			_test_outlines()
 		if "--test-carrier" in args:
 			_test_carrier()
 		if "--test-follow" in args:
@@ -255,6 +258,39 @@ func _test_orders() -> void:
 	print("facing at end of route: squad faces %s, %d of %d men looking that way" % [sq.facing.snapped(Vector2(0.01, 0.01)), looking, sq.alive().size()])
 	sq.set_final_facing(Vector2(-1, 0))
 	print("facing with no route: squad now faces %s" % sq.facing)
+
+
+## Test aid: turns the troop outlines on and off with the O key and the Options switch, and counts
+## the outlines showing by colour (`wrong`: not the colour that man should have, or a dead man's).
+func _test_outlines() -> void:
+	var count := func(what: String) -> void:
+		await get_tree().create_timer(0.5).timeout
+		var n := {"white": 0, "green": 0, "red": 0, "wrong": 0}
+		for s in soldiers:
+			if s.outline == null or not s.outline.is_visible_in_tree():
+				continue
+			var c: Color = s.outline.color
+			var want := "red" if s.team != player_team else ("green" if s.squad.selected else "white")
+			var got: String = {TroopOutline.OWN: "white", TroopOutline.SELECTED: "green", TroopOutline.ENEMY: "red"}[c]
+			n[want if got == want and s.is_alive() else "wrong"] += 1
+		print("outlines %s: %s (saved: %s, button lit: %s)" % [what, n, Settings.saved("outlines", "never"), hud.touch_buttons["Outlines"].button_pressed])
+	await count.call("at the start")
+	for k in 3:
+		var e := InputEventKey.new()
+		e.keycode = KEY_O
+		e.pressed = true
+		Input.parse_input_event(e)
+		await count.call("after O")
+		if k == 0:
+			select_squad(_player_squads().filter(func(q): return q.members.any(func(m): return m.visible))[1], false)
+			await count.call("with a squad selected")
+	hud.touch_buttons["Outlines"].button_pressed = false
+	await count.call("after the bar's button")
+	hud.show_options()
+	var sw: CheckButton = hud.options_panel.find_children("*", "CheckButton", true, false).filter(func(c): return c.text.begins_with("Troop outlines"))[0]
+	sw.button_pressed = not sw.button_pressed
+	await count.call("after the Options switch")
+	get_tree().quit()
 
 
 ## Test aid: one tap on your carrier selects it; a double tap makes the selected infantry board.
@@ -484,6 +520,15 @@ func restart(same: bool) -> void:
 		Settings.next_watch = spectate
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+## Turns the outlines round troops on or off straight away, and remembers the choice.
+func set_outlines(on: bool) -> void:
+	TroopOutline.enabled = on
+	Settings.save_option("outlines", on)
+	hud.sync_touch("Outlines", on)
+	for s in soldiers:
+		s.queue_redraw()
 
 
 ## Test aid: select every squad and order them all across the map at once, a few times,
@@ -2636,6 +2681,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			cover_mode = not cover_mode
 			hud.sync_touch("Cover", cover_mode)
 			hud.show_cover_key(cover_mode)
+		elif k == KEY_O and started:
+			set_outlines(not TroopOutline.enabled)
 		elif k == KEY_T:
 			grenade_mode = not grenade_mode
 			hud.sync_touch("Grenade", grenade_mode)
@@ -3288,6 +3335,8 @@ func touch_button(key: String, on: bool) -> void:
 		"Cover":
 			cover_mode = on
 			hud.show_cover_key(on)
+		"Outlines":
+			set_outlines(on)
 		"Halt":
 			for sq in _player_squads():
 				if sq.selected:
