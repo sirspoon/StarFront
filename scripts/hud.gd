@@ -423,6 +423,9 @@ func set_squads_visible(on: bool) -> void:
 ## True if a screen position is over a panel or button, so a touch there
 ## isn't also taken as an order on the battlefield.
 func is_over_ui(pos: Vector2) -> bool:
+	for m in [battle_menu, options_panel, news_panel]:
+		if m != null and is_instance_valid(m):
+			return true  # an open menu covers the whole screen
 	for c in [top_panel, deploy_panel, watch_panel, squad_panel, unit_card, unit_card.popup if unit_card != null else null, help_panel, touch_bar.get_parent() if touch_bar else null,
 			menu_panel, end_panel]:
 		if c != null and is_instance_valid(c) and c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
@@ -580,11 +583,16 @@ func _refresh() -> void:
 					r.label.text += "  " + gr
 			r.button.modulate = Color(0.6, 1.0, 0.6) if sq.selected else Color.WHITE
 	_gun_buttons()
+	# the battle's own bars stay out of the way of the title screen's menus
+	var playing: bool = main.started or main.over
+	top_panel.visible = playing
+	bar_panel.visible = playing
+	log_panel.visible = playing and not messages.is_empty()
 	# the unit card replaces the list while a squad of ours is selected
 	var sel: Array = main.squads.filter(func(q): return q.team == main.player_team and q.selected and q.alive().size() > 0)
 	if sel.is_empty() or not main.started or main.over:
 		unit_card.visible = false
-		squad_panel.visible = squads_on
+		squad_panel.visible = squads_on and playing
 	else:
 		unit_card.show_squad(sel[0], sel.size() - 1)
 		unit_card.visible = true
@@ -603,6 +611,7 @@ func add_message(text: String) -> void:
 
 var battle_menu: PanelContainer = null
 var options_panel: PanelContainer = null
+var news_panel: PanelContainer = null
 var paused_before := false
 
 
@@ -665,42 +674,18 @@ func show_options() -> void:
 		return
 	options_panel = _centre_panel()
 	_dim_under(options_panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	options_panel.add_child(v)
-	var t := Label.new()
-	t.text = "OPTIONS"
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 22)
-	v.add_child(t)
-	var detail := OptionButton.new()
-	for d in [["Map detail: high (sharpest, slowest to prepare)", 2.0], ["Map detail: medium", 1.5], ["Map detail: low (quickest)", 1.0]]:
-		detail.add_item(d[0])
-		detail.set_item_metadata(detail.item_count - 1, d[1])
+	var v := _menu_column(options_panel, "OPTIONS")
+	var scroll := MenuScroll.new(v, 620, 6, main.touch_mode)
+	var list := scroll.rows
+	var row_h := 44.0 if main.touch_mode else 32.0
 	var cur := Settings.detail()
-	detail.select(0 if cur >= 2.0 else (1 if cur >= 1.5 else 2))
-	detail.focus_mode = Control.FOCUS_NONE
-	detail.custom_minimum_size = Vector2(420, 44 if main.touch_mode else 30)
-	v.add_child(detail)
-	var mtype := OptionButton.new()
-	for d in [["Battlefield: Old Town (homes, shops, parks)", "town"], ["Battlefield: Foundry District (warehouses, works, machinery)", "foundry"],
-			["Battlefield: either, at random", "random"]]:
-		mtype.add_item(d[0])
-		mtype.set_item_metadata(mtype.item_count - 1, d[1])
-	var curm := str(Settings.saved("map_type", "town"))
-	mtype.select(0 if curm == "town" else (1 if curm == "foundry" else 2))
-	mtype.focus_mode = Control.FOCUS_NONE
-	mtype.custom_minimum_size = Vector2(420, 44 if main.touch_mode else 30)
-	v.add_child(mtype)
-	var lightfx := OptionButton.new()
-	for d in [["Lighting effects: normal", 1.0], ["Lighting effects: strong", 1.6], ["Lighting effects: very strong (bright flashes, deep shadows)", 2.4]]:
-		lightfx.add_item(d[0])
-		lightfx.set_item_metadata(lightfx.item_count - 1, d[1])
+	var detail := _choice_row(list, "Map detail", [["Low", 1.0], ["Medium", 1.5], ["High", 2.0]],
+			2.0 if cur >= 2.0 else (1.5 if cur >= 1.5 else 1.0), row_h)
+	var mtype := _choice_row(list, "Battlefield", [["Old Town", "town"], ["Foundry", "foundry"], ["Random", "random"]],
+			str(Settings.saved("map_type", "town")), row_h)
 	var curl := Settings.light_boost()
-	lightfx.select(0 if curl < 1.3 else (1 if curl < 2.0 else 2))
-	lightfx.focus_mode = Control.FOCUS_NONE
-	lightfx.custom_minimum_size = Vector2(420, 44 if main.touch_mode else 30)
-	v.add_child(lightfx)
+	var lightfx := _choice_row(list, "Lighting effects", [["Normal", 1.0], ["Strong", 1.6], ["Very strong", 2.4]],
+			1.0 if curl < 1.3 else (1.6 if curl < 2.0 else 2.4), row_h)
 	var checks := {}
 	for o in [["trenches", "Trench lines dug across the battlefield", false],
 			["shadows", "Wall shadows from fires and explosions", not Settings.is_phone()],
@@ -713,9 +698,10 @@ func show_options() -> void:
 		c.text = o[1]
 		c.button_pressed = Settings.on(o[0], o[2])
 		c.focus_mode = Control.FOCUS_NONE
-		c.custom_minimum_size = Vector2(420, 44 if main.touch_mode else 28)
-		v.add_child(c)
+		c.custom_minimum_size = Vector2(0, row_h)
+		list.add_child(c)
 		checks[o[0]] = c
+	v.add_child(scroll)
 	var prev: String = main.previous_stage
 	if prev != "" and prev != "ran fine" and not prev.begins_with("menu up"):
 		var last := Label.new()  # where the last game got to, if it didn't finish: to track down crashes
@@ -726,25 +712,75 @@ func show_options() -> void:
 		last.add_theme_color_override("font_color", Color(0.6, 0.57, 0.5))
 		v.add_child(last)
 	var note := Label.new()
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.text = "Applying prepares the battlefield again" + (" and restarts this battle." if main.started else ".")
 	note.add_theme_font_size_override("font_size", 12)
 	v.add_child(note)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
 	_menu_button(row, "Apply", func():
-		Settings.save_option("detail", detail.get_item_metadata(detail.selected))
-		Settings.save_option("map_type", mtype.get_item_metadata(mtype.selected))
-		Settings.save_option("light_boost", lightfx.get_item_metadata(lightfx.selected))
+		Settings.save_option("detail", detail.get_pressed_button().get_meta("value"))
+		Settings.save_option("map_type", mtype.get_pressed_button().get_meta("value"))
+		Settings.save_option("light_boost", lightfx.get_pressed_button().get_meta("value"))
 		for k in checks:
 			Settings.save_option(k, checks[k].button_pressed)
 		if main.started:
 			main.restart(true)
 		else:
 			main.get_tree().reload_current_scene())
-	_menu_button(row, "Cancel", func():
-		options_panel.queue_free()
-		options_panel = null)
+	_menu_button(row, "Cancel", close_top_menu)
+
+
+## A menu's column: its title, then whatever is added.
+func _menu_column(panel: PanelContainer, title: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	var t := Label.new()
+	t.text = title
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_color_override("font_color", Color(0.85, 0.7, 0.4))
+	v.add_child(t)
+	return v
+
+
+## An option with a few choices: its name, then a button for each, the chosen one lit.
+## The chosen button's "value" is the setting.
+func _choice_row(list: Container, text: String, choices: Array, current, height: float) -> ButtonGroup:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	list.add_child(row)
+	var l := Label.new()
+	l.text = "  " + text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	var group := ButtonGroup.new()
+	for c in choices:
+		var b := Button.new()
+		b.text = c[0]
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(124, height)
+		b.set_meta("value", c[1])
+		row.add_child(b)
+		b.button_pressed = c[1] == current
+	if group.get_pressed_button() == null:
+		row.get_child(1).button_pressed = true
+	return group
+
+
+## Closes the menu opened over the others (Options, What's new). False if there was none.
+func close_top_menu() -> bool:
+	for p in [news_panel, options_panel]:
+		if p != null and is_instance_valid(p) and not p.is_queued_for_deletion():
+			p.queue_free()
+			return true
+	return false
 
 
 var cover_key: Label = null
@@ -887,14 +923,31 @@ func _shot_whats_new() -> void:
 
 
 func _show_whats_new() -> void:
-	var d := AcceptDialog.new()
-	d.title = "What's new"
-	d.dialog_text = WhatsNew.TEXT
-	d.ok_button_text = "Close"
-	root.add_child(d)
-	d.popup_centered()
-	d.confirmed.connect(d.queue_free)
-	d.canceled.connect(d.queue_free)
+	if news_panel != null and is_instance_valid(news_panel):
+		return
+	news_panel = _centre_panel()
+	_dim_under(news_panel)
+	var v := _menu_column(news_panel, "WHAT'S NEW")
+	var scroll := MenuScroll.new(v, 800, 7, main.touch_mode)
+	for line in WhatsNew.TEXT.replace("\n   ", " ").split("\n", false):
+		var l := Label.new()
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if line.begins_with("- "):
+			l.text = line.trim_prefix("- ")
+			var row := HBoxContainer.new()
+			var dot := Label.new()
+			dot.text = "•"
+			dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(dot)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(l)
+			scroll.rows.add_child(row)
+		else:
+			l.text = line
+			l.add_theme_color_override("font_color", Color(0.85, 0.7, 0.4))
+			scroll.rows.add_child(l)
+	v.add_child(scroll)
+	_menu_button(v, "Close", close_top_menu).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func _map_ready() -> bool:
@@ -912,6 +965,7 @@ func show_army(key: String) -> void:
 	var saved = Settings.saved("army_" + key, [])
 	army = saved.duplicate() if saved is Array and not saved.is_empty() else GameData.default_army(key)
 	army_panel = _centre_panel()
+	_dim_under(army_panel)
 	# the preview of the last unit tapped: across the top on a PC, beside the list on a phone
 	# (whose screen is wide and short)
 	var outer: BoxContainer = HBoxContainer.new() if main.touch_mode else VBoxContainer.new()
@@ -938,14 +992,8 @@ func show_army(key: String) -> void:
 	if not main.touch_mode:
 		preview_box.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.add_child(preview_box)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(560 if main.touch_mode else 660, 330 if main.touch_mode else 300)
-	v.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	var scroll := MenuScroll.new(v, 560 if main.touch_mode else 660, 4, main.touch_mode)
+	var list := scroll.rows
 	var rows := []
 	var start := Button.new()
 	var refresh := func():
@@ -1016,6 +1064,7 @@ func show_army(key: String) -> void:
 			army.append(id)
 			refresh.call())
 		rows.append({"u": u, "count": count, "minus": minus, "plus": plus})
+	v.add_child(scroll)
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1130,10 +1179,8 @@ func _unit_box_input(e: InputEvent, scroll: ScrollContainer, key: String, u: Dic
 			_list_pressed = false
 	elif e is InputEventMouseMotion and _list_pressed and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		_list_drag += absf(e.relative.y)
-		if _list_drag >= 10.0:
+		if _list_drag >= 10.0 and not DisplayServer.is_touchscreen_available():  # (with a touch screen the list does it)
 			scroll.scroll_vertical -= int(round(e.relative.y))
-	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		scroll.scroll_vertical += 40 * (1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 
 
 func _unit_box_style(chosen: bool, hover := false) -> StyleBoxFlat:
