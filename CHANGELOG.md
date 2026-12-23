@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.30 (2026-12-23)
+## v1.32 (2026-12-23)
 - The Sworn's orbital bombardment follows the path you draw with your finger or the mouse, bends and all, instead of a
   straight line between its two ends. The rods land evenly spaced along it, and the molten ground is one scar bent the same way,
   which burns men and is avoided only where it really lies. It reaches as far as before (380), measured along the path.
