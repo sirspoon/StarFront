@@ -707,6 +707,7 @@ func show_options() -> void:
 			["normals", "Raised, lit surfaces (normal maps)", true],
 			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
+			["insignias", "Unit insignias when zoomed out", true],
 			["sound", "Sound", true],
 			["perfhud", "Performance readout (frame times, for testing)", false]]:
 		var c := CheckButton.new()

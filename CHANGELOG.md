@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.23 (2026-12-23)
+- Zoomed out, each unit's men or vehicles are replaced by one insignia that stays the same size on
+  screen: a cut-cornered plate for the Legion, a pointed chapel window for the Sworn, with a mark for the
+  kind of unit. White rim yours, green selected, red the enemy; a bar for how much is left (yours only), a
+  yellow dot when pinned or shaken, white when running. Small dots show where the men are. Insignias
+  can be clicked, tapped and boxed like the units, and move apart rather than cover each other.
+  A switch in Options ("Unit insignias when zoomed out") turns them off.
+- Much less to draw with the whole map in view: about 210 draw calls instead of 750 early in a battle.
+- Test aids: `--test-insignias`, `--insignias=0`.
+
 ## v1.22 (2026-12-09)
 - Faster drawing, the same look. Roofs were thousands of small shapes, each its own draw call (about
   3,600 of the 4,300 draw calls with the whole town in view); each roof is now painted once into an

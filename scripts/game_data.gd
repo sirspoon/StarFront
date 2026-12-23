@@ -2,7 +2,7 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.22"
+const VERSION := "1.23"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
@@ -317,5 +317,15 @@ static func army_defs(faction: String, ids: Array) -> Array:
 			out.append(by[i])
 	return out
 
+
+## The mark on a unit's insignia when the map is zoomed out (see Insignias), by the kind of soldier
+## or vehicle. A squad shows the mark most of its men have; leaders aren't listed, so they don't count.
+const MARKS := {
+	"conscript": "line", "gunner": "stubber", "lancer": "lance", "raider": "assault", "raider_sgt": "assault",
+	"hw_gunner": "heavy", "hw_loader": "heavy", "mortar_gunner": "mortar", "mortar_loader": "mortar", "mortar_sgt": "mortar",
+	"brother": "line", "cannoneer": "stubber", "breacher": "lance", "oathblade": "assault", "blade_champion": "assault",
+	"hw_gunner_s": "heavy", "hw_loader_s": "heavy", "pyre_warden": "flame", "bastion": "bastion",
+	"drudge": "carrier", "pilgrim": "carrier", "vigil": "tank", "verdict": "tank", "outrider": "buggy",
+}
 
 const NUMERALS := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
