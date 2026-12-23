@@ -1,5 +1,5 @@
 // The heat in a molten scar, added over its crust. The picture (sprites/molten_heat.png, made by
-// tools/make_molten.py) says where the cracks are and how hot each spot was struck; each quad's
+// tools/make_molten.py) says where the cracks are and how hot each spot was struck; each strip's
 // colour carries its own numbers: r = heat (1 just struck, 0 cold), g and b = where on the strip it
 // starts and how much it covers, a = the white flash as the newest rod lands (at the far end).
 // For the first few seconds it's still liquid: the melt creeps along the scar and bubbles.

@@ -2,7 +2,7 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.31"
+const VERSION := "1.32"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
@@ -39,6 +39,11 @@ const WEAPONS := {
 	# the Outriders' turret gun: a rapid-firing mass-reactive stubber
 	"mass_stubber": {"name": "Mass stubber", "range": 420.0, "cooldown": 2.2, "burst": 6, "gap": 0.08,
 		"acc": 0.2, "ap": 0.35, "dmg": 2, "pen": 3, "vdmg": 1, "supp": 11.0, "tracer": Color(0.6, 0.85, 1.0), "width": 2.0},
+	# the tanks' sponson guns, one on each flank: short-ranged, against infantry
+	"sponson_stubber": {"name": "Twin stubber", "range": 340.0, "cooldown": 2.4, "burst": 8, "gap": 0.08,
+		"acc": 0.32, "ap": 0.15, "dmg": 1, "pen": 1, "supp": 8.0, "tracer": Color(1.0, 0.85, 0.45), "width": 1.2},
+	"sponson_mass": {"name": "Sponson mass stubber", "range": 340.0, "cooldown": 2.6, "burst": 6, "gap": 0.09,
+		"acc": 0.23, "ap": 0.35, "dmg": 2, "pen": 1, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.9},
 	"siege_cannon": {"name": "Siege cannon", "range": 620.0, "cooldown": 5.0, "burst": 1, "gap": 0.0,
 		"acc": 0.5, "ap": 0.6, "dmg": 3, "pen": 9, "vdmg": 6, "blast": 42.0, "wall": 80.0, "supp": 40.0,
 		"tracer": Color(1.0, 0.9, 0.6), "width": 3.5},
@@ -83,7 +88,7 @@ const THROW_RANGE := 150.0
 const GRENADES := {
 	"he": {"name": "Frag grenade", "blast": 20.0, "dmg": 1, "ap": 0.2, "pen": 2, "vdmg": 1, "supp": 30.0, "wall": 12.0},
 	"ap": {"name": "Tank-breaker charge", "blast": 7.0, "dmg": 3, "ap": 0.85, "pen": 9, "vdmg": 4, "supp": 15.0, "wall": 40.0},
-	"smoke": {"name": "Smoke grenade", "r": 42.0, "duration": 28.0},
+	"smoke": {"name": "Smoke grenade", "r": 38.0, "burn": 17.0, "duration": 28.0},
 }
 
 ## "heavy": true marks a heavy weapon gunner: it must be set up (next to cover or a window,
@@ -99,6 +104,18 @@ const LETHALITY := 0.3  # (flames, which burn everyone they catch, do this share
 ## All shooting's chance to hit is scaled by this (lower = slower, longer battles; misses still
 ## frighten men, so fire still pins them down).
 const ACCURACY := 0.3
+## Fire from close up. It starts to tell inside CLOSE_RANGE (map units; 16 to a cell) and is at its full
+## strength within CLOSE_FULL of that. A tank or carrier, firing down, starts from further
+## off (main.fires_down; a buggy counts as a man on foot).
+const CLOSE_RANGE := 130.0
+const CLOSE_RANGE_VEHICLE := 240.0
+const CLOSE_FULL := 0.3
+const CLOSE_PRONE := 1.15        # hit chance on a man lying down, for a man right on top of him (from afar: 0.7)
+const CLOSE_PRONE_WOUND := 1.25  # ...and how much more often such a hit wounds
+const CLOSE_VEHICLE_PRONE := 1.0 # ...for a tank or carrier: lying down is no help, but no worse than standing
+const CLOSE_VEHICLE_HIT := 1.5   # a tank or carrier's guns against men out of cover, right on top of them
+const CLOSE_VEHICLE_WOUND := 2.0 # ...and how much more often its hits, bursts and beam wound them
+const CLOSE_COVER := 0.4         # cover this good takes away that advantage (less takes part of it)
 ## Likewise for blows in close combat that would wound: the rest are fended off by kit or armour.
 const MELEE_LETHALITY := 0.3
 
@@ -168,24 +185,31 @@ const SOLDIERS := {
 
 ## armour = [front, side, rear]. Carriers hold a squad; one starts the battle inside.
 ## Weapons marked turret turn with the turret; the others can fire all round.
+## "sponson": 1 / -1 is a gun on the right / left flank, which only covers its own side
+## (Vehicle.SPONSON_MID, SPONSON_ARC); "pic" is its picture (sprites/vgun_<pic>.png).
 const VEHICLES := {
 	"drudge": {"name": "Drudge Carrier", "role": "carrier", "hp": 9, "armour": [6, 5, 4], "speed": 56.0, "launcher": true,
 		"turn": 1.6, "length": 50.0, "width": 30.0, "capacity": 8,
 		"weapons": [{"weapon": "heavy_stubber", "mount": Vector2(10, -7)}]},
 	"vigil": {"name": "Vigil Tank", "role": "tank", "hp": 14, "armour": [9, 7, 5], "speed": 36.0,
 		"turn": 1.0, "length": 62.0, "width": 38.0, "capacity": 0,
-		"weapons": [{"weapon": "lumen_lance", "alt": "lumen_pulse", "turret": true}, {"weapon": "heavy_stubber", "mount": Vector2(22, 9)}]},
+		"weapons": [{"weapon": "lumen_lance", "alt": "lumen_pulse", "turret": true}, {"weapon": "heavy_stubber", "mount": Vector2(22, 9)},
+			{"weapon": "sponson_stubber", "mount": Vector2(4, 17.4), "sponson": 1, "pic": "twin"},
+			{"weapon": "sponson_stubber", "mount": Vector2(4, -17.4), "sponson": -1, "pic": "twin"}]},
 	"pilgrim": {"name": "Pilgrim Carrier", "role": "carrier", "hp": 9, "armour": [6, 5, 4], "speed": 50.0, "launcher": true,
 		"turn": 1.5, "length": 52.0, "width": 32.0, "capacity": 6,
 		"weapons": [{"weapon": "rotor_cannon", "mount": Vector2(8, 0)}]},
 	# a fast, lightly armoured recon buggy: four wheels, a roll cage, a turret stubber; they come
-	# as a squad of three (an Outrider Squadron)
+	# as a squad of three (an Outrider Squadron). "wheels": it steers like a car, and this is its tightest
+	# turning circle (radius, map units), instead of a tracked vehicle's "turn" (radians a second)
 	"outrider": {"name": "Outrider", "role": "buggy", "hp": 6, "armour": [5, 4, 4], "speed": 82.0, "strength": 2,
-		"turn": 2.6, "length": 34.0, "width": 22.0, "capacity": 0,
+		"wheels": 32.0, "length": 34.0, "width": 22.0, "capacity": 0,
 		"weapons": [{"weapon": "mass_stubber", "turret": true}]},
 	"verdict": {"name": "Verdict Tank", "role": "tank", "hp": 14, "armour": [9, 8, 6], "speed": 32.0,
 		"turn": 0.9, "length": 64.0, "width": 40.0, "capacity": 0,
-		"weapons": [{"weapon": "fusion_cannon", "alt": "fusion_cannon_he", "turret": true}, {"weapon": "rotor_cannon", "mount": Vector2(18, -13)}]},
+		"weapons": [{"weapon": "fusion_cannon", "alt": "fusion_cannon_he", "turret": true}, {"weapon": "rotor_cannon", "mount": Vector2(18, -13)},
+			{"weapon": "sponson_mass", "mount": Vector2(-3, 19), "sponson": 1, "pic": "mass"},
+			{"weapon": "sponson_mass", "mount": Vector2(-3, -19), "sponson": -1, "pic": "mass"}]},
 }
 
 const FACTIONS := {

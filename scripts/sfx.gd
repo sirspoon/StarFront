@@ -8,7 +8,7 @@ const VARIANTS := {
 	"explosion_big": 3, "explosion_small": 3, "cannon": 2, "fusion": 2, "fusion_small": 2,
 	"laser": 4, "stubber": 2, "carbine": 3, "rotor": 2, "ricochet": 4, "ricochet_bullet": 4, "clang": 2,
 	"collapse": 2, "lance": 2, "engine_rev": 2,
-	"smg": 2, "pistol": 2, "melee_blade": 3, "melee_blunt": 3, "melee_power": 3, "smoke": 2, "heavy_laser": 2, "heavy_mass": 2, "flamer": 2, "hail": 2, "beam": 2,
+	"smg": 2, "pistol": 2, "melee_blade": 3, "melee_parry": 4, "melee_blunt": 3, "melee_power": 3, "smoke": 2, "heavy_laser": 2, "heavy_mass": 2, "flamer": 2, "hail": 2, "beam": 2,
 	"sworn_move": 6, "sworn_attack": 6, "sworn_death": 6,
 	"legion_move": 8, "legion_attack": 10, "legion_pinned": 6, "legion_rout": 6, "legion_hurt": 12, "legion_death": 18, "legion_vmove": 6, "legion_vattack": 6,
 }
@@ -16,7 +16,7 @@ const VOLUME := {  # dB, to balance them against each other
 	"explosion_big": 2.0, "explosion_small": -2.0, "cannon": 1.0, "fusion": 0.0, "fusion_small": -4.0,
 	"laser": -9.0, "stubber": -5.0, "carbine": -4.0, "rotor": -3.0, "ricochet": -13.0, "ricochet_bullet": -12.0, "clang": -7.0,
 	"collapse": -1.0, "lance": -5.0, "engine_rev": -6.0,
-	"smg": -7.0, "pistol": -5.0, "melee_blade": -6.0, "melee_blunt": -5.0, "melee_power": -5.0, "smoke": -8.0, "heavy_laser": -6.0, "heavy_mass": -3.0, "flamer": -3.0, "hail": -4.0, "beam": -2.0,
+	"smg": -7.0, "pistol": -5.0, "melee_blade": -5.0, "melee_parry": -7.0, "melee_blunt": -5.0, "melee_power": -5.0, "smoke": -8.0, "heavy_laser": -6.0, "heavy_mass": -3.0, "flamer": -3.0, "hail": -4.0, "beam": -2.0,
 	"sworn_move": -2.0, "sworn_attack": -1.0, "sworn_death": -3.0,
 	"legion_move": -3.0, "legion_attack": -2.0, "legion_pinned": -2.0, "legion_rout": -2.0, "legion_hurt": -6.0, "legion_death": -4.0, "legion_vmove": -3.0, "legion_vattack": -3.0,
 }
@@ -26,7 +26,7 @@ const WEAPON_SOUND := {
 	"rotor_cannon": "rotor", "lance_launcher": "lance", "fusion_carbine": "fusion_small",
 	"siege_cannon": "cannon", "fusion_cannon": "fusion",
 	"ripper_smg": "smg", "mass_pistol": "pistol", "heavy_lumen": "heavy_laser", "heavy_mass_gun": "heavy_mass",
-	"pyre_projector": "flamer", "hail_cannon": "hail", "lumen_lance": "beam", "lumen_pulse": "heavy_laser", "fusion_cannon_he": "cannon",
+	"pyre_projector": "flamer", "hail_cannon": "hail", "lumen_lance": "beam", "lumen_pulse": "heavy_laser", "sponson_stubber": "stubber", "sponson_mass": "carbine", "fusion_cannon_he": "cannon",
 }
 ## Energy weapons: their glancing shots whine electrically; everything else is a bullet.
 const ENERGY := ["lumen_pulse", "lumen_rifle", "fusion_carbine", "fusion_cannon", "heavy_lumen"]

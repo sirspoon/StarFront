@@ -14,8 +14,7 @@ var log_label: RichTextLabel
 var log_panel: PanelContainer
 var help_panel: PanelContainer
 var menu_panel: PanelContainer
-var end_panel: PanelContainer
-var end_label: Label
+var end_panel: BattleSummary
 var messages: Array[String] = []
 var last_status := {}
 var refresh_timer := 0.0
@@ -113,6 +112,7 @@ func setup(m: Node) -> void:
 			+ "Right click a wall (tank / lance team): shell it\n" \
 			+ "R assault   G get down   H halt   U unload\n" \
 			+ "V gun setting: beam / pulse, AP / HE, carrier HE / smoke\n" \
+			+ "   Tanks choose their own; V overrides it for one target\n" \
 			+ "C cover view: green low cover, blue windows,\n" \
 			+ "   white standing walls, yellow rubble, red wire\n" \
 			+ "O outlines: yours white, selected green, enemy red\n" \
@@ -130,6 +130,8 @@ func setup(m: Node) -> void:
 			+ "Raiders and Oathblades charge enemies who come\n" \
 			+ "   close (not while Down). Up close, blades win,\n" \
 			+ "   and anyone pinned or lying Down is easy meat.\n" \
+			+ "Trenches stop most fire from across them, little along\n" \
+			+ "   them; beware anyone close behind you.\n" \
 			+ "Heavy Gun Teams set up when stopped by cover or a\n" \
 			+ "   window, or when Down: then they're far more accurate.\n" \
 			+ "Bushes hide men who keep still; hedges block sight;\n" \
@@ -224,12 +226,12 @@ var bar_icons := {}
 var last_sel_sig := ""
 var bar_gap: Control
 const HINTS := {"Pace": "R/G", "Target": "F", "Support": "Q", "Halt": "H", "Unload": "U", "Gun": "V", "Grenade": "T", "Cover": "C", "Outlines": "O", "Pause": "Space", "Menu": "Esc"}
-const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (faster, charge into close combat, but fire less and easier to hit); or lying down (much harder to hit, crawl when moving)",
-		"Gun": "Switch the gun setting: a tank's main gun (beam / pulse, AP / HE), or the round a carrier's launchers fire (HE / smoke)",
+const TIPS := {"Pace": "Pace (tap to change): crouched and walking; running (faster, charge into close combat, but fire less and easier to hit); or lying down (much harder to hit except from close up, crawl when moving; in a trench they crouch instead)",
+		"Gun": "Switch the gun setting. A tank's main gun (beam / pulse, AP / HE) changes by itself to suit the target; your choice lasts until it moves on to another. Also the round a carrier's launchers fire (HE / smoke)",
 		"Grenade": "Then tap a spot: infantry throw frags at men, tank-breakers at armour, smoke on open ground; carriers fire a salvo of the loaded round",
 		"Target": "Then tap a spot: the mortars shell it (no sight needed). Halt or a move order ends the mission",
 		"Unload": "Passengers get out", "Face": "Then drag: which way the squad faces", "Halt": "Stop and forget orders",
-		"Support": "Call in support from above: press, then draw a line on the map. Hits everyone on the line",
+		"Support": "Call in support from above: press, then draw a line on the map (the bombardment follows its bends). Hits everyone on the line",
 		"Cover": "Show where the cover is (and how high the ground is, on hilly maps)", "Outlines": "Outlines round troops: yours white, selected green, enemies in sight red", "Squads": "Show the squad list", "Pause": "Pause (orders still work)", "Menu": "Restart, options, controls"}
 
 
@@ -426,11 +428,13 @@ func set_squads_visible(on: bool) -> void:
 ## True if a screen position is over a panel or button, so a touch there
 ## isn't also taken as an order on the battlefield.
 func is_over_ui(pos: Vector2) -> bool:
+	if end_panel != null and is_instance_valid(end_panel) and end_panel.visible:
+		return true
 	for m in [battle_menu, options_panel, news_panel]:
 		if m != null and is_instance_valid(m):
 			return true  # an open menu covers the whole screen
 	for c in [top_panel, deploy_panel, watch_panel, squad_panel, unit_card, unit_card.popup if unit_card != null else null, help_panel, touch_bar.get_parent() if touch_bar else null,
-			menu_panel, end_panel]:
+			menu_panel, end_panel.back if end_panel != null else null]:
 		if c != null and is_instance_valid(c) and c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
 			return true
 	return false
@@ -627,6 +631,7 @@ func _dim_under(panel: Control) -> void:
 	root.add_child(dim)
 	root.move_child(dim, panel.get_index())
 	panel.tree_exiting.connect(dim.queue_free)
+	panel.visibility_changed.connect(func(): dim.visible = panel.visible)
 
 
 func _menu_button(v: Container, text: String, action: Callable) -> Button:
@@ -1345,21 +1350,12 @@ func _update_loading() -> void:
 		main.start_battle(pending_faction, pending_watch)
 
 
-func show_end(text: String) -> void:
-	end_panel = _centre_panel()
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	end_panel.add_child(v)
-	end_label = Label.new()
-	end_label.text = text
-	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_label.add_theme_font_size_override("font_size", 22)
-	v.add_child(end_label)
-	var b := Button.new()
-	b.text = "Fight again"
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(func(): main.get_tree().reload_current_scene())
-	v.add_child(b)
+## The battle's over: how it went, and what each unit did.
+func show_end(head: String, reason: String) -> void:
+	end_panel = BattleSummary.new()
+	root.add_child(end_panel)
+	_dim_under(end_panel)
+	end_panel.setup(main, head, reason)
 
 
 ## While the menu is up, note every couple of seconds that the game is still alive,
@@ -1409,7 +1405,8 @@ func _update_perf_readout(dt: float) -> void:
 		"drawing men %.1f ms (%d redraws a second)" % [(main.draw_hud_us - perf_draw0) / n / 1000.0, int((main.draw_hud_n - perf_redraw0) / perf_t)],
 		"engine process %.1f ms   draw calls %d   triangles %dk" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)],
-		"lights %d   sun shadows %d   ground marks %d   men %d" % [main.light_fx.active.size(), shadows,
+		"lights %d + %d fires   smoke puffs %d   sun shadows %d   ground marks %d   men %d" % [main.light_fx.active.size(),
+				main.fire_lights.size() + main.burning.size(), main.smoke.puffs.size(), shadows,
 				main.decals.small.size() + main.decals.tracks.size() + main.decals.marks.size(), main.soldiers.size()],
 	]
 	perf_label.text = "\n".join(lines)

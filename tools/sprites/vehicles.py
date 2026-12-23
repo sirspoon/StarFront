@@ -8,6 +8,7 @@ stand up off the deck to throw shade on what's below them.
 
 Units, axes and heights are bake.py's (x forward, y to its right, z up). What a builder should
 show is set on the model: m.roll (how far the tracks or wheels have turned, map units), m.wreck,
+m.steered (leave out the front wheels: they have a picture of their own, <kind>_wheel, that the game turns),
 and m.hurt (the picture battle damage is cut from: a skirt plate gone amidships and the track or
 wheel gone at the back, on both sides).
 """
@@ -329,6 +330,8 @@ def vigil_hull(m):
     # the hull stubber's armoured blister (the gun is a picture of its own: it traverses)
     m.shell((14.0, 9.0 - 0.6, 12.6), (25.2, 9.0, 11.2), (3.6, 3.4), (3.4, 2.8), "paint_hi", p=3, ends=4)
     m.frustum((22.0, 9.0, 12.8), (22.0, 9.0, 14.6), 2.9, 2.4, "edge")
+    for s in (-1, 1):
+        vigil_sponson(m, s)
     # the sunburst, spare links, a tow cable looped across the nose
     with slope(m, 0.8, a, b, 0.42):
         m.cyl((0, 0, -0.3), (0, 0, 0.45), 4.0, "bronze")
@@ -346,12 +349,25 @@ def vigil_hull(m):
     if m.wreck or m.hurt:
         return
     # stowage on the fenders
-    for k in range(3):
-        jerrycan(m, -8.8 + k * 3.8, 13.9, 11.2)
-    crate(m, 4.2, 11.0, -15.4, -12.4, 11.0, 14.0)
-    tarp(m, (-10.8, -14.0, 13.2), (1.6, -14.0, 13.2), 1.7)
-    m.capsule((4.0, 14.6, 12.4), (12.5, 14.6, 12.4), 0.4, "rifle_wood")  # a shovel
-    m.shell((12.0, 14.6, 12.4), (16.0, 14.6, 12.2), (1.2, 0.4), (0.9, 0.3), "edge", p=2)
+    for k in range(2):
+        jerrycan(m, -10.4 + k * 3.8, 13.9, 11.2)
+    crate(m, 12.6, 18.0, -15.2, -12.4, 11.0, 13.6)
+    tarp(m, (-12.6, -14.0, 13.2), (-4.6, -14.0, 13.2), 1.7)
+
+
+def vigil_sponson(m, s):
+    """A cast barbette bolted on over the track, for a twin stubber (a picture of its own: it traverses)."""
+    x, y = 4.0, s * 17.4
+    tier(m, x - 7.4, x + 7.4, 3.2, 9.6, x - 6.4, x + 6.4, 2.6, 12.2, "paint_lo")  # the bracket it stands on
+    with m.group((x, y, 0)):
+        m.shell((-6.8, 0, 12.0), (6.4, 0, 11.8), (4.9, 3.6), (4.4, 3.2), "edge", p=3, ends=4)
+        m.shell((-6.4, 0, 12.7), (6.0, 0, 12.5), (4.5, 3.6), (4.0, 3.2), "paint_hi", p=3, ends=4)
+        m.frustum((0, 0, 14.8), (0, 0, 16.4), 4.1, 3.5, "edge")
+        for k in range(8):
+            q = (k + 0.5) * math.tau / 8
+            m.ellipsoid((3.75 * math.cos(q), 3.75 * math.sin(q), 15.8), (0.4, 0.4, 0.4), "bolt")
+        if m.wreck:
+            m.cyl((0, 0, 16.3), (0, 0, 16.5), 2.6, "void")
 
 
 def vigil_turret(m):
@@ -631,7 +647,7 @@ def pilgrim_hull(m):
 
 def verdict_hull(m):
     """The Verdict Tank: broad and low, heavy lames over the tracks, a stepped deck, the bone prow, a
-    radiator and exhaust stacks behind, and a sponson for the rotor cannon."""
+    radiator and exhaust stacks behind, a sponson for the rotor cannon and one on each flank for a mass stubber."""
     L, W, h = 64.0, 40.0, 10.0
     tracks(m, L, W, h)
     m.box((-29.5, -11.0, 2.5), (21.0, 10.4, 9.0), "under", chamfer=1.0)
@@ -659,6 +675,21 @@ def verdict_hull(m):
     for k in range(10):
         q = (k + 0.5) * math.tau / 10
         m.ellipsoid((18.0 + 4.5 * math.cos(q), -13.0 + 4.5 * math.sin(q), 18.5), (0.4, 0.4, 0.4), "bronze")
+    for s in (-1, 1):
+        verdict_sponson(m, s)
+
+
+def verdict_sponson(m, s):
+    """A rounded shrine of plate standing out of the skirts, for a mass stubber (a picture of its own)."""
+    with m.group((-3.0, s * 19.0, 0)):
+        m.shell((-7.6, 0, 13.0), (7.2, 0, 12.8), (5.4, 4.6), (4.7, 4.2), "edge", p=3, ends=4)
+        m.shell((-7.2, 0, 13.8), (6.8, 0, 13.6), (5.0, 4.5), (4.3, 4.1), "paint", p=3, ends=4)
+        m.frustum((0, 0, 16.6), (0, 0, 18.8), 4.5, 3.9, "edge")
+        for k in range(8):
+            q = (k + 0.5) * math.tau / 8
+            m.ellipsoid((4.1 * math.cos(q), 4.1 * math.sin(q), 18.3), (0.4, 0.4, 0.4), "bronze")
+        if m.wreck:
+            m.cyl((0, 0, 18.7), (0, 0, 18.9), 2.8, "void")
 
 
 def verdict_turret(m):
@@ -717,15 +748,35 @@ def verdict_turret(m):
         m.ellipsoid((-13.6, y, 21.3), (0.45, 0.45, 0.7), "glow")
 
 
+TYRE = 5.3                   # the Outrider's wheels: radius, and how far out they stand
+AXLE, AXLE_Y = 10.2, 10.0
+
+
+def outrider_wheel(m, x=0.0, y=0.0):
+    """One fat lugged tyre on its hub. The front ones have a picture of their own (they steer)."""
+    r = TYRE
+    lugs = 17
+    for a, b, ra, rb in ((-3.0, -1.9, r - 1.6, r - 0.5), (-1.9, 1.9, r - 0.5, r - 0.5), (1.9, 3.0, r - 0.5, r - 1.6)):
+        m.frustum((x, y + a, r), (x, y + b, r), ra, rb, "carcass", sides=18)
+    for k in range(lugs):
+        for row in (-1, 1):
+            ang = 360.0 * (k + (0.25 if row > 0 else -0.25)) / lugs + math.degrees(m.roll / r)
+            if abs((ang + 180) % 360 - 180) > 115:
+                continue
+            with m.group((x, y, r), ry=ang):
+                with m.group((0, row * 1.55, r - 0.45), rz=row * 16, rx=-row * 9):
+                    m.box((-0.62, -1.35, -0.4), (0.62, 1.35, 0.75), "lug", chamfer=0.25)
+    m.cyl((x, y - 3.2, r), (x, y + 3.2, r), 2.2, "edge")
+
+
 def outrider_hull(m):
     """The Outrider: a stripped-down buggy. Fat lugged tyres on wishbones and springs, a rounded cowl,
     side pods, the driver sunk in the cab, the engine bare behind under a tall roll cage."""
     L, W = 34.0, 22.0
-    r = 5.3
-    lugs = 17
+    r = TYRE
     for sx in (-1, 1):
         for sy in (-1, 1):
-            x, y = sx * 10.2, sy * 10.0
+            x, y = sx * AXLE, sy * AXLE_Y
             for dx in (-1.8, 1.8):  # the wishbone and spring
                 m.capsule((x + dx, sy * 4.6, 6.0), (x, sy * 8.4, 5.4), 0.55, "edge")
             m.capsule((x, sy * 5.0, 9.2), (x, sy * 7.8, 6.4), 0.8, "bronze")
@@ -733,17 +784,9 @@ def outrider_hull(m):
                 m.cyl((x, y - sy * 2.6, r), (x, y - sy * 0.4, r), 2.3, "edge")  # the bare hub
                 m.cyl((x, y - sy * 0.4, r), (x, y + sy * 0.5, r), 1.1, "under")
                 continue
-            for a, b, ra, rb in ((-3.0, -1.9, r - 1.6, r - 0.5), (-1.9, 1.9, r - 0.5, r - 0.5), (1.9, 3.0, r - 0.5, r - 1.6)):
-                m.frustum((x, y + a, r), (x, y + b, r), ra, rb, "carcass", sides=18)
-            for k in range(lugs):
-                for row in (-1, 1):
-                    ang = 360.0 * (k + (0.25 if row > 0 else -0.25)) / lugs + math.degrees(m.roll / r)
-                    if abs((ang + 180) % 360 - 180) > 115:
-                        continue
-                    with m.group((x, y, r), ry=ang):
-                        with m.group((0, row * 1.55, r - 0.45), rz=row * 16, rx=-row * 9):
-                            m.box((-0.62, -1.35, -0.4), (0.62, 1.35, 0.75), "lug", chamfer=0.25)
-            m.cyl((x, y - sy * 0.5, r), (x, y + sy * 3.2, r), 2.2, "edge")
+            if sx > 0 and m.steered:
+                continue  # drawn on its own, so that it can steer
+            outrider_wheel(m, x, y)
     # the frame, the side pods, the cowl over the nose
     m.box((-15.5, -4.6, 3.0), (13.0, 4.6, 6.4), "under", chamfer=0.6)
     for s in (-1, 1):
@@ -869,21 +912,50 @@ def rotor(m):
         m.cyl((x, 0, z), (x + 0.9, 0, z), 2.35, "edge")
 
 
+def twin(m):
+    """The Legion's sponson gun: two short stubbers side by side behind a shield, aiming along +x."""
+    z = 22.0
+    m.ellipsoid((-0.4, 0, z - 0.8), (2.9, 3.1, 2.2), "edge")
+    m.box((-3.8, -2.3, z - 0.8), (1.6, 2.3, z + 1.3), "gunmetal", chamfer=0.6)
+    m.convex([(x, y, h) for x, y, h in ((1.4, -3.9, z - 1.4), (1.4, 3.9, z - 1.4), (2.4, -3.9, z - 1.4), (2.4, 3.9, z - 1.4),
+                                        (0.6, -3.3, z + 2.6), (0.6, 3.3, z + 2.6), (1.5, -3.3, z + 2.6), (1.5, 3.3, z + 2.6))], "paint_hi")
+    for s in (-1, 1):
+        y = s * 1.45
+        m.cyl((2.2, y, z + 0.3), (7.2, y, z + 0.3), 1.05, "edge")
+        m.cyl((7.0, y, z + 0.3), (9.0, y, z + 0.3), 0.6, "under")
+        m.cyl((8.6, y, z + 0.3), (10.0, y, z + 0.3), 0.95, "edge")
+        m.box((-2.6, y - 0.4, z + 1.2), (0.4, y + 0.4, z + 1.9), "belt_brass", chamfer=0.2)
+
+
+def mass(m):
+    """The Sworn's sponson gun: a stubby mass stubber in a hooded housing, aiming along +x."""
+    z = 24.0
+    m.shell((-4.2, 0, z - 0.6), (3.8, 0, z - 0.6), (3.5, 3.0), (2.8, 2.5), "edge", p=3, ends=4)
+    m.shell((-3.9, 0, z), (3.4, 0, z), (3.2, 3.1), (2.5, 2.5), "paint_hi", p=3, ends=4)
+    m.capsule((-2.8, 0, z + 3.0), (2.2, 0, z + 2.5), 0.5, "bronze")
+    m.box((3.0, -1.9, z - 1.4), (8.4, 1.9, z + 1.5), "gunmetal", chamfer=0.7)
+    for k in range(3):
+        m.box((4.2 + k * 1.3, -1.3, z + 1.3), (4.8 + k * 1.3, 1.3, z + 1.75), "void")
+    m.cyl((8.2, 0, z), (10.2, 0, z), 1.15, "gun_steel")
+    m.cyl((9.8, 0, z), (11.4, 0, z), 1.7, "edge")
+
+
 # ---------------------------------------------------------------- what there is
 
 # faction, size, hull and turret builders, and the rectangles (x0, y0, x1, y1) each picture is
 # drawn over. These match Vehicle.SPRITES in the game.
 VEHICLES = {
     "vigil": {"faction": "legion", "L": 62.0, "W": 38.0, "hull": vigil_hull, "turret": vigil_turret,
-              "hull_rect": (-34.0, -21.0, 34.0, 21.0), "turret_rect": (-20.0, -17.0, 50.0, 17.0)},
+              "hull_rect": (-34.0, -23.0, 34.0, 23.0), "turret_rect": (-20.0, -17.0, 50.0, 17.0)},
     "drudge": {"faction": "legion", "L": 50.0, "W": 30.0, "hull": drudge_hull, "hull_rect": (-28.0, -19.0, 30.0, 19.0)},
     "pilgrim": {"faction": "sworn", "L": 52.0, "W": 32.0, "hull": pilgrim_hull, "hull_rect": (-29.0, -18.0, 31.0, 18.0)},
     "verdict": {"faction": "sworn", "L": 64.0, "W": 40.0, "hull": verdict_hull, "turret": verdict_turret,
-                "hull_rect": (-35.0, -22.0, 37.0, 22.0), "turret_rect": (-18.0, -17.0, 50.0, 17.0)},
+                "hull_rect": (-35.0, -25.0, 37.0, 25.0), "turret_rect": (-18.0, -17.0, 50.0, 17.0)},
     "outrider": {"faction": "sworn", "L": 34.0, "W": 22.0, "hull": outrider_hull, "turret": outrider_turret,
+                 "wheel": outrider_wheel, "wheel_rect": (-7.0, -5.0, 7.0, 5.0),
                  "pitch": math.tau * 5.3 / 17, "hull_rect": (-19.0, -14.0, 20.0, 14.0), "turret_rect": (-9.0, -8.0, 17.0, 8.0)},
 }
 
 # The hulls' own guns, drawn over GUN_RECT round the mount (Vehicle.GUN_RECT in the game).
-GUNS = {"stubber": ("legion", stubber), "rotor": ("sworn", rotor)}
+GUNS = {"stubber": ("legion", stubber), "rotor": ("sworn", rotor), "twin": ("legion", twin), "mass": ("sworn", mass)}
 GUN_RECT = (-6.0, -5.0, 18.0, 5.0)

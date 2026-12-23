@@ -19,8 +19,8 @@ var mortars: Mortars
 var target_mode := false  # the Target button: the next tap gives the mortars a fire mission
 var support: Support
 var support_mode := false  # the Support button: the next drag draws the strike's line
-var support_drag := false  # drawing it now (from support_a to the pointer)
-var support_a := Vector2.ZERO
+var support_drag := false  # drawing it now
+var support_track := PackedVector2Array()  # where the mouse or finger has been since it was pressed
 var grenade_mode := false
 var cover_mode := false   # the Cover view (C): colours the ground by the cover it gives
 var cover_view: CoverView  # the next click / tap picks where to throw grenades
@@ -37,7 +37,7 @@ var heavy_set_time := [0.0, 0.0]  # ...and of those, set up
 var light_fx: LightFX
 var sfx: Sfx
 var fire_sound_at := {}  # shooter+weapon -> time its burst sound last started
-var smokes: Array = []  # lingering smoke emitters [node, time left]
+var smoke: Smoke  # all the smoke and dust, and the wind that carries it
 var decals: Node2D
 var units_layer: Node2D
 var overlay: Node2D
@@ -47,7 +47,7 @@ var hud: HUD
 var soldiers: Array[Soldier] = []
 var squads: Array[Squad] = []
 var ais: Array[AICommander] = []
-var fire_lights: Array = []  # [PointLight2D, base energy, phase]
+var fire_lights: Array = []  # [PointLight2D, base energy, phase, seconds left (INF: burns for good), of how many, flames]
 
 var player_team := 0
 var factions := ["legion", "sworn"]
@@ -59,6 +59,7 @@ var objective_owner := -1
 var hold_streak := 0.0
 var started := false
 var over := false
+var record := BattleRecord.new()  # what each unit has done, for the summary at the end
 var paused := false
 var autotest := false
 var dragging := false
@@ -122,6 +123,7 @@ var last_wall_down = null
 var flank_shots := [0, 0]
 var high_shots := [0, 0]   # shots fired from well above the target (hilly maps)
 var ai_spread := [[0.0, 0], [0.0, 0]]  # test aid: the computer's north-south spread (sum, samples)
+var no_close := "--no-close" in OS.get_cmdline_user_args()  # test aid: fire from close up does no more harm than from afar
 var no_flank := "--no-flank" in OS.get_cmdline_user_args()  # test aid: flanking off
 var crossfire_time := [0.0, 0.0]
 var blows := [0, 0]          # close-combat blows struck by each side
@@ -177,8 +179,13 @@ func _ready() -> void:
 		_web_mass.call_deferred()
 	if autotest:
 		battle_length = 1800.0  # test battles still end
+		for a in args:
+			if a.begins_with("--end-at="):
+				battle_length = float(a.trim_prefix("--end-at="))
 		print("StarFront autotest, seed %d" % seed_value)
 		start_battle("sworn" if "--side=sworn" in args else "legion")
+		if "--shot-end" in args:
+			RenderingServer.render_loop_enabled = false  # nothing to see until it's over: much quicker
 		if "--demo-damage" in args:
 			_demo_damage()
 		if "--perf-blast" in args:
@@ -201,24 +208,40 @@ func _ready() -> void:
 			_perf_support()
 		if "--test-molten" in args:
 			_test_molten()
+		if "--test-strike-path" in args:
+			_test_strike_path()
+		if "--test-trench" in args:
+			_test_trench()
 		if "--test-mortar" in args:
 			_test_mortar()
 		if "--test-pace" in args:
 			_test_pace()
 		if "--test-insignias" in args:
 			_test_insignias()
+		if "--test-tankgun" in args:
+			_test_tankgun()
 		if "--test-grenades" in args:
 			_test_grenades()
 		if "--demo-flame" in args:
 			_demo_flame()
 		if "--test-burn" in args:
 			_test_burn()
+		if "--test-close" in args:
+			_test_close()
 		if "--demo-molten" in args:
 			_demo_molten()
 		if "--demo-crawl" in args:
 			_demo_crawl()
 		if "--demo-swords" in args:
 			_demo_swords()
+		if "--test-sponsons" in args:
+			SponsonTest.run(self)
+		if "--test-wheels" in args:
+			WheelsTest.run(self)
+		if "--demo-wheels" in args:
+			WheelsTest.demo(self)
+		if "--demo-smoke" in args:
+			_demo_smoke.call_deferred()
 		if "--demo-burn" in args:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
@@ -236,6 +259,66 @@ func _ready() -> void:
 				sq.set_prone(true)
 	else:
 		hud.show_menu()
+
+
+## Test aid: puts a squad in the Down stance into the longest straight stretch of trench, prints the
+## cover a man there gets from each side (and from behind), then pins half of them and checks nobody
+## lies down. It prints where (for --shot-at), and quits unless a screenshot was asked for.
+func _test_trench() -> void:
+	var run: Array[Vector2i] = []
+	for x in range(20, BattleMap.W - 20):  # not under the edge of the picture
+		var here: Array[Vector2i] = []
+		for y in range(12, BattleMap.H - 12):
+			var c := Vector2i(x, y)
+			if map.get_t(c) == BattleMap.T.TRENCH:
+				here.append(c)
+				if here.size() > run.size():
+					run = here.duplicate()
+			else:
+				here.clear()
+	if run.size() < 4:
+		print("trench: no straight stretch on this map")
+		return
+	ais.clear()
+	var foe: Soldier = null
+	for s in soldiers:
+		if s.team != player_team:
+			foe = s if foe == null and not s.is_vehicle else foe
+			s.position = Vector2(BattleMap.W * BattleMap.CELL - 20.0, 20.0 + s.get_index() % 40 * 16.0)  # out of the way
+			s.halt()
+	var sq: Squad = _player_squads().filter(func(q): return q.vehicle() == null and q.carrier() == null and q.members.size() >= 5)[0]
+	var at := map.center_of(run[run.size() / 2])
+	for i in sq.members.size():
+		sq.members[i].halt()
+		sq.members[i].position = map.center_of(run[i % run.size()])
+	sq.set_prone(true)
+	print("trench: at %d,%d" % [at.x, at.y])
+	var m: Soldier = sq.members[0]
+	m.position = at
+	await get_tree().process_frame
+	m.position = at
+	m.in_trench = true
+	m.facing = 0.0
+	for t in [["across, in front", Vector2(200, 0)], ["across, behind, far", Vector2(-300, 0)], ["across, behind, close", Vector2(-50, 0)],
+			["along the trench, far", Vector2(0, -300)], ["in the trench beside him", Vector2(0, 28)], ["at 45 degrees", Vector2(140, 140)]]:
+		var from: Vector2 = at + t[1]
+		var rear := m.trench_rear(from)
+		print("trench: %-26s cover %.2f, from behind %.2f, so %.2f" % [t[0], map.cover_vs(at, from), rear, map.cover_vs(at, from) * (1.0 - 0.5 * rear)])
+	for i in sq.members.size():
+		if i % 2 == 0:
+			sq.members[i].suppression = 100.0
+	var t0 := time
+	var checks := 0
+	var flat := 0
+	while time - t0 < 6.0:
+		await get_tree().process_frame
+		for s in sq.members:
+			if s.is_alive() and map.get_t(map.cell_of(s.position)) == BattleMap.T.TRENCH:
+				checks += 1
+				flat += 1 if s.posture == "prone" else 0
+	print("trench: lying down in it %d of %d times looked" % [flat, checks])
+	if not "--shot=" in " ".join(OS.get_cmdline_user_args()):
+		get_tree().quit()
 
 
 ## Test aid: exercise the line and picked-soldier orders without the computer
@@ -374,7 +457,7 @@ func _test_support() -> void:
 	support.wait[player_team] = 0.0
 	var e: Soldier = nearest_seen_enemy(player_team, map.objective_rect.get_center())
 	var c: Vector2 = e.position if e != null else map.objective_rect.get_center()
-	print("support test: %s" % support.call_strike(player_team, c - Vector2(0, 150), c + Vector2(0, 150)))
+	print("support test: %s" % support.call_strike(player_team, [c - Vector2(0, 150), c + Vector2(0, 150)]))
 	support_test_at = c
 
 
@@ -406,7 +489,8 @@ func _test_molten() -> void:
 			if blocked < fewest:
 				fewest = blocked
 				at = Vector2(x, y)
-	var scar := {"a": at - Vector2(0, 90), "dir": Vector2.DOWN, "len": 180.0, "t": 0.0, "from": 0.0, "scale": 1.0}
+	var scar := Support.new_scar(StrikePath.new([at - Vector2(0, 90), at + Vector2(0, 90)]))
+	scar.len = 180.0
 	for k in 2:
 		var i := 0
 		for m in walkers[k].members:
@@ -538,6 +622,106 @@ func _test_insignias() -> void:
 	camera.zoom = Vector2(1.2, 1.2)
 	await get_tree().create_timer(1.0).timeout
 	print("  zoomed in: %d of %d living men drawn, %d insignias left" % [live.filter(func(x): return x.modulate.a == 1.0).size(), live.size(), insignias._at.size()])
+	get_tree().quit()
+
+
+## Test aid: the player's tank changing its main gun by itself, and the Gun button's override.
+## Everyone else is taken out of the way; enemies are stood in front of it one lot at a time.
+func _test_tankgun() -> void:
+	ais.clear()
+	_test_specials = true  # (side 0 by the player's rules)
+	battle_length = 0.0
+	await get_tree().create_timer(0.5).timeout
+	var tank: Vehicle = null
+	var foe: Vehicle = null
+	var foot: Array = []
+	for sq in squads:
+		var v = sq.vehicle()
+		if sq.team == player_team and v != null and v.role == "tank" and tank == null:
+			tank = v
+		elif sq.team != player_team and v != null and v.role == "tank" and foe == null:
+			foe = v
+		elif sq.team != player_team and v == null and sq.carrier() == null and not sq.has_mortars() and foot.size() < 2:
+			foot.append(sq)
+	var away := Vector2(BattleMap.W * BattleMap.CELL - 60.0, 60.0)
+	for s in soldiers:
+		if s != tank:
+			s.position = away if s.team != player_team else Vector2(60.0, away.y)  # (each side out of the other's reach)
+		if s == tank or s == foe or s.squad in foot:
+			s.max_hp = 100000.0  # nobody dies while this is checked
+			s.hp = s.max_hp
+		else:
+			s.state = Soldier.State.DEAD
+	start_counts = [0, 0]  # (so the battle doesn't end)
+	var at: String = (tank.slots[0].modes[0] if int(tank.slots[0].modes[0].pen) >= int(tank.slots[0].modes[1].pen) else tank.slots[0].modes[1]).mode
+	var c := tank.position
+	for y in range(100, BattleMap.H * BattleMap.CELL - 100, 32):  # a spot with a clear view ahead
+		var p := Vector2(tank.position.x, y)
+		if [-60, 0, 60].all(func(o): return map.los_clear(p, p + Vector2(260, o)) and map.walkable(map.cell_of(p + Vector2(260, o)))):
+			c = p
+			break
+	tank.position = c
+	var checks := [0, 0]
+	var show := func(what: String, want_at: bool) -> void:
+		var ok: bool = (tank.gun_mode() == at) == want_at
+		checks[0 if ok else 1] += 1
+		print("tank gun: %s -> %s, picked by player %s  %s" % [what, tank.gun_mode(), tank._gun_picked, "ok" if ok else "WRONG"])
+	var place := func(units: Array, offset: Vector2) -> void:
+		for i in units.size():
+			units[i].position = c + offset + Vector2(0, i * 9.0 - 20.0)
+	var hold := func(secs: float) -> void:
+		var until := time + secs
+		while time < until:
+			await get_tree().process_frame
+			for s in soldiers:  # (nor runs)
+				s.morale = 100.0
+				s.seen_by[player_team] = true  # (nor drops out of sight behind the grass)
+				if s != tank and not s.path.is_empty():
+					s.path.clear()
+			tank.shaken = 0.0
+	place.call(foot[0].members, Vector2(260, -50))
+	await hold.call(4.0)
+	show.call("infantry in front", false)
+	place.call([foe], Vector2(260, 60))
+	await hold.call(12.0)
+	show.call("a tank turns up", true)
+	foe.position = away
+	await hold.call(18.0)
+	show.call("the tank's gone", false)
+	tank.switch_gun()
+	await hold.call(6.0)  # (long enough to engage the first squad with it)
+	place.call(foot[1].members, Vector2(260, 50))
+	await hold.call(16.0)
+	show.call("button pressed, still on the same squad, another squad near", true)
+	place.call(foot[0].members, away - c)
+	await hold.call(16.0)
+	show.call("that squad's gone, on to the other", false)
+	place.call([foe], Vector2(260, -50))
+	await hold.call(12.0)
+	tank.switch_gun()
+	await hold.call(1.0)
+	show.call("a tank again, button pressed", false)
+	tank.squad.focus = foe
+	await hold.call(12.0)
+	show.call("then told to shoot the tank", true)
+	tank.squad.focus = foot[1].members.filter(func(m): return tank._can_hit(m, tank.slots[0].weapon, tank.position))[0]
+	await hold.call(12.0)
+	show.call("told to shoot a man, tank still there", false)
+	tank.squad.focus = null
+	foe.position = away
+	await hold.call(18.0)
+	show.call("infantry only again", false)
+	var wall := map.cell_of(c)
+	for x in range(-25, 26):
+		for y in range(-25, 26):
+			var n := map.cell_of(c) + Vector2i(x, y)
+			if map.get_t(n) == BattleMap.T.WALL and (wall == map.cell_of(c) or (n - map.cell_of(c)).length() < (wall - map.cell_of(c)).length()):
+				wall = n
+	print("  wall at %s, can breach: %s" % [wall, tank.squad.can_breach()])
+	tank.squad.fire_point = map.center_of(wall)
+	await hold.call(1.5)
+	show.call("told to shell a wall", tank.faction == "legion")  # (the beam, or HE)
+	print("tank gun test: %d right, %d wrong" % checks)
 	get_tree().quit()
 
 
@@ -762,6 +946,8 @@ func _gallery_vehicles() -> void:
 			v.turret_angle = [0.0, -0.5, 0.4][row]
 			for sl in v.slots:
 				sl.angle = [0.0, 0.5, 0.0][row]
+				if row == 1:
+					sl.aim = 1.5 * sl.sponson
 			if row == 1:
 				v.plate_off = 1.0
 				v.track_off = -1.0
@@ -775,6 +961,23 @@ func _gallery_vehicles() -> void:
 
 
 ## Test aid: set alight everything that will burn near --shot-at (or the map centre).
+## Test aid: a wall of smoke grenades landing beside a fire a second in (--shot-at=x,y), to look at
+## the smoke lit and drifting.
+func _demo_smoke() -> void:
+	var at := Vector2(1290, 700)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	add_fire(at + Vector2(-70, 40))
+	while time < 1.0:
+		camera.position = at  # (for filming it with --write-movie)
+		camera.zoom = Vector2(shot_zoom, shot_zoom)
+		await get_tree().process_frame
+	for k in 6:
+		grenades._burst({"kind": "smoke", "to": at + Vector2(0, (k - 2.5) * 25.0), "thrower": null})
+
+
 func _demo_burn() -> void:
 	var at := Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5
 	for a in OS.get_cmdline_user_args():
@@ -910,7 +1113,93 @@ func _demo_molten() -> void:
 	hud.visible = not "--shot-nohud" in OS.get_cmdline_user_args()
 	camera.position = at  # (watched from the start, for --write-movie)
 	camera.zoom = Vector2(shot_zoom, shot_zoom)
-	support._drop_rods({"team": 1, "kind": "orbital", "a": at - Vector2(150, 0), "b": at + Vector2(150, 0)})
+	var track := PackedVector2Array([at - Vector2(150, 0), at + Vector2(150, 0)])
+	if "--demo-bend" in OS.get_cmdline_user_args():
+		track = _bent_track(at)
+	support._drop_rods({"team": 1, "kind": "orbital", "path": StrikePath.from_track(track, Support.KINDS.orbital.max_len, true)})
+
+
+## Test aid: an S with a tight turn in it, about 370 long, as a finger might draw it.
+func _bent_track(at: Vector2) -> PackedVector2Array:
+	var track := PackedVector2Array()
+	for i in 41:
+		var f := i / 40.0
+		track.append(at + Vector2(lerpf(-130.0, 130.0, f), -80.0 * sin(f * TAU)) + Vector2(2.0 * sin(i * 2.3), 2.0 * cos(i * 1.7)))
+	return track
+
+
+## Test aid (--test-strike-path, with --autotest, under xvfb): draws the strike's track with real mouse and then real touch
+## events, bent for both sides' support, and prints whether the strike follows it.
+func _test_strike_path() -> void:
+	Input.use_accumulated_input = false
+	support.ai_think = INF  # (nor does the computer call any)
+	camera.zoom = Vector2.ONE
+	camera.position = map.objective_rect.get_center()
+	await get_tree().create_timer(1.0).timeout
+	for touch in [false, true]:
+		for how in ["orbital", "gunship", "straight", "tap", "pinch"]:
+			touch_mode = touch
+			support.kind[player_team] = "gunship" if how == "gunship" else "orbital"
+			support.left[player_team] = 1
+			support.wait[player_team] = 0.0
+			support.strikes.clear()
+			support_mode = true
+			var want := _bent_track(camera.position)
+			if how == "straight":
+				want = PackedVector2Array([want[0], want[0].lerp(want[-1], 0.5) + Vector2(0, 3), want[-1]])
+			elif how == "tap":
+				want = PackedVector2Array([want[0]])
+			var to_screen := get_viewport().get_screen_transform() * get_viewport().get_canvas_transform()
+			for i in want.size():
+				var spot := to_screen * want[i]
+				if i == 0:
+					Input.parse_input_event(_press_event(touch, spot, true))
+				else:
+					var m: InputEvent = InputEventScreenDrag.new() if touch else InputEventMouseMotion.new()
+					m.position = spot
+					Input.parse_input_event(m)
+				await get_tree().process_frame
+			if how == "pinch":  # a second finger down: scrolls the map instead
+				if touch:
+					Input.parse_input_event(_press_event(true, Vector2(300, 300), true, 1))
+					await get_tree().process_frame
+					print("strike path test: touch, second finger: drawing=%s, strikes %d" % [support_drag, support.strikes.size()])
+					Input.parse_input_event(_press_event(true, Vector2(300, 300), false, 1))
+				Input.parse_input_event(_press_event(touch, to_screen * want[-1], false))
+				await get_tree().process_frame
+				if touch:
+					print("strike path test: ...after both lifted: strikes %d, still armed=%s" % [support.strikes.size(), support_mode])
+				continue
+			var shown: StrikePath = support.path_for(player_team, support_track)
+			Input.parse_input_event(_press_event(touch, to_screen * want[-1], false))
+			await get_tree().process_frame
+			if support.strikes.is_empty():
+				print("strike path test: %s, %s: NO STRIKE" % ["touch" if touch else "mouse", how])
+				continue
+			var path: StrikePath = support.strikes[0].path
+			var off := 0.0
+			for p in path.points:
+				var d := INF
+				for i in range(1, want.size()):
+					d = minf(d, Geometry2D.get_closest_point_to_segment(p, want[i - 1], want[i]).distance_to(p))
+				off = maxf(off, d if d < INF else 0.0)
+			print("strike path test: %s, %s: %d points, %.0f long, at most %.1f from the drawn track, as previewed=%s" % [
+					"touch" if touch else "mouse", how, path.points.size(), path.length, off, shown.points == path.points])
+	get_tree().quit()
+
+
+func _press_event(touch: bool, spot: Vector2, down: bool, finger := 0) -> InputEvent:
+	if touch:
+		var t := InputEventScreenTouch.new()
+		t.index = finger
+		t.position = spot
+		t.pressed = down
+		return t
+	var m := InputEventMouseButton.new()
+	m.button_index = MOUSE_BUTTON_LEFT
+	m.position = spot
+	m.pressed = down
+	return m
 
 
 ## Test aid: a flame jet every second at --shot-at (or the map centre), to look at the drawing.
@@ -923,6 +1212,62 @@ func _demo_flame() -> void:
 	while true:
 		effects.flame(at - Vector2(55, 0), at + Vector2(60, 0), 0.35)
 		await get_tree().create_timer(1.0).timeout
+
+
+## Test aid (--test-close, with --autotest): a tank and a rifleman of each side fire at a man of the other
+## side in the open, standing and lying down, from several distances; prints the hits and wounds per 1000 shots.
+func _test_close() -> void:
+	for s in soldiers:
+		s.cooldown = 9999.0
+		s.melee_cd = 9999.0
+	for sq in squads:
+		sq.no_ai = true
+	support.left = [0, 0]
+	await get_tree().process_frame
+	set_process(false)
+	set_physics_process(false)
+	var at := Vector2.ZERO  # somewhere with open ground for a long way to the east
+	for y in range(4, BattleMap.H - 4):
+		for x in range(4, BattleMap.W - 30):
+			if at == Vector2.ZERO and range(-1, 23).all(func(k): return map.get_t(Vector2i(x + k, y)) == BattleMap.T.OPEN):
+				at = map.center_of(Vector2i(x, y))
+	print("close test: at %s" % at)
+	for kinds in [["vigil", "brother"], ["verdict", "conscript"], ["conscript", "brother"], ["brother", "conscript"]]:
+		var a: Soldier = null
+		var b: Soldier = null
+		for s in soldiers:
+			if s.kind == kinds[0] and a == null:
+				a = s
+			elif s.kind == kinds[1] and b == null and s.state != Soldier.State.EMBARKED:
+				b = s
+		var guns: Array = [a.weapon]
+		if a.is_vehicle:
+			guns = []
+			for v in GameData.VEHICLES[a.kind].weapons:
+				guns.append(GameData.WEAPONS[v.get("alt", v.weapon)])
+		var from := a.position
+		var home := b.position
+		b.position = at
+		for w in guns:
+			for pose in ["stand", "prone"]:
+				var line := ""
+				for d in [40.0, 80.0, 120.0, 160.0, 240.0, 340.0]:
+					if d > float(w.range):
+						continue
+					a.position = at + Vector2(d, 0)
+					var h0: int = hits[a.team]
+					var wounds := 0.0
+					for k in 4000:
+						b.posture = pose
+						b.hp = 100.0
+						a.suppression = 0.0
+						resolve_shot(a, b, w, a.position)
+						wounds += 100.0 - b.hp
+					line += "  %d: %d/%d" % [d, (hits[a.team] - h0) / 4, wounds / 4.0]
+				print("close test: %s, %s at a %s (%s)%s" % [a.kind, w.name, b.kind, pose, line])
+		a.position = from
+		b.position = home
+	get_tree().quit()
 
 
 ## Test aid (--test-burn, with --autotest): nobody fights; one of each kind of soldier is set alight as
@@ -1144,7 +1489,7 @@ func _perf_support() -> void:
 				out.append("%s mean %.1f p95 %.1f max %.1f" % [["frame", "game", "draw", "copy", "calls", "lights"][k], sum / n, col[int(n * 0.95)], col[-1]])
 			var worst: Array = rows.map(func(r): return r[0])
 			print("PERF worst at frame %d of %d" % [worst.find(worst.max()), n])
-			print("PERF %s %s: %s; patches %d smokes %d" % [kd, part, " | ".join(out), map_view.patches_done, smokes.size()])
+			print("PERF %s %s: %s; patches %d smokes %d" % [kd, part, " | ".join(out), map_view.patches_done, smoke.puffs.size()])
 	get_tree().quit()
 
 
@@ -1210,6 +1555,9 @@ func _build_world(seed_value: int) -> void:
 	map_view.z_index = -10
 	add_child(map_view)
 	map_view.setup(map)
+	smoke = Smoke.new()
+	add_child(smoke)
+	smoke.setup(self, seed_value)
 	if map_view.enabled:
 		roofs = Roofs.new()
 		add_child(roofs)
@@ -1249,6 +1597,7 @@ func _build_world(seed_value: int) -> void:
 	add_child(cover_view)
 	cover_view.setup(self)
 	_add_fires()
+	smoke.warm_up()
 	light_fx = LightFX.new()
 	light_fx.z_index = 6
 	add_child(light_fx)
@@ -1311,7 +1660,8 @@ var _dot_tex: GradientTexture2D
 var _light_tex: GradientTexture2D
 
 
-func add_fire(p: Vector2) -> void:
+## A fire that burns for dur seconds, dying down over the last part, or for good.
+func add_fire(p: Vector2, dur := INF) -> void:
 	if _dot_tex == null:
 		_dot_tex = _soft_dot(64)
 	if _light_tex == null:
@@ -1330,9 +1680,8 @@ func add_fire(p: Vector2) -> void:
 	light.shadow_filter = Light2D.SHADOW_FILTER_PCF5
 	light.shadow_color = Color(0, 0, 0, minf(0.95, 0.7 + (Settings.light_boost() - 1.0) * 0.15))
 	add_child(light)
-	fire_lights.append([light, minf(1.6 * Settings.light_boost(), 4.0), randf() * TAU])
-
 	var fire := SimpleParticles.new()
+	fire_lights.append([light, minf(1.6 * Settings.light_boost(), 4.0), randf() * TAU, dur, dur, fire])
 	fire.texture = dot
 	fire.position = p
 	fire.amount = 40
@@ -1349,27 +1698,8 @@ func add_fire(p: Vector2) -> void:
 	fire.z_index = 4
 	add_child(fire)
 
-	var smoke := SimpleParticles.new()
-	smoke.texture = dot
-	smoke.position = p
-	smoke.amount = 50
-	smoke.lifetime = 5.0
-	smoke.preprocess = 5.0
-	smoke.emission_radius = 8.0
-	smoke.direction = Vector2(0.4, -1)
-	smoke.spread = 20.0
-	smoke.gravity = Vector2(10, -8)
-	smoke.velocity_min = 12.0
-	smoke.velocity_max = 22.0
-	smoke.scale_min = 0.5
-	smoke.scale_max = 0.9
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.3))
-	curve.add_point(Vector2(1, 1.6))
-	smoke.scale_curve = curve
-	smoke.color_ramp = _ramp([Color(0.15, 0.13, 0.12, 0.0), Color(0.15, 0.13, 0.12, 0.55), Color(0.3, 0.29, 0.28, 0)])
-	smoke.z_index = 5
-	add_child(smoke)
+	if dur == INF:
+		smoke.add("fire", p)  # (a burning vehicle has a thicker plume of its own)
 
 
 func _add_ash() -> void:
@@ -1379,14 +1709,14 @@ func _add_ash() -> void:
 	ash.lifetime = 9.0
 	ash.preprocess = 9.0
 	ash.emission_rect = Vector2(1100, 700)
-	ash.direction = Vector2(1, 0.6)
+	ash.direction = smoke.wind
 	ash.spread = 25.0
-	ash.gravity = Vector2(4, 6)
+	ash.gravity = smoke.wind * 0.6
 	ash.velocity_min = 6.0
 	ash.velocity_max = 18.0
 	ash.scale_min = 0.15
 	ash.scale_max = 0.35
-	ash.color = Color(0.85, 0.82, 0.78, 0.55)
+	ash.color = Color(0.66, 0.64, 0.62, 0.55)
 	ash.z_index = 7
 	camera.add_child(ash)
 
@@ -1599,16 +1929,22 @@ func _process(dt: float) -> void:
 	if tap_pending and Time.get_ticks_msec() - tap_time >= DOUBLE_TAP_MS and Engine.get_process_frames() - tap_frame > 10:
 		tap_pending = false
 		_deselect_all()
-	for sm in smokes.duplicate():
-		sm[1] -= dt
-		if sm[1] <= 0.0:
-			smokes.erase(sm)
-			var node: SimpleParticles = sm[0]
-			node.emitting = false
-			get_tree().create_timer(6.5).timeout.connect(node.queue_free)
-	for fl in fire_lights:
+	for i in range(fire_lights.size() - 1, -1, -1):
+		var fl: Array = fire_lights[i]
 		fl[2] += dt * 9.0
-		fl[0].energy = fl[1] + sin(fl[2]) * 0.12 + randf() * 0.12
+		var full := 1.0
+		if fl[3] != INF:
+			if not paused:
+				fl[3] -= dt
+			if fl[3] <= 0.0:  # burnt out
+				fl[0].queue_free()
+				fl[5].emitting = false
+				fl[5].free_when_done = true
+				fire_lights.remove_at(i)
+				continue
+			full = minf(1.0, fl[3] / (fl[4] * 0.6))
+			fl[5].amount = ceili(40.0 * full)
+		fl[0].energy = (fl[1] + sin(fl[2]) * 0.12 + randf() * 0.12) * full
 	if deploying:
 		_deploy_snap()
 	if (paused or deploying) and started:
@@ -1709,12 +2045,22 @@ func _process(dt: float) -> void:
 	_update_burning(dt)
 	_update_objective(dt)
 	_check_end()
-	if shot_path != "" and time >= shot_time and (not "--shot-melee" in OS.get_cmdline_user_args() or _melee_spot() != null) \
+	if shot_path != "" and time >= shot_time and not "--shot-end" in OS.get_cmdline_user_args() and (not "--shot-melee" in OS.get_cmdline_user_args() or _melee_spot() != null) \
 			and (not "--shot-heavy" in OS.get_cmdline_user_args() or _heavy_spot() != null) \
 			and (not "--shot-peek" in OS.get_cmdline_user_args() or _peek_spot() != null) \
 			and (not "--shot-beam" in OS.get_cmdline_user_args() or _beam_frames() > 6) \
-			and (not "--shot-flame" in OS.get_cmdline_user_args() or effects.flames.any(func(f): return f.t > 0.12)):
+			and (not "--shot-flame" in OS.get_cmdline_user_args() or effects.flames.any(func(f): return f.t > 0.12)) \
+			and (not "--shot-sponson" in OS.get_cmdline_user_args() or _sponson_spot() != Vector2.INF):
 		_take_shot()
+
+
+## Where a tank (of --shot-team, if given) is firing a sponson gun, or INF (test aid: --shot-sponson).
+func _sponson_spot() -> Vector2:
+	for s in soldiers:
+		if s.is_vehicle and s.is_alive() and not "--shot-team=%d" % (1 - s.team) in OS.get_cmdline_user_args() \
+				and s.slots.any(func(sl): return sl.sponson != 0 and sl.flash > 0.0):
+			return s.position
+	return Vector2.INF
 
 
 var beam_seen := 0
@@ -1817,6 +2163,8 @@ func _take_shot() -> void:
 		camera.position = _heavy_spot()
 	if "--shot-peek" in OS.get_cmdline_user_args():
 		camera.position = _peek_spot()
+	if "--shot-sponson" in OS.get_cmdline_user_args():
+		camera.position = _sponson_spot()
 	if "--shot-flame" in OS.get_cmdline_user_args():
 		var fl: Dictionary = effects.flames.filter(func(f): return f.t > 0.12)[0]
 		camera.position = (fl.from + fl.to) * 0.5
@@ -1917,7 +2265,7 @@ func _update_spotting() -> void:
 		var quiet := time - s.last_fire_time > 4.0
 		var hidden := not s.is_vehicle and map.cell_cover(map.cell_of(s.position)) > 0.2 and quiet and not s.moving
 		var sight := SIGHT_HIDDEN if hidden else SIGHT
-		if not s.is_vehicle and s.posture == "prone" and quiet:
+		if not s.is_vehicle and (s.posture == "prone" or (s.in_trench and (s.squad.prone or s.state == Soldier.State.PINNED))) and quiet:
 			sight = minf(sight, SIGHT_HIDDEN if map.cell_cover(map.cell_of(s.position)) > 0.0 else 380.0)
 		for team in 2:
 			if team == s.team:
@@ -1963,10 +2311,14 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 	_fire_sound(shooter, w, muzzle)
 	var d := shooter.position.distance_to(target.position)
 	var p: float = w.acc * lerpf(1.0, 0.45, clampf(d / w.range, 0.0, 1.0)) * GameData.ACCURACY
+	var cover := 0.0
+	var rear := 0.0  # caught from behind in a trench
 	if target.is_vehicle:
 		p = minf(0.95, p * 1.6)  # big target, and it can't hide in a crater
 	else:
-		p *= 1.0 - map.cover_vs(target.exposed_pos(), shooter.position)
+		rear = target.trench_rear(shooter.position)
+		cover = map.cover_vs(target.exposed_pos(), shooter.position) * (1.0 - 0.5 * rear)
+		p *= 1.0 - cover
 	if map.hilly:  # shooting down on them is easier, and up at them harder
 		var hg := map.high_ground(shooter.position, target.position)
 		p *= 1.0 + (0.25 if hg > 0.0 else 0.15) * hg
@@ -1978,8 +2330,8 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		p *= 0.3 if shooter.running else 0.5  # assaulting: firing on the run
 	if target.charging != null:
 		p *= 0.75  # closing fast: hard to track
-	elif shooter.posture == "prone" and shooter.state != Soldier.State.PINNED:
-		p *= 1.25  # lying flat, braced: a steadier aim
+	elif (shooter.posture == "prone" or (shooter.in_trench and shooter.squad.prone and not shooter.moving)) and shooter.state != Soldier.State.PINNED:
+		p *= 1.25  # lying flat, or resting on the lip of a trench: a steadier aim
 	if shooter.state == Soldier.State.PINNED:
 		p *= 0.5
 	if not shooter.is_vehicle and shooter.peek_t > 0.0:
@@ -1992,19 +2344,23 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 	var flank := 0.0
 	if not target.is_vehicle:
 		flank = target.squad.note_fire(shooter.position - target.position, time)
-		if map.cover_vs(target.exposed_pos(), shooter.position) >= 0.25 or target.data.get("steadfast", false) or no_flank:
+		if cover >= 0.25 or target.data.get("steadfast", false) or no_flank:
 			flank = 0.0
 		flank *= float(shooter.data.get("flank_bonus", 1.0)) if not shooter.is_vehicle else 1.0
 		p *= 1.0 + 0.25 * flank
 		if flank > 0.0:
 			flank_shots[shooter.team] += 1
 	if target.posture == "prone" and not target.is_vehicle:
-		p *= 0.7  # a man lying flat is a small target
+		# a man lying flat is a small target, but not to someone standing over him firing down
+		var over := closeness(shooter, target.position)
+		p *= lerpf(0.7, GameData.CLOSE_VEHICLE_PRONE if fires_down(shooter) else GameData.CLOSE_PRONE, over)
 		var tt := map.get_t(map.cell_of(target.position))
-		if tt == BattleMap.T.RUBBLE or tt == BattleMap.T.CRATER or tt == BattleMap.T.TRENCH:
-			p *= 0.7  # ...and flat in rubble, a crater or a trench, very hard to hit
+		if tt == BattleMap.T.RUBBLE or tt == BattleMap.T.CRATER:
+			p *= lerpf(0.7, 1.0, over)  # ...and flat in rubble or a crater, very hard to hit
 	elif target.posture == "crouch":
 		p *= 0.9
+	var close := close_vehicle(shooter, target)
+	p *= lerpf(1.0, GameData.CLOSE_VEHICLE_HIT, close)
 	var hit := randf() < p
 	if hit:
 		hits[shooter.team] += 1
@@ -2056,7 +2412,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 				if randf() < 0.4:
 					_ricochet(target.position, target.position - shooter.position, w)
 			target.morale -= 1.0
-		elif randf() > GameData.LETHALITY:
+		elif randf() > GameData.LETHALITY * close_wound(shooter, target, close):
 			# only a graze, or it tore through his kit: no wound, but a nasty fright
 			if show:
 				effects.puff(target.position, Color(0.5, 0.45, 0.38), 3.0)
@@ -2068,7 +2424,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 				effects.puff(target.position, Color(target.colors.blood), 5.0)
 			if target.max_hp == 1 or randf() < 0.5:
 				spray_blood(target, away, 0.7 + float(w.dmg) * 0.2)
-			target.take_hit(w.dmg, shooter)
+			target.take_hit(float(w.dmg) * (1.0 + 0.5 * rear), shooter)
 	else:
 		# the miss lands somewhere: off cover or a wall it may glance, in the open it scorches the ground
 		var t_end := map.get_t(map.cell_of(end))
@@ -2079,6 +2435,38 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 				_ricochet(end, end - muzzle, w)
 		if randf() < (0.5 if float(w.get("pen", 0)) >= 2.0 else 0.2):
 			decals.add_burn(end, 1.2 + float(w.get("pen", 0)) * 0.25)
+
+
+## True for tanks and carriers, whose guns stand high over men close by (a buggy's sits too low: it
+## counts as a man on foot for close-range fire).
+func fires_down(shooter: Soldier) -> bool:
+	return shooter.is_vehicle and (shooter as Vehicle).role != "buggy"
+
+
+## How close fire comes from, 0 (no effect) to 1 (right on top of him); see GameData.CLOSE_RANGE.
+func closeness(shooter: Soldier, at: Vector2) -> float:
+	if shooter == null or no_close:
+		return 0.0
+	var r: float = GameData.CLOSE_RANGE_VEHICLE if fires_down(shooter) else GameData.CLOSE_RANGE
+	return clampf((r - shooter.position.distance_to(at)) / (r * (1.0 - GameData.CLOSE_FULL)), 0.0, 1.0)
+
+
+## How far a tank or carrier's guns have a man at their mercy, 0 to 1: close to it and out of cover.
+func close_vehicle(shooter: Soldier, target: Soldier) -> float:
+	if shooter == null or not fires_down(shooter) or target.is_vehicle:
+		return 0.0
+	var near := closeness(shooter, target.position)
+	if near <= 0.0:
+		return 0.0
+	return near * (1.0 - clampf(map.cover_vs(target.exposed_pos(), shooter.position) / GameData.CLOSE_COVER, 0.0, 1.0))
+
+
+## How much more often a hit on this man wounds him for being fired at from close up.
+func close_wound(shooter: Soldier, target: Soldier, close: float) -> float:
+	var k := lerpf(1.0, GameData.CLOSE_VEHICLE_WOUND, close)
+	if target.posture == "prone" and not fires_down(shooter):
+		k *= lerpf(1.0, GameData.CLOSE_PRONE_WOUND, closeness(shooter, target.position))
+	return k
 
 
 ## The Legion tank's lumen lance: a sustained beam. beam_start when it opens up; beam_tick
@@ -2160,7 +2548,7 @@ func beam_tick(v: Vehicle, sl: Dictionary, dt: float) -> void:
 				s.add_suppression(6.0, time)  # the beam sweeping past
 			continue
 		s.add_suppression(float(w.supp) * 0.3 * maxf(dose, 0.6), time)
-		if randf() < 0.25 * dose * GameData.LETHALITY and randf() >= s.armor * (1.0 - float(w.ap)):
+		if randf() < 0.25 * dose * GameData.LETHALITY * lerpf(1.0, GameData.CLOSE_VEHICLE_WOUND, close_vehicle(v, s)) and randf() >= s.armor * (1.0 - float(w.ap)):
 			s.take_hit(float(w.dmg), v)
 	for k in 3:  # whatever burns at the far end catches
 		var c := map.cell_of(end + Vector2(randf_range(-10, 10), randf_range(-10, 10)))
@@ -2285,16 +2673,17 @@ func resolve_flame(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vec
 		e.morale -= 3.0 * e.nerve  # men fear fire above all
 		var p: float = w.acc * (1.0 - map.cover_vs(e.position, shooter.position) * 0.35)  # flames get round cover
 		if e.posture == "prone":
-			p *= 0.85
+			p *= lerpf(0.85, 1.0, closeness(shooter, e.position))
 		if randf() < p:
 			hits[shooter.team] += 1
 			# everyone it catches is hurt a little and set alight; armour keeps some of it off him
 			var harm: float = GameData.LETHALITY * randf_range(0.6, 1.4) * (1.0 - e.armor * (1.0 - float(w.ap)))
+			harm *= 1.0 + 0.5 * e.trench_rear(shooter.position)
 			e.scorch(float(w.dmg) * harm, shooter)
 			e.set_alight(float(w.burn) * harm, shooter)
 
 
-var burning := {}       # cell -> {t: seconds left, nodes: [fire, smoke], light}
+var burning := {}       # cell -> {t: seconds left, nodes: [fire], smoke, light}
 var burn_timer := 0.0
 var demo_burn_at = null  # test aid
 const MAX_BURNING := 24
@@ -2306,9 +2695,10 @@ func ignite(c: Vector2i) -> void:
 	if burning.has(c) or burning.size() >= (8 if phone else MAX_BURNING) or not map.flammable(c):
 		return
 	var p := map.center_of(c)
-	var entry := {"t": randf_range(18.0, 35.0), "nodes": [], "light": null}
+	var entry := {"t": randf_range(18.0, 35.0), "nodes": [], "smoke": null, "light": null}
 	if map_view.enabled:
 		entry.nodes = _small_fire(p)
+		entry.smoke = smoke.add("fire", p, INF, 0.55)
 		if not phone and burning.values().filter(func(e): return e.light != null).size() < 6:
 			var l := PointLight2D.new()
 			l.texture = _light_tex if _light_tex != null else _soft_dot(256)
@@ -2345,24 +2735,7 @@ func _small_fire(p: Vector2) -> Array:
 	fire.z_index = 4
 	fire.emitting = true
 	add_child(fire)
-	var smoke := SimpleParticles.new()
-	smoke.texture = _dot_tex
-	smoke.position = p
-	smoke.amount = 14
-	smoke.lifetime = 3.5
-	smoke.emission_radius = 5.0
-	smoke.direction = Vector2(0.4, -1)
-	smoke.spread = 20.0
-	smoke.gravity = Vector2(8, -6)
-	smoke.velocity_min = 8.0
-	smoke.velocity_max = 16.0
-	smoke.scale_min = 0.3
-	smoke.scale_max = 0.6
-	smoke.color_ramp = _ramp([Color(0.15, 0.13, 0.12, 0.0), Color(0.15, 0.13, 0.12, 0.45), Color(0.3, 0.29, 0.28, 0)])
-	smoke.z_index = 5
-	smoke.emitting = true
-	add_child(smoke)
-	return [fire, smoke]
+	return [fire]
 
 
 var burn_deaths := 0  # test aid: men who burnt to death
@@ -2420,6 +2793,8 @@ func _update_burning(dt: float) -> void:
 			for nd in e.nodes:
 				nd.emitting = false
 				get_tree().create_timer(4.0).timeout.connect(nd.queue_free)
+			if e.smoke != null:
+				smoke.stop(e.smoke)
 			if e.light != null:
 				e.light.queue_free()
 			if map.get_t(c) == BattleMap.T.FLOOR:
@@ -2436,7 +2811,7 @@ func resolve_blow(attacker: Soldier, foe: Soldier, m: Dictionary, landed: bool) 
 		if foe.sword and show:
 			foe.sword.parry()
 		if m.blade and foe.melee.blade and show and randf() < 0.6:
-			sfx.play("melee_blade", at, 0.0, 0.05)  # blade on blade
+			sfx.play("melee_parry", at, 0.0, 0.08)  # blade on blade
 			effects.spark(at)
 		return
 	if show:
@@ -2509,57 +2884,11 @@ func _shot_lights(muzzle: Vector2, end: Vector2, w: Dictionary) -> void:
 
 ## Smoke that keeps rising from a hit for a while afterwards.
 func add_smoke(pos: Vector2, duration: float, size: float) -> void:
-	if not map_view.enabled:
-		return
-	var sm := SimpleParticles.new()
-	sm.texture = _dot_tex if _dot_tex != null else _soft_dot(64)
-	sm.position = pos
-	sm.amount = int(14 + size * 8)
-	sm.lifetime = 6.0
-	sm.emission_radius = 6.0 * size
-	sm.direction = Vector2(0.4, -1)
-	sm.spread = 25.0
-	sm.gravity = Vector2(7, -6)
-	sm.velocity_min = 6.0
-	sm.velocity_max = 14.0
-	sm.scale_min = 0.35 * size
-	sm.scale_max = 0.7 * size
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.4))
-	curve.add_point(Vector2(1, 1.8))
-	sm.scale_curve = curve
-	sm.color_ramp = _ramp([Color(0.2, 0.19, 0.18, 0.0), Color(0.2, 0.19, 0.18, 0.45), Color(0.34, 0.33, 0.31, 0.0)])
-	sm.z_index = 5
-	add_child(sm)
-	smokes.append([sm, duration])
-	while smokes.size() > 18:
-		var old: SimpleParticles = smokes.pop_front()[0]
-		old.emitting = false
-		get_tree().create_timer(6.5).timeout.connect(old.queue_free)
+	smoke.add("hit", pos, duration, size)
 
 
 func _dust_burst(pos: Vector2, size: float) -> void:
-	if not map_view.enabled:
-		return
-	var d := SimpleParticles.new()
-	d.texture = _dot_tex if _dot_tex != null else _soft_dot(64)
-	d.position = pos
-	d.one_shot = true
-	d.amount = 26
-	d.lifetime = 2.6
-	d.emission_radius = 8.0
-	d.spread = 180.0
-	d.gravity = Vector2(4, -3)
-	d.velocity_min = 15.0
-	d.velocity_max = 45.0
-	d.damping = 25.0
-	d.scale_min = 0.4 * size
-	d.scale_max = 0.9 * size
-	d.color_ramp = _ramp([Color(0.5, 0.46, 0.4, 0.6), Color(0.45, 0.42, 0.38, 0.3), Color(0.4, 0.38, 0.35, 0.0)])
-	d.z_index = 5
-	d.emitting = true
-	add_child(d)
-	get_tree().create_timer(3.0).timeout.connect(d.queue_free)
+	smoke.burst("dust", pos, 14, size)
 
 
 func effects_visible_at(p: Vector2) -> bool:
@@ -2617,6 +2946,7 @@ func _blast(at: Vector2, w: Dictionary, shooter: Soldier, show: bool, strike := 
 		o.add_suppression(w.supp * (1.0 - d / (r * 2.5)), time)
 		if d < r:
 			var chance: float = 0.85 * (1.0 - d / r) * (1.0 - map.cover_vs(o.position, at) * 0.6) * GameData.LETHALITY
+			chance *= lerpf(1.0, GameData.CLOSE_VEHICLE_WOUND, close_vehicle(shooter, o))  # a tank gun at close quarters
 			if randf() < chance and randf() >= o.armor * (1.0 - w.ap):
 				o.take_hit(w.dmg, shooter)
 
@@ -2629,7 +2959,9 @@ func on_vehicle_destroyed(v: Vehicle, killer: Soldier) -> void:
 	sfx.play("explosion_big", v.position, 4.0 * size, 0.03)
 	light_fx.flash(v.position, Color(1.0, 0.55, 0.25), 3.2 * size, 240.0 * size, 1.3, true)
 	decals.add_scorch(v.position, 40.0)
-	add_fire(v.position + Vector2(randf_range(-6, 6), randf_range(-6, 6)))
+	# it blazes, burns out within a minute or so, and smokes for a while after
+	add_fire(v.position + Vector2(randf_range(-6, 6), randf_range(-6, 6)), randf_range(50.0, 70.0))
+	smoke.add("wreck", v.position, randf_range(130.0, 170.0), 0.5 + 0.5 * size)
 	for o in soldiers:
 		if o.is_alive() and not o.is_vehicle and o.team == v.team and o.position.distance_to(v.position) < 200.0:
 			o.morale -= 10.0 * o.nerve
@@ -2706,9 +3038,12 @@ func on_fled(s: Soldier) -> void:
 
 func _update_objective(dt: float) -> void:
 	var count := [0, 0]
+	var there := {}
 	for s in soldiers:
 		if s.is_effective() and not s.is_vehicle and map.objective_rect.has_point(s.position):
 			count[s.team] += 1
+			there[s.squad] = true
+	record.held(there, dt)
 	var holder := objective_owner
 	if count[0] > 0 and count[1] == 0:
 		holder = 0
@@ -2757,7 +3092,7 @@ func _end(winner: int, reason: String) -> void:
 	var fled := [0, 0]
 	var vlost := [0, 0]
 	for s in soldiers:
-		if s.is_alive():
+		if s.is_alive() or s.state == Soldier.State.EMBARKED:
 			left[s.team] += 1
 		elif s.state == Soldier.State.DEAD:
 			dead[s.team] += 1
@@ -2780,15 +3115,69 @@ func _end(winner: int, reason: String) -> void:
 		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too), burnt [%d, %d]" % [support.info(0).uses - support.left[0],
 				support.info(1).uses - support.left[1], support.kills[0], support.kills[1],
 				support.burnt[0], support.burnt[1]])
-		get_tree().quit()
-		return
+		record.report(squads)
+		if not "--shot-end" in OS.get_cmdline_user_args():
+			get_tree().quit()
+			return
 	var head := "DRAW"
 	if winner >= 0:
 		head = "VICTORY" if winner == player_team else "DEFEAT"
 		if spectate:
 			head = "%s WIN" % GameData.FACTIONS[factions[winner]].name.to_upper()
-	hud.show_end("%s\n%s\nSurvivors: yours %d of %d, enemy %d of %d" % [head, reason,
-			left[player_team], start_counts[player_team], left[1 - player_team], start_counts[1 - player_team]])
+	hud.show_end(head, reason)
+	if "--shot-end" in OS.get_cmdline_user_args():
+		_shot_end()
+
+
+## Test aid: screenshots of the summary: --shot's file, then (with _2 to _5 added) after a swipe up
+## the list, the enemy's side, the battlefield with the summary put away, and the summary back again.
+func _shot_end() -> void:
+	RenderingServer.render_loop_enabled = true
+	var sum: BattleSummary = hud.end_panel
+	var shoot := func(n: String) -> void:
+		await get_tree().create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.get_basename() + n + ".png")
+	await shoot.call("")
+	var screen := get_viewport().get_visible_rect()
+	var to_window := get_viewport().get_screen_transform()  # (events come in window pixels)
+	if touch_mode:
+		Input.emulate_touch_from_mouse = true  # so the list takes this for a touch screen
+	var mouse := func(p: Vector2, down: bool, move := Vector2.ZERO) -> void:
+		var e: InputEventMouse
+		if move != Vector2.ZERO:
+			e = InputEventMouseMotion.new()
+			e.relative = move
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		else:
+			e = InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+		e.position = p
+		e.global_position = p
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+	if touch_mode:
+		var at := to_window * sum.scroll.get_global_rect().get_center()
+		await mouse.call(at, true)
+		for k in 12:
+			await mouse.call(at - Vector2(0, 14 * (k + 1)), true, Vector2(0, -14))
+		await mouse.call(at - Vector2(0, 168), false)
+	else:
+		sum.scroll.scroll_vertical = 200
+	await shoot.call("_2")
+	print("summary: panel %s on a screen %s, list %d of %d tall, scrolled to %d" % [sum.get_global_rect(), screen.size,
+			sum.scroll.size.y, sum.scroll.rows.size.y, sum.scroll.scroll_vertical])
+	for what in [["Enemy", "_3"], ["Look at", "_4"], ["Battle summary", "_5"]]:
+		var b: Button = hud.root.find_children("*", "Button", true, false).filter(func(x): return x.text.begins_with(what[0]) and x.is_visible_in_tree())[0]
+		var c := to_window * b.get_global_rect().get_center()
+		await mouse.call(c, false, Vector2(1, 0))
+		await mouse.call(c, true)
+		await mouse.call(c, false)
+		await shoot.call(what[1])
+		print("summary: pressed %s: summary showing=%s, covers the map=%s" % [b.text, sum.visible, hud.is_over_ui(screen.get_center())])
+	get_tree().quit()
 
 
 # ---------------------------------------------------------------- deployment
@@ -2893,7 +3282,7 @@ func switch_guns() -> void:
 		var v = sq.vehicle()
 		if sq.selected and v != null and v.is_alive() and v.gun_mode() != "":
 			var m: String = v.switch_gun()
-			log_message("[color=#e8c070]%s: %s to %s[/color]" % [sq.name, "launchers loaded" if v.launcher else "main gun", m])
+			log_message("[color=#e8c070]%s: %s to %s[/color]" % [sq.name, "launchers loaded" if v.launcher else "main gun", m + ("" if v.launcher else " until it changes target")])
 	if hud != null:
 		hud._gun_buttons()
 
@@ -3005,10 +3394,10 @@ func _unhandled_input(e: InputEvent) -> void:
 					return
 				if mb.pressed and support_mode:
 					support_drag = true
-					support_a = wp
-					pointer_world = wp
+					support_track = [_screen_to_world(mb.position)]
 				elif not mb.pressed and support_drag:
-					_order_support(support_a, wp)
+					_track_support(_screen_to_world(mb.position))
+					_order_support()
 				elif mb.pressed and target_mode:
 					_order_target(wp)
 				elif mb.pressed and grenade_mode:
@@ -3035,6 +3424,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if panning:
 			camera.position -= mm.relative / camera.zoom
 			_clamp_camera()
+		elif support_drag:
+			_track_support(_screen_to_world(mm.position))
 		elif right_held:
 			_right_motion(mm)
 	elif e is InputEventKey and e.is_pressed() and not e.is_echo():
@@ -3174,12 +3565,18 @@ func _plan(kind: String, a: Vector2, b: Vector2, final: bool, face_override := V
 
 
 ## The selected squads answer an order (only the Sworn have voices so far).
-## Call the side's support strike along a-b (the line drawn after pressing Support).
-func _order_support(a: Vector2, b: Vector2) -> void:
+## The mouse or finger drawing the strike's line has moved here.
+func _track_support(wp: Vector2) -> void:
+	if support_track[-1].distance_to(wp) > 2.0:
+		support_track.append(wp)
+
+
+## Call the side's support strike along the track drawn after pressing Support.
+func _order_support() -> void:
 	support_drag = false
 	support_mode = false
 	hud.sync_touch("Support", false)
-	var msg := support.call_strike(player_team, a, b)
+	var msg := support.call_strike(player_team, support_track)
 	if msg != "":
 		log_message("[color=#ffd070]%s[/color]" % msg)
 
@@ -3457,8 +3854,7 @@ func _touch_input(e: InputEvent) -> void:
 				if support_mode and started and not over:
 					t_mode = "support"
 					support_drag = true
-					support_a = _screen_to_world(st.position)
-					pointer_world = support_a
+					support_track = [_screen_to_world(st.position)]
 					return
 				# a second touch right after a tap close by: double tap, or tap-drag
 				var recent := st.position.distance_to(tap_screen) < 50.0 \
@@ -3471,6 +3867,7 @@ func _touch_input(e: InputEvent) -> void:
 			elif touches.size() == 2:
 				t_mode = "pinch"
 				rdragging = false
+				support_drag = false  # (Support stays pressed: draw it again)
 				_pinch_begin()
 		else:
 			if not touches.has(st.index):
@@ -3481,7 +3878,8 @@ func _touch_input(e: InputEvent) -> void:
 				var wp := _screen_to_world(st.position)
 				if t_mode == "support":
 					t_mode = ""
-					_order_support(support_a, wp)
+					_track_support(wp)
+					_order_support()
 					return
 				if t_mode == "line":
 					rdragging = false
@@ -3530,7 +3928,7 @@ func _touch_input(e: InputEvent) -> void:
 			_clamp_camera()
 			return
 		if t_mode == "support":
-			pointer_world = _screen_to_world(sd.position)
+			_track_support(_screen_to_world(sd.position))
 			return
 		if t_mode == "" and sd.position.distance_to(t_start) > 18.0:
 			t_mode = "pan"

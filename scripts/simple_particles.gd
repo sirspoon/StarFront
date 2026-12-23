@@ -1,6 +1,6 @@
 class_name SimpleParticles
 extends Node2D
-## A small particle emitter for fire, smoke, dust and ash, drawn with plain
+## A small particle emitter for fire and ash (smoke and dust: Smoke), drawn with plain
 ## textured quads. Godot's built-in CPU particles lose their colours in some web
 ## browsers (white ash turned cyan, flames green), so we draw our own.
 
@@ -30,7 +30,16 @@ var spawned := 0
 var free_when_done := false
 
 
+static var _unlit: CanvasItemMaterial
+
+
 func _ready() -> void:
+	# the scene's lights don't fall on it: overlapping see-through flames would each add them again
+	# and burn out to white
+	if _unlit == null:
+		_unlit = CanvasItemMaterial.new()
+		_unlit.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = _unlit
 	if "--hide-particles" in OS.get_cmdline_user_args():
 		visible = false  # test aid
 	var t := 0.0

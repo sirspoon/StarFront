@@ -16,7 +16,9 @@ enum T { OPEN, RUBBLE, CRATER, FLOOR, WALL, WRECK, LOW, WINDOW, BUSH, HEDGE, WIR
 ## BUSH hides a man who keeps still (and spoils aim a little); HEDGE blocks sight and is slow
 ## to push through; WIRE (barbed wire) gives no cover and is very slow to cross. Vehicles
 ## flatten all three.
-const COVER := [0.0, 0.35, 0.45, 0.15, 0.0, 0.0, 0.3, 0.0, 0.3, 0.3, 0.0, 0.55]
+const COVER := [0.0, 0.35, 0.45, 0.15, 0.0, 0.0, 0.3, 0.0, 0.3, 0.3, 0.0, TRENCH_COVER]
+const TRENCH_COVER := 0.7    # in a trench, from fire across it: nearly as good as lying flat in it used to be
+const TRENCH_ALONG := 0.35   # ...and from fire along it, or from someone in there with him
 const SPEED := [1.0, 0.7, 0.75, 1.0, 1.0, 1.0, 0.35, 1.0, 0.7, 0.3, 0.22, 0.85]
 const TERRAIN_NAMES := ["Open ground", "Rubble", "Crater", "Ruin floor", "Wall", "Wreck", "Low cover", "Window",
 		"Bushes", "Hedge", "Barbed wire", "Trench"]
@@ -244,7 +246,7 @@ func cell_cover_dir(c: Vector2i, dir: Vector2) -> float:
 	if dir == Vector2.ZERO:
 		return cell_cover(c)
 	var t := get_t(c)
-	var cov: float = COVER[t]
+	var cov: float = COVER[t] if t != T.TRENCH else trench_cover(center_of(c), center_of(c) + dir.normalized() * 200.0)
 	var best := 0.0
 	var a := dir.angle()
 	for off in [0.0, -0.75, 0.75]:
@@ -294,9 +296,26 @@ func cover_cell(target_pos: Vector2, shooter_pos: Vector2) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Cover the walls of a trench give a man in it at p from something at `from`. What counts is how
+## far the line between them runs inside the trench before it meets the side: straight across it's
+## all earth in the way, along it (or from inside it, near him) there's little or none.
+func trench_cover(p: Vector2, from: Vector2) -> float:
+	var d := p.distance_to(from)
+	var dir := (from - p).normalized()
+	var run := 0.0
+	while run < 48.0:
+		if run >= d:
+			return TRENCH_ALONG  # he's in there too, with nothing between them
+		if get_t(cell_of(p + dir * run)) != T.TRENCH:
+			break
+		run += 4.0
+	return lerpf(TRENCH_COVER, TRENCH_ALONG, clampf((run - 20.0) / 28.0, 0.0, 1.0))
+
+
 ## Cover a target gets against a shooter at shooter_pos (0 = none, 1 = total).
 func cover_vs(target_pos: Vector2, shooter_pos: Vector2) -> float:
-	var cov: float = COVER[get_t(cell_of(target_pos))]
+	var own := get_t(cell_of(target_pos))
+	var cov: float = COVER[own] if own != T.TRENCH else trench_cover(target_pos, shooter_pos)
 	var dir := (shooter_pos - target_pos).normalized()
 	var ft := get_t(cell_of(target_pos + dir * CELL))
 	if ft == T.RUBBLE or ft == T.CRATER:
@@ -314,17 +333,22 @@ func cover_vs(target_pos: Vector2, shooter_pos: Vector2) -> float:
 
 
 ## True if nothing solid lies between a and b.
-var smoke_screens: Array = []  # [centre, radius] of smoke screens, which block sight (set by Grenades)
+var smoke_screens: Array = []  # [from, to, radius] of smoke screens (as far as they've drifted), which block sight (set by Grenades)
+
+
+func in_smoke(p: Vector2) -> bool:
+	for s in smoke_screens:
+		if Geometry2D.get_closest_point_to_segment(p, s[0], s[1]).distance_squared_to(p) < float(s[2]) * float(s[2]):
+			return true
+	return false
 
 
 func los_clear(a: Vector2, b: Vector2) -> bool:
 	var d := b - a
 	if not smoke_screens.is_empty() and d.length_squared() > 40.0 * 40.0:
-		var l2 := d.length_squared()
 		for s in smoke_screens:
-			var c: Vector2 = s[0]
-			var k := clampf((c - a).dot(d) / l2, 0.0, 1.0)
-			if (a + d * k).distance_squared_to(c) < float(s[1]) * float(s[1]):
+			var near := Geometry2D.get_closest_points_between_segments(a, b, s[0], s[1])
+			if near[0].distance_squared_to(near[1]) < float(s[2]) * float(s[2]):
 				return false  # the smoke is in the way
 	var steps := int(d.length() / 6.0)
 	if steps < 2:

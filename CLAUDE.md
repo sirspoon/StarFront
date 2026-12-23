@@ -84,6 +84,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   results also print close-combat blows, melee kills and each assault squad's kills.
 - `--test-grenades` (with `--autotest`) orders a smoke screen out of a squad's reach and prints whether
   it moved up, threw both grenades and blocked sight, then has a carrier (loaded with smoke) smoke a spot off to its side (it should turn and fire there). `--no-ai-grenades`: the computer throws none.
+- `--test-tankgun` (with `--autotest`, headless is fine, `--side=legion|sworn`) stands enemies in front of the player's tank one lot at
+  a time and prints whether its main gun setting is right each time, with and without the Gun button (`Vehicle._auto_mode`, `_keep_to_picked`).
 - `--player-specials` (with `--autotest`) makes side 0 use its grenades by the player's rules (`Grenades._auto`, `Vehicle._auto_launch`
   with `ours`) instead of the computer's; `--autospecials=0` turns them off (side 0 should then throw none).
 - `--shot-menu` / `--shot-whatsnew` (with `--shot=file.png`, under xvfb, no `--autotest`) save the
@@ -140,6 +142,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `--perf-hud` (or the Options switch "perfhud") shows the performance readout on screen.
 - `--log-guns` prints each change of a tank's main gun setting (beam / pulse, AP / HE), each carrier launcher
   salvo (LAUNCH) and each barricade or sandbag cell a vehicle crashes through (BASH).
+- Sponson guns ("sponson" in `GameData.VEHICLES`, `Vehicle._work_sponson`) cover only their own flank (`SPONSON_MID`, `SPONSON_ARC`) and aim relative to the
+  hull. `--test-sponsons` (with `--autotest`, headless is fine) checks which fire at a man at each angle; `--no-sponsons` leaves
+  them off for balance runs; `--shot-sponson` (with `--shot-team=0|1`) waits for one firing and centres a screenshot on its tank.
 - `--log-slots` prints, for each squad order, how good the best gun's firing spot is against the squad's average
   (`--no-gun-slots` turns off giving the best guns first pick, to compare).
 - `--demo-vdamage` knocks every vehicle down to about a third of its hull a second in (to see the battle damage).
@@ -158,6 +163,12 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `flank_share` (the share of shots fired from a flank).
 - `--no-flank` / `--no-ai-flank` turn off flanking (and crossfire) / the computer's flanking moves, for
   balance comparisons. Balance needs ~48 battles per setting to see a real difference.
+- Close-range fire (`GameData.CLOSE_*`, `main.closeness` / `close_vehicle` / `close_wound`): `--test-close` (with `--autotest`, headless,
+  seconds) prints hits/wounds per 1000 shots by gun, stance and distance; `--no-close` turns it off for comparisons.
+- Trenches: nobody lies down in one (`Soldier.in_trench`, set in `_update_posture`); `BattleMap.trench_cover` gives strong cover across it and
+  half as much along it or from inside it, and `Soldier.trench_rear` (by which way he faces) cuts his cover and deepens wounds from behind.
+  `--test-trench` (with `--autotest --map=ridge`, headless, seconds) prints the cover from each side and checks nobody lies down
+  (it prints where they are, for a second run with `--shot=` and `--shot-at=`).
 - `--test-follow` orders the player's squads to move every few seconds during a real battle and prints any
   soldier who didn't go, with his state.
 - `--log-stuck` (with `--autotest`, `scripts/stuck_log.gd`) prints units that stand idle away from the objective (STUCK), men and vehicles
@@ -182,6 +193,21 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   one squad and under another and prints who stood on it, who got off, and that paths go straight again once it's cold.
   `--demo-molten` (with `--shot-at=x,y --shot-zoom=3 --shot-nohud`) lays one down at 2.5 s with the camera on it; add Godot's
   `--write-movie dir/f.png` (before the `--`) to see it flow, bubble and shimmer. The shimmer (`Support.Haze`) copies the screen, so phones go without.
+- Strikes follow a `StrikePath` (`scripts/strike_path.gd`), made from the track the player draws; the molten scar is a strip of triangles
+  bent along it (`StrikePath.strip`). `--test-strike-path` (with `--autotest --side=sworn --no-enemy`, under xvfb) draws tracks with
+  mouse and touch events and prints whether the strike follows them; `--demo-bend` (with `--demo-molten`) lays an S-shaped scar.
+- Wheeled vehicles (`"wheels"` in `GameData.VEHICLES`: the turning circle's radius; only the Outrider so far) drive with
+  `scripts/wheels.gd`, not `Vehicle._drive`: they steer along the path and plan a manoeuvre (`_plan`) when that won't do. Their front
+  wheels are a picture of their own (`<kind>_wheel`, `bake.py outrider`), and the hull's leaves them out. `--test-wheels` (with
+  `--autotest --side=sworn`, headless) sends the buggies on 120 trips and prints how many were late, planned manoeuvres, last-resort
+  shuffles (should be about none) and any turning on the spot (`spun`, should be 0). `--demo-wheels` (add `--shot-zoom=3
+  --shot-nohud` and `--write-movie`) films them.
+- Smoke and dust (`scripts/smoke.gd`, node `main.smoke`): one node draws every puff with one picture (`python3 tools/make_smoke.py` ->
+  `sprites/smoke.png`). `Smoke.wind` is the battle's one wind (from the seed; `--wind=degrees` sets it, 0 right, 90 down): anything new that
+  drifts must use it. Smoke, flames and ash are unshaded: overlapping see-through puffs under the scene's lights each add the light
+  again, which made a white glare and cost ten times as much. `Smoke._glow_at` tints smoke near fires instead, with a limit.
+  Sight is blocked by `BattleMap.smoke_screens` ([from, to, radius], trailing downwind; `Grenades._process`). `--demo-smoke` (with
+  `--autotest --shot-at=1290,700 --shot-zoom=2 --lightfx=max --shot-time=14`, seed 4, foundry) lands a row of smoke beside a fire (film it with `--write-movie`).
 - `--test-mortar` (with `--autotest`, headless is fine) sets the player's mortar team up, gives it an HE fire mission
   (prints how long setting up took, when each round left and how far from the aim it landed), then smoke three times
   (with two salvos left: two full salvos, then refused), then a move (how long packing up took).
@@ -224,3 +250,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   one draw call for all. A new kind of unit needs an entry in `GameData.MARKS`, and a new mark a drawing there plus its name in
   `Insignias.CELLS`. `--test-insignias` (with `--autotest`, headless is fine) checks clicking, boxing and zooming back in;
   `--insignias=0` turns them off. Any `--shot-zoom` under 0.7 shows them.
+- Unit results: `BattleRecord` (`main.record`) is told of every wound and death in `Soldier._lose`, `Vehicle.receive_hit` and
+  `Vehicle._destroy`; anything new that hurts men must pass who did it, or set `record.strike` for a side's support. `BattleSummary`
+  shows it. Test results end with UNIT lines, and UNITSUM says MISMATCH if a loss went missing. `--shot-end` (with `--autotest
+  --shot=out.png`, under xvfb; `--touch` for the phone layout) plays without drawing, then saves the summary (`out.png`, `out_2.png`
+  swiped, `_3` the enemy, `_4` put away, `_5` back). `--end-at=SECONDS` ends a test battle early.

@@ -1,10 +1,10 @@
 class_name Support
 extends Node2D
-## Support from above, called with the Support button and a line drawn on the map:
+## Support from above, called with the Support button and a line drawn on the map (`StrikePath`):
 ## - the Legion's Kestrel gunship: a strafing run straight down the line a few seconds after
 ##   the call, cannon fire and rockets raking it (5 a battle, 60 s apart);
 ## - the Sworn's Oathfall bombardment: ten seconds after the call, a row of tungsten rods from
-##   orbit lands along the line, each a huge blast that leaves a molten scar (3 a battle, 90 s apart).
+##   orbit lands along the line, which can bend any way it's drawn, each a huge blast that leaves a molten scar (3 a battle, 90 s apart).
 ##   For 20 s the scar burns any man on it, of either side: men get off it, and paths go round
 ##   it (`BattleMap.hot`). Then it cools to black glass that stays. Vehicles can cross it.
 ## Both hit whoever is there, friend or foe. The computer calls them on knots of the enemy,
@@ -32,11 +32,11 @@ var main: Node
 var kind := ["gunship", "orbital"]  # per team
 var left := [0, 0]                  # calls left
 var wait := [0.0, 0.0]              # seconds until the next is ready
-var strikes: Array = []             # called: {team, kind, a, b, t (s since called)}
-var molten: Array = []              # scars: {a, dir, len (as far as the rods have landed), t (s since the last), from (0-1, where on the strip)}
-var planes: Array = []              # gunships in flight: {from, dir, s, len, a, b, team, fired, rockets}
+var strikes: Array = []             # called: {team, kind, path, t (s since called)}
+var molten: Array = []              # scars: {path, len (as far as the rods have landed), t (s since the last), from (0-1, where on the strip)}
+var planes: Array = []              # gunships in flight: {from, dir, s, len, lead, a, team, gun_t, rockets}
 var kestrels: Array = []            # each side's gunship, made once (hidden when it isn't flying)
-var falling: Array = []             # rods on the way down: {pos, t, team}
+var falling: Array = []             # rods on the way down: {pos, along (its distance down the path), t, team, scar}
 var kills := [0, 0]                 # test aid: men killed by each side's support
 var ai_think := 0.0
 var hit_lights: Array = []          # per team: the light that follows a strike's hits down the line
@@ -65,7 +65,7 @@ class SkyLayer:
 
 
 ## The molten scars: the crust (lit like the ground), or the heat glowing in it. Each is one stretch
-## of a strip that repeats along its length, growing down the line as the rods land.
+## of a strip that repeats along its length, bent along its path and growing down it as the rods land.
 class Scars:
 	extends Node2D
 	const LONG := 480.0  # map units the strip covers before it repeats
@@ -79,13 +79,22 @@ class Scars:
 			var heat := sup.heat_shown(mo.t)
 			if hot and heat <= 0.0:
 				continue
-			var size := Vector2(mo.len + WIDE, WIDE) * float(mo.scale)  # (half its width of room past each end)
-			var px := tex.get_size()
-			draw_set_transform(mo.a, mo.dir.angle())
-			draw_texture_rect_region(tex, Rect2(Vector2(-WIDE * 0.5 * mo.scale, -size.y * 0.5), size),
-					Rect2(mo.from * px.x, 0, (mo.len + WIDE) / LONG * px.x, px.y),
-					Color(heat, mo.from, (mo.len + WIDE) / LONG, clampf(1.0 - float(mo.t) / 0.5, 0.0, 1.0)), false, false)
-		draw_set_transform(Vector2.ZERO)
+			var shape := Support.strip_of(mo, WIDE * 0.5)
+			if not shape.has("on_picture"):
+				shape.on_picture = PackedVector2Array()
+				shape.crust_colors = PackedColorArray()
+				var share: float = (mo.len + WIDE) / LONG
+				for i in shape.uvs.size():
+					var uv: Vector2 = shape.uvs[i]
+					shape.on_picture.append(Vector2(mo.from + uv.x / LONG, uv.y))
+					# (the crust's lighting has to know which way the picture is turned)
+					shape.crust_colors.append(Color(shape.headings[i].x, mo.from, share, shape.headings[i].y))
+			var colors: PackedColorArray = shape.crust_colors
+			if hot:
+				colors = PackedColorArray()
+				colors.resize(shape.points.size())
+				colors.fill(Color(heat, mo.from, (mo.len + WIDE) / LONG, clampf(1.0 - float(mo.t) / 0.5, 0.0, 1.0)))
+			Support.draw_strip(self, mo, shape, shape.on_picture, colors, tex)
 
 
 ## The Legion's Kestrel gunship: baked pictures (tools/sprites/aircraft.py) of the craft and its two
@@ -205,10 +214,16 @@ class Haze:
 		for mo in sup.molten:
 			var k := strength(mo)
 			if k > 0.0:
-				draw_set_transform(mo.a, mo.dir.angle())
-				var size := Vector2(mo.len + ROOM * 2.0, ROOM * 2.0) * float(mo.scale)
-				draw_texture_rect(sup.white, Rect2(Vector2(-ROOM, -ROOM) * float(mo.scale), size), false, Color(k, size.x / size.y, 0.0))
-		draw_set_transform(Vector2.ZERO)
+				var shape := Support.strip_of(mo, ROOM)
+				var long: float = mo.len + ROOM * 2.0
+				if not shape.has("whole"):
+					shape.whole = PackedVector2Array()
+					for uv in shape.uvs:
+						shape.whole.append(Vector2(uv.x / long, uv.y))
+				var colors := PackedColorArray()
+				colors.resize(shape.points.size())
+				colors.fill(Color(k, long / (ROOM * 2.0), 0.0))
+				Support.draw_strip(self, mo, shape, shape.whole, colors, sup.white)
 
 	static func strength(mo: Dictionary) -> float:
 		return clampf(1.0 - float(mo.t) / TIME, 0.0, 1.0)
@@ -217,7 +232,7 @@ class Haze:
 		var area := Rect2()
 		for mo in sup.molten:
 			if strength(mo) > 0.0:
-				var r := Rect2(mo.a, Vector2.ZERO).expand(mo.a + mo.dir * float(mo.len)).grow(ROOM * 1.5)
+				var r := mo.path.bounds(mo.len).grow(ROOM * 1.5) as Rect2
 				area = r if area.size == Vector2.ZERO else area.merge(r)
 		var view: Vector2 = get_viewport_rect().size / sup.main.camera.zoom
 		area = area.intersection(Rect2(sup.main.camera.get_screen_center_position() - view * 0.5, view))
@@ -227,6 +242,29 @@ class Haze:
 		if on:
 			material.set_shader_parameter("zoom", sup.main.camera.zoom.x)
 			queue_redraw()
+
+
+## A new scar along a path, from the first rod to land on.
+static func new_scar(path: StrikePath) -> Dictionary:
+	return {"path": path, "len": 0.0, "t": 0.0, "from": randf(), "scale": 1.0, "strips": {}}
+
+
+## The strip a scar is drawn on, `half` to each side: cut again only when another rod has landed.
+static func strip_of(mo: Dictionary, half: float) -> Dictionary:
+	var cut: Dictionary = mo.strips.get(half, {})
+	if cut.is_empty() or cut.len != mo.len:
+		cut = mo.path.strip(mo.len, half)
+		cut.len = mo.len
+		mo.strips[half] = cut
+	return cut
+
+
+static func draw_strip(ci: CanvasItem, mo: Dictionary, shape: Dictionary, uvs: PackedVector2Array, colors: PackedColorArray, tex: Texture2D) -> void:
+	var at: Vector2 = mo.path.points[0]
+	ci.draw_set_transform(at - at * float(mo.scale), 0.0, Vector2.ONE * float(mo.scale))
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), shape.triangles, shape.points, colors, uvs,
+			PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 func setup(m: Node) -> void:
@@ -361,19 +399,21 @@ func ready_for(team: int) -> bool:
 	return left[team] > 0 and wait[team] <= 0.0 and not strikes.any(func(s): return s.team == team)
 
 
-## The player (or the computer) calls a strike along a-b (clipped to the longest line allowed).
-func call_strike(team: int, a: Vector2, b: Vector2) -> String:
+## Where a side's strike would go along a drawn track: the rods follow its bends, the gunship flies
+## straight from one end to the other. Neither goes further than its longest.
+func path_for(team: int, track: PackedVector2Array) -> StrikePath:
+	return StrikePath.from_track(track, info(team).max_len, kind[team] == "orbital")
+
+
+## The player (or the computer) calls a strike along a track drawn on the map.
+func call_strike(team: int, track: PackedVector2Array) -> String:
 	if not ready_for(team):
 		return ""
 	var k: Dictionary = info(team)
-	if a.distance_to(b) > k.max_len:
-		b = a + (b - a).normalized() * k.max_len
-	if a.distance_to(b) < 12.0:
-		b = a + Vector2(24.0, 0)  # (a tap: all the rods close together on the spot)
 	left[team] -= 1
 	wait[team] = k.cooldown
-	strikes.append({"team": team, "kind": kind[team], "a": a, "b": b, "t": 0.0})
-	main.sfx.play("smoke", a, -8.0, 0.1)  # (the signal flare)
+	strikes.append({"team": team, "kind": kind[team], "path": path_for(team, track), "t": 0.0})
+	main.sfx.play("smoke", track[0], -8.0, 0.1)  # (the signal flare)
 	return "%s inbound, %d s!" % [k.name, int(k.delay)]
 
 
@@ -393,7 +433,10 @@ func _warm_up() -> void:
 	k.scale = Vector2(0.01, 0.01)
 	k.shadow.position = Vector2.ZERO
 	if warm == 1:
-		molten.append({"a": at, "dir": Vector2.RIGHT, "len": 0.0, "t": COOLING * 0.9, "from": 0.0, "scale": 0.01})
+		var speck := new_scar(StrikePath.new([at, at + Vector2(24.0, 0)]))
+		speck.t = COOLING * 0.9
+		speck.scale = 0.01
+		molten.append(speck)
 		if main.light_fx.enabled_fx and main.light_fx.tex != null:
 			_make_lights()
 			for l in [hit_lights[0], glow_lights[0]]:
@@ -459,11 +502,12 @@ func _process(dt: float) -> void:
 # ---------------------------------------------------------------- the gunship
 
 func _launch_gunship(s: Dictionary) -> void:
-	var dir: Vector2 = (s.b - s.a).normalized()
+	var a: Vector2 = s.path.at(0.0)
+	var dir: Vector2 = s.path.heading(0.0)
 	var lead := 650.0
-	planes.append({"from": s.a - dir * lead, "dir": dir, "s": 0.0, "len": s.a.distance_to(s.b), "lead": lead,
-			"a": s.a, "b": s.b, "team": s.team, "gun_t": 0.0, "rockets": [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.8, 0.92]})
-	main.sfx.play("engine_rev", s.a, 6.0, 0.05)
+	planes.append({"from": a - dir * lead, "dir": dir, "s": 0.0, "len": s.path.length, "lead": lead,
+			"a": a, "team": s.team, "gun_t": 0.0, "rockets": [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.8, 0.92]})
+	main.sfx.play("engine_rev", a, 6.0, 0.05)
 
 
 func _fly(dt: float) -> void:
@@ -504,18 +548,24 @@ func _drop_rods(s: Dictionary) -> void:
 	var n: int = k.rods
 	# evenly spaced from one end of the line to the other (a short line packs them close), and
 	# they walk down it fast, one after another
-	var scar := {"a": s.a, "dir": (s.b - s.a).normalized(), "len": 0.0, "t": 0.0, "from": randf(), "scale": 1.0}
+	var path: StrikePath = s.path
+	var scar := new_scar(path)
 	for i in n:
-		var f := float(i) / maxf(1.0, n - 1)
-		falling.append({"pos": s.a.lerp(s.b, f), "t": ROD_FALL + 0.09 * i, "team": s.team, "scar": scar})
+		var along := path.length * i / maxf(1.0, n - 1)
+		falling.append({"pos": path.at(along), "along": along, "t": ROD_FALL + 0.09 * i, "team": s.team, "scar": scar})
 	if main.light_fx.enabled_fx and main.light_fx.tex != null and main.map_view.enabled:
 		# one long glow laid over the whole scar, lit when the first rod lands
 		if glow_lights.is_empty():
 			_make_lights()
 		var gl: PointLight2D = glow_lights[s.team]
-		gl.position = (s.a + s.b) * 0.5
-		gl.rotation = (s.b - s.a).angle()
-		gl.scale = Vector2(s.a.distance_to(s.b) * 0.5 + 80.0, 95.0) / 128.0
+		var way := path.points[-1] - path.points[0]  # turned to lie along it, and wide enough for its bends
+		var angle := way.angle() if way.length() > path.length * 0.3 else 0.0
+		var box := Rect2(path.points[0].rotated(-angle), Vector2.ZERO)
+		for q in path.points:
+			box = box.expand(q.rotated(-angle))
+		gl.position = box.get_center().rotated(angle)
+		gl.rotation = angle
+		gl.scale = (box.size * 0.5 + Vector2(80.0, 95.0)) / 128.0
 
 
 func _rod_lands(r: Dictionary) -> void:
@@ -529,9 +579,10 @@ func _rod_lands(r: Dictionary) -> void:
 	var scar: Dictionary = r.scar
 	if not molten.has(scar):
 		molten.append(scar)
-	scar.len = p.distance_to(scar.a)
+	var before: float = scar.len
+	scar.len = r.along
 	scar.t = 0.0
-	_heat_ground(scar, r.team)
+	_heat_ground(scar, r.team, before)
 	glow_t[r.team] = 0.0
 
 
@@ -545,23 +596,23 @@ func heat_shown(t: float) -> float:
 	return 0.2 * clampf(1.0 - (t - HOT) / (COOLING - HOT), 0.0, 1.0)
 
 
-## The cells under the scar, as far as the rods have landed, burn from now on.
-func _heat_ground(scar: Dictionary, team: int) -> void:
+## The cells under the scar burn from now on: those from `before` along it, as far as the rods have landed.
+func _heat_ground(scar: Dictionary, team: int, before := 0.0) -> void:
 	scar.team = team
-	var a: Vector2 = scar.a
-	var b: Vector2 = a + scar.dir * float(scar.len)
-	var r := Rect2(a, Vector2.ZERO).expand(b).grow(HOT_REACH)
+	var way: PackedVector2Array = scar.path.stretch(before, scar.len)
 	var fresh: Array = []
-	var from := main.map.cell_of(r.position) as Vector2i
-	var to := main.map.cell_of(r.end) as Vector2i
-	for x in range(from.x, to.x + 1):
-		for y in range(from.y, to.y + 1):
-			var c := Vector2i(x, y)
-			var p: Vector2 = main.map.center_of(c)
-			if main.map.in_bounds(c) and Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) <= HOT_REACH:
-				if not main.map.hot.has(c):
-					fresh.append(c)
-				main.map.hot[c] = scar
+	for i in range(1, way.size()):
+		var r := Rect2(way[i - 1], Vector2.ZERO).expand(way[i]).grow(HOT_REACH)
+		var from := main.map.cell_of(r.position) as Vector2i
+		var to := main.map.cell_of(r.end) as Vector2i
+		for x in range(from.x, to.x + 1):
+			for y in range(from.y, to.y + 1):
+				var c := Vector2i(x, y)
+				var p: Vector2 = main.map.center_of(c)
+				if main.map.in_bounds(c) and Geometry2D.get_closest_point_to_segment(p, way[i - 1], way[i]).distance_to(p) <= HOT_REACH:
+					if not main.map.hot.has(c):
+						fresh.append(c)
+					main.map.hot[c] = scar
 	if not fresh.is_empty():
 		main.map.refresh_heat(fresh)
 		reroute = main.soldiers.filter(func(s): return s.is_alive() and not s.is_vehicle)
@@ -588,7 +639,9 @@ func _burn(dt: float) -> void:
 			s.avoid_heat()
 		s.morale -= 2.0 * s.nerve
 		var dose := BURN * 0.5 * (1.0 - 0.6 * float(scar.t) / HOT) * (1.0 - 0.5 * float(s.data.armor))
+		main.record.strike = scar.team
 		s.scorch(dose * (1.0 - BURN_ON), null)
+		main.record.strike = -1
 		if s.is_alive():
 			s.set_alight(dose * BURN_ON, null, scar.team)
 		else:
@@ -615,10 +668,12 @@ func _hit(at: Vector2, w: Dictionary, team: int) -> void:
 	for o in main.soldiers:
 		if o.is_alive():
 			before += 1
+	main.record.strike = team
 	main._blast(at, w, null, main.effects_visible_at(at), true)
 	for v in main.soldiers:
 		if v.is_vehicle and v.is_alive() and v.position.distance_to(at) < float(w.blast) * 0.5 + v.radius:
 			v.receive_hit(w, v.position - Vector2.from_angle(v.facing) * 20.0, null)
+	main.record.strike = -1
 	var after := 0
 	for o in main.soldiers:
 		if o.is_alive():
@@ -652,7 +707,7 @@ func _ai_call(team: int) -> void:
 	for o in main.soldiers:
 		if o.team == team and o.is_alive() and Geometry2D.get_closest_point_to_segment(o.position, a, b).distance_to(o.position) < 110.0:
 			return  # too close to our own
-	call_strike(team, a, b)
+	call_strike(team, [a, b])
 
 
 # ---------------------------------------------------------------- drawing
@@ -668,10 +723,10 @@ func draw_sky(ci: CanvasItem) -> void:
 		var left_t: float = k.delay - s.t
 		var pulse := 0.5 + 0.5 * sin(now * 8.0)
 		var col := Color(1.0, 0.25, 0.15, 0.45 + 0.35 * pulse)
-		ci.draw_dashed_line(s.a, s.b, col, 3.0 * z, 12.0 * z)
-		for e in [s.a, s.b]:
+		s.path.draw_dashed_on(ci, col, 3.0 * z, 12.0 * z)
+		for e in [s.path.at(0.0), s.path.at(s.path.length)]:
 			ci.draw_arc(e, 10.0 * z, 0, TAU, 20, col, 2.0 * z)
-		var mid: Vector2 = (s.a + s.b) * 0.5
+		var mid: Vector2 = s.path.at(s.path.length * 0.5)
 		ci.draw_string(ThemeDB.fallback_font, mid + Vector2(-10, -14) * z, "%d" % ceili(left_t), HORIZONTAL_ALIGNMENT_CENTER, -1, int(16 * z), col)
 	# rods streaking down: a white-hot line out of the sky onto the spot
 	for r in falling:

@@ -5,8 +5,18 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Both tanks have a sponson gun on each flank that fires by itself at infantry on that side
+- The orbital bombardment follows the path you draw, bends and all, and so does the molten ground it leaves
+- Outriders drive like wheeled buggies: they steer, swing round, back up and make three-point turns instead of spinning on the spot
+- A wind in every battle: smoke screens drift and thin out, and wrecks trail black smoke
+- No more white glare when smoke hangs near a fire
+- Your tanks change their main gun setting by themselves to suit the target; the Gun button (V) overrides it until they move on to another
+- Men in trenches crouch instead of lying down, well covered from outside but not from fire along the trench or from close behind
+- Close-range fire is deadlier: tanks and carriers tear up infantry caught in the open, and lying down no longer helps much against anyone close by
 - A new battlefield, Cinder Ridge: rolling grassy hills with trench lines, bunkers and barbed wire (choose it in Options)
 - Hills hide what's behind them; troops higher up see further and shoot better downhill, and climbing is slower. The Cover view colours the ground by height
+- A summary after each battle shows how every unit did, on both sides
+- Close combat sounds like heavy steel: chops into armour and grinding parries instead of a ringing bell
 - The whole battlefield redrawn: worn ground, tarmac and paving, weathered roofs, solid ruins, wrecks and props with real shadows
 - Fire burns over time: flamers, molten ground and burning bushes set men alight, and wounds can be partial
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about

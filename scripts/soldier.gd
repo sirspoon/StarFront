@@ -49,6 +49,7 @@ var squeeze := 0.0    # squeezing past squad-mates (not pushed apart) for this l
 var progress_from := Vector2.ZERO
 var wait_for_squad := false  # got ahead of slower squad-mates: pausing for them
 var in_cover := false      # crouched behind cover facing the threat
+var in_trench := false     # standing in a trench: he never lies down in one
 var behind_low := false    # waist-high cover between him and the threat
 var corner_cover := false  # a wall or wreck between him and the threat (leans out to fire)
 var posture := "stand"     # stand, crouch or prone (how he's drawn, and how hard he is to hit)
@@ -485,11 +486,14 @@ func _try_board() -> void:
 
 
 ## How he holds himself: flat when pinned or in the Down stance (but kneeling behind
-## waist-high cover, so he can see over it), kneeling when in cover, otherwise upright.
+## waist-high cover, so he can see over it), kneeling when in cover or a trench, otherwise upright.
 ## When firing from behind a wall or wreck he leans out round it.
 func _update_posture(dt: float) -> void:
 	var was := posture
-	if state == State.PINNED:
+	in_trench = map.get_t(map.cell_of(position)) == BattleMap.T.TRENCH
+	if in_trench:
+		posture = "stand" if moving or charging != null or (in_melee and state != State.PINNED) else "crouch"  # down behind the lip of it, whatever his stance
+	elif state == State.PINNED:
 		posture = "prone"
 	elif in_melee or charging != null:
 		posture = "stand"
@@ -525,12 +529,12 @@ func _update_posture(dt: float) -> void:
 
 
 ## Is there something to rest a heavy gun on here: the team lying Down, a window, low
-## cover or rubble just in front, or the lip of a crater or rubble heap he's in?
+## cover or rubble just in front, or the lip of a crater, trench or rubble heap he's in?
 func can_brace() -> bool:
 	if squad.prone:
 		return true
 	var own := map.get_t(map.cell_of(position))
-	if own == BattleMap.T.CRATER or own == BattleMap.T.RUBBLE:
+	if own == BattleMap.T.CRATER or own == BattleMap.T.RUBBLE or own == BattleMap.T.TRENCH:
 		return true
 	for off in [0.0, -0.8, 0.8]:
 		var t := map.get_t(map.cell_of(position + Vector2.from_angle(facing + off) * BattleMap.CELL))
@@ -649,9 +653,9 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 	if scorched:
 		spd *= 1.7  # nobody walks, or crawls, across molten ground
 	elif state == State.PINNED:
-		spd *= 0.25  # crawling under fire
+		spd *= 0.25 if not in_trench else 0.45  # crawling under fire (stooping, in a trench)
 	elif squad.prone and not fleeing:
-		spd *= 0.35  # crawling
+		spd *= 0.35 if not in_trench else 0.6  # crawling (or stooping along a trench)
 	elif running:
 		spd *= 1.7
 	if suppression > 40.0 and not scorched:
@@ -766,7 +770,16 @@ func _fight(dt: float, now: float) -> void:
 
 ## Pinned, or lying flat in the Down stance: easy meat for a man with a blade.
 func grounded() -> bool:
-	return state == State.PINNED or squad.prone
+	return state == State.PINNED or (squad.prone and not in_trench)
+
+
+## In a trench, how much of a blow someone at `from` lands from behind him: 0 from the front or
+## sides (or when he's not in a trench), up to 1 from straight behind and close in.
+func trench_rear(from: Vector2) -> float:
+	if not in_trench:
+		return 0.0
+	var off := absf(wrapf((from - position).angle() - facing, -PI, PI))
+	return smoothstep(deg_to_rad(100.0), deg_to_rad(140.0), off) * lerpf(1.0, 0.35, clampf((position.distance_to(from) - 70.0) / 180.0, 0.0, 1.0))
 
 
 func _reach(e: Soldier) -> float:
@@ -883,6 +896,10 @@ func _strike(foe: Soldier, now: float) -> void:
 		charge_fresh = false
 	if grounded():
 		p *= 0.5  # fighting back from the ground
+	var rear := foe.trench_rear(position)
+	if rear > 0.0:
+		m = m.duplicate()
+		m.dmg = float(m.dmg) * (1.0 + 0.5 * rear)  # dropping in on him from behind
 	p = minf(p, 0.95)
 	swing = 1.0
 	if sword:
@@ -927,10 +944,12 @@ func _can_hit(e: Soldier, w: Dictionary, from: Vector2) -> bool:
 
 
 ## Best enemy for weapon w fired from `from`: the squad's ordered target if possible,
-## otherwise the closest, with anti-tank weapons preferring vehicles.
-func pick_target(w: Dictionary, from: Vector2) -> Soldier:
+## otherwise the closest, with anti-tank weapons preferring vehicles. A gun that only covers
+## part of the way round takes nothing further than `half` from the heading `mid`.
+func pick_target(w: Dictionary, from: Vector2, mid := 0.0, half := TAU) -> Soldier:
 	var focus: Soldier = squad.focus
-	if focus != null and is_instance_valid(focus) and _can_hit(focus, w, from):
+	if focus != null and is_instance_valid(focus) and _can_hit(focus, w, from) \
+			and absf(angle_difference(mid, (focus.position - from).angle())) <= half:
 		return focus
 	var anti_tank: bool = w.get("pen", 0) >= 6
 	var cands: Array = []
@@ -940,7 +959,7 @@ func pick_target(w: Dictionary, from: Vector2) -> Soldier:
 		if e.in_melee and is_instance_valid(e.melee_target) and e.melee_target.team == team:
 			continue  # he's grappling with one of ours: no clear shot
 		var d := from.distance_to(e.position)
-		if d > w.range:
+		if d > w.range or absf(angle_difference(mid, (e.position - from).angle())) > half:
 			continue
 		var score := d + (250.0 if e.state == State.ROUTING else 0.0)
 		if squad.facing != Vector2.ZERO and absf(wrapf((e.position - from).angle() - squad.facing.angle(), -PI, PI)) > 1.3:
@@ -974,6 +993,7 @@ func take_hit(dmg: float, from: Soldier) -> void:
 
 
 func _lose(dmg: float, from: Soldier) -> void:
+	main.record.harm(self, minf(dmg, hp), from)
 	hp -= dmg
 	if hp < 0.001:  # (fractions don't always add up to exactly nothing)
 		hp = 0.0
@@ -981,6 +1001,7 @@ func _lose(dmg: float, from: Soldier) -> void:
 		z_index = -1
 		burst_left = 0
 		moving = false
+		main.record.killed(self, from)
 		main.on_death(self, from)
 		queue_redraw()
 
@@ -1023,7 +1044,9 @@ func _tick_burn(dt: float) -> void:
 	burn_lost += lost
 	if burn < 0.0005:
 		douse()
+	main.record.strike = burn_strike
 	_lose(lost, burn_from)
+	main.record.strike = -1
 	if not is_alive():
 		if burn_strike >= 0:
 			main.support.count_burnt(burn_strike)

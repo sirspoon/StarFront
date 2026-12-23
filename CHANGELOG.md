@@ -1,5 +1,69 @@
 # Changelog
 
+## v1.32 (2026-12-23)
+- The Sworn's orbital bombardment follows the path you draw with your finger or the mouse, bends and all, instead of a
+  straight line between its two ends. The rods land evenly spaced along it, and the molten ground is one scar bent the same way,
+  which burns men and is avoided only where it really lies. It reaches as far as before (380), measured along the path.
+- The path is shown as it will land while you draw it: a finger's shake is smoothed out, sharp corners are rounded a
+  little, and a nearly straight line is made straight. The gunship still flies straight from one end to the other.
+- Putting a second finger down while drawing cancels the line (Support stays pressed, so you can draw it again).
+- Test aids: `--test-strike-path` and `--demo-bend`.
+- After a battle, a summary shows how each unit did: men killed, vehicles destroyed, damage done, time spent on the
+  objective, its own dead and fled, and what's left of it. The best figure in each column is lit.
+- Buttons switch between your force and the enemy's. Air and orbital strikes have a line of their own, and a unit that
+  killed men of its own side says so.
+- "Look at the battlefield" puts the summary away; "Battle summary" brings it back.
+- Men still riding in a carrier when the battle ends count as survivors (they were left out before).
+- Test aids: test results end with a UNIT line for each unit and a check that every loss is accounted for;
+  `--shot-end` saves pictures of the summary, `--end-at` ends a test battle early.
+- Close combat no longer rings like a bell. The old blade sound was a few pure notes left to ring, used for hits and
+  parries alike and mixed into the Sworn's edict blades.
+- A blade going home is now a swish and a heavy chop into armour; a blow caught on the other man's blade has its own sound,
+  a short hard clack of steel with the edges grinding apart. Edict blades keep their electric crack, over the new chop.
+- Outriders drive like the wheeled buggies they are instead of spinning on the spot. The front wheels steer (you can see
+  them turn), the back ones follow, and they only turn while they roll.
+- To go somewhere behind them they swing round in a wide turn, back up if it's close, or make a three-point turn where there
+  isn't the room, and they slow down for tight bends. Tracked vehicles still turn on the spot.
+- In a spot too tight for any of that they shuffle round slowly, so they can't get trapped.
+- Test aids: `--test-wheels` and `--demo-wheels`.
+- Tanks and carriers are much deadlier to infantry close by and out of cover, with all their guns: about three times
+  the harm from right alongside, falling away to nothing extra about 15 cells off. Good cover takes the extra away.
+- Lying down protects less the closer the enemy is. A tank or carrier alongside hits a man on the ground as easily as
+  one standing up. Infantry (and Outriders) right on top of a man lying down hit and wound him about twice as often as
+  before (from about 8 cells in). From further off, lying down is as good as it was.
+- Test aids: `--test-close` prints hits and wounds at several distances; `--no-close` turns the change off to compare.
+- Fixed the white glare that hung over the battlefield with the lights on. It was smoke: every see-through puff of a smoke
+  screen caught the light of nearby fires again on top of the last, until it burnt out to white. Smoke now takes only a
+  warm tinge from fires near it, and flames keep their own colour.
+- That was slow to draw too. In a test with six smoke grenades beside a fire (without a graphics card), the smoke added
+  about 290 ms to each frame before and 30 ms now.
+- Destroyed vehicles burn out within about a minute instead of lighting up the ground for the rest of the battle, and trail
+  a plume of black smoke that greys, thins and dies away over two or three minutes.
+- Every battle has a wind, from its own direction, and all smoke, dust and ash goes with it.
+- Smoke grenades pour out smoke from where they land for 17 seconds. It trails off downwind, spreading and thinning, and the
+  last of it blows away once the grenade is spent. What blocks sight follows the smoke, so think about the wind when you
+  throw one. It hides a longer strip than before, for a shorter time (about 22 seconds instead of 26).
+- The scorched ground round a wreck fades out instead of ending in a hard circle.
+- The performance readout counts fires as well as flashes, and puffs of smoke.
+- Your tanks change their main gun setting by themselves, as the computer's do: the lance's beam or the cannon's AP
+  when there's an enemy vehicle they can hit (and for ten seconds after), pulses or HE for infantry. A target you order comes first, and a
+  wall you tell them to shell gets the setting that breaks walls best.
+- The Gun button (V) overrides it: the tank keeps your setting for the next squad, vehicle or wall it engages, and goes back to
+  choosing when it moves on to another or you order a different target. It stays on that squad while it can hit it, unless enemy armour turns up.
+- A tank set to pulses can now be told to shell a wall: it changes to the beam.
+- Test aid: `--test-tankgun`.
+- Both tanks have a sponson on each flank with a gun for use against infantry: twin stubbers on the Vigil, mass stubbers on the
+  Verdict. They pick their own targets and fire by themselves, each covering its own side from dead ahead round to well
+  behind, so men creeping round the side of a tank are no longer safe from it. Dead astern is still a blind spot for them. They
+  reach about 21 cells, less than the other guns, and do nothing to armour.
+- Test aids: `--test-sponsons`, `--shot-sponson`; `--no-sponsons` leaves them off to compare battles.
+- Trenches: men no longer lie down in a trench. They crouch below its lip when they stop, are pinned or are told to go Down, and
+  stoop along it when they move.
+- A trench now protects a man nearly as well as lying flat in it used to, whatever his stance, against fire from outside.
+- Fire along the trench, or from someone inside it with him, finds him with half the cover. So does a grenade that lands in it.
+- Being shot or struck from behind in a trench is worse: less cover and deeper wounds, most of all from close by.
+- Heavy guns can be set up on the lip of a trench.
+
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and
   then stand (or stay kneeling, in cover), in a little under a second, instead of jumping from lying to standing. They pick up speed as they

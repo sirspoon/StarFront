@@ -16,7 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 S = os.path.join(ROOT, "sprites")
 PX = 6  # pixels a map unit in the baked images
 TURRET_AT = {"outrider": (-2.72, 0.0)}  # pivots off the hull's centre (Vehicle.SPRITES turret_at)
-MOUNTS = {"vigil": ("stubber", 22, 9), "drudge": ("stubber", 10, -7), "pilgrim": ("rotor", 8, 0), "verdict": ("rotor", 18, -13)}  # GameData.VEHICLES
+MOUNTS = {"vigil": [("stubber", 22, 9), ("twin", 4, 17.4), ("twin", 4, -17.4)], "drudge": [("stubber", 10, -7)], "pilgrim": [("rotor", 8, 0)],
+          "verdict": [("rotor", 18, -13), ("mass", -3, 19), ("mass", -3, -19)]}  # GameData.VEHICLES
 
 
 def compose(name, wreck=False, ang=25.0, frame=0):
@@ -31,9 +32,14 @@ def compose(name, wreck=False, ang=25.0, frame=0):
     sh = Image.new("RGBA", h.size, (0, 0, 0, 0))
     sh.putalpha(h.getchannel("A").point(lambda a: a * 0.45))
     img.alpha_composite(sh, (pad + 6 * PX, pad + 7 * PX))
+    if "wheel" in v and not wreck:  # the front wheels, steering a little
+        wr = v["wheel_rect"]
+        w = Image.open(os.path.join(S, name + "_wheel.png")).convert("RGBA")
+        w = w.crop((0, 0, int((wr[2] - wr[0]) * PX), w.height)).rotate(-20, expand=True, resample=Image.BICUBIC)
+        for y in (-10.0, 10.0):  # Vehicle.SPRITES wheel_at
+            img.alpha_composite(w, (int(pad + (10.2 - hr[0]) * PX - w.width / 2), int(pad + (y - hr[1]) * PX - w.height / 2)))
     img.alpha_composite(h, (pad, pad))
-    if name in MOUNTS and not wreck:
-        gun, mx, my = MOUNTS[name]
+    for gun, mx, my in MOUNTS.get(name, []) if not wreck else []:
         g = Image.open(os.path.join(S, "vgun_%s.png" % gun)).convert("RGBA")
         img.alpha_composite(g, (int(pad + (mx + GUN_RECT[0] - hr[0]) * PX), int(pad + (my + GUN_RECT[1] - hr[1]) * PX)))
     if "turret" in v and not (wreck and name == "outrider"):

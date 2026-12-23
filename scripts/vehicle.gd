@@ -12,6 +12,7 @@ var armour: Array = [5, 4, 3]
 var length := 50.0
 var width := 30.0
 var turn_rate := 1.5
+var wheels: Wheels = null    # how it steers, if it's on wheels (tracked vehicles can turn on the spot)
 var capacity := 0
 var passengers: Array[Soldier] = []
 var slots: Array = []   # one per weapon: {weapon, turret, mount, cooldown, burst_left, burst_timer, target, angle, flash}
@@ -46,14 +47,15 @@ var _auto_smoke_t := -99.0  # when the crew last fired smoke by themselves
 ## Baked sprites (tools/sprites/bake.py), if this kind of vehicle has them: the rectangles (in
 ## map units, hull space / turret space) each image is drawn over, and the track frames.
 const SPRITES := {
-	"vigil": {"hull": Rect2(-34, -21, 68, 42), "turret": Rect2(-20, -17, 70, 34), "frames": 4,
+	"vigil": {"hull": Rect2(-34, -23, 68, 46), "turret": Rect2(-20, -17, 70, 34), "frames": 4,
 		"rings": [19.6, 27.6, 35.7], "emitter": 47.9, "glow": Color(1.0, 0.62, 0.3)},
 	"drudge": {"hull": Rect2(-28, -19, 58, 38), "frames": 4},
 	"pilgrim": {"hull": Rect2(-29, -18, 60, 36), "frames": 4},
-	"verdict": {"hull": Rect2(-35, -22, 72, 44), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
+	"verdict": {"hull": Rect2(-35, -25, 72, 50), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
 		"rings": [17.95, 27.7, 37.5], "ring_w": 3.4, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
 	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-9, -8, 26, 16), "frames": 4,
-		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false},
+		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false,
+		"wheel": Rect2(-7, -5, 14, 10), "wheel_at": Vector2(10.2, 10.0)},  # the front wheels, which steer
 }
 const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun_*.png), round the mount
 ## Battle damage comes from a second picture of the hull (sprites/<kind>_hurt.png) with, on both sides,
@@ -63,6 +65,12 @@ const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun
 const HURT_TAIL := 24.0
 const HURT_SIDE := 4.0
 const HURT_SPLIT := -0.2
+## A sponson gun covers its own flank, from dead ahead round to well behind: SPONSON_ARC either side
+## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST.
+const SPONSON_MID := 1.4
+const SPONSON_ARC := 1.45
+const SPONSON_REST := 0.5
+const SPONSON_TURN := 3.5  # radians a second
 var spr: Dictionary = {}
 var hull_shadow: SunShadow = null    # sun shadows on the ground (with baked sprites)
 var turret_shadow: SunShadow = null
@@ -84,7 +92,9 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	max_hp = hp
 	armour = vdata.armour
 	speed = vdata.speed
-	turn_rate = vdata.turn
+	turn_rate = vdata.get("turn", 0.0)
+	if vdata.has("wheels"):
+		wheels = Wheels.new(self, vdata.wheels)
 	length = vdata.length
 	width = vdata.width
 	capacity = vdata.capacity
@@ -95,10 +105,13 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	max_morale = 100.0
 	nerve = 0.0
 	for wd in vdata.weapons:
+		if wd.has("sponson") and "--no-sponsons" in OS.get_cmdline_user_args():
+			continue  # test aid: to compare battles without them
 		var w: Dictionary = GameData.WEAPONS[wd.weapon]
 		slots.append({"weapon": w, "turret": wd.get("turret", false), "mount": wd.get("mount", Vector2.ZERO),
 				"cooldown": randf_range(0.5, 2.0), "burst_left": 0, "burst_timer": 0.0, "target": null,
-				"angle": 0.0, "flash": 0.0,
+				"angle": 0.0, "flash": 0.0, "pic": wd.get("pic", ""),
+				"sponson": int(wd.get("sponson", 0)), "aim": SPONSON_REST * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
 				"modes": [w, GameData.WEAPONS[wd.alt]] if wd.has("alt") else []})
 	weapon = slots[0].weapon
 	launcher = vdata.get("launcher", false)
@@ -132,6 +145,9 @@ func switch_gun() -> String:
 	for sl in slots:
 		if not sl.modes.is_empty():
 			_set_mode(sl, sl.modes[1] if sl.weapon == sl.modes[0] else sl.modes[0])
+			_gun_picked = true
+			_picked_for = null
+			_picked_orders = [squad.focus, squad.fire_point]
 			return sl.weapon.get("mode", "")
 	if launcher:
 		launch_kind = "smoke" if launch_kind == "he" else "he"
@@ -237,31 +253,81 @@ var _mode_think := 0.0
 var _armour_seen := -100.0
 
 
-## The computer's tanks pick the setting for what they can see: the anti-armour one when an
-## enemy vehicle is in range, otherwise the one for men.
-func _auto_mode(sl: Dictionary, dt: float) -> void:
+## Tanks pick the setting for what they can see: the anti-armour one when an enemy vehicle is
+## in range, otherwise the one for men. The player's (ours) go by what they've been told to
+## shoot first, count only vehicles they have a clear shot at, and leave a setting the player
+## picked alone until they move on to another target (see _gun_picked).
+func _auto_mode(sl: Dictionary, dt: float, ours := false) -> void:
 	_mode_think -= dt
 	if _mode_think > 0.0 or sl.get("beam_t", 0.0) > 0.0 or sl.burst_left > 0:
 		return
-	_mode_think = 2.0
+	_mode_think = 0.5 if ours else 2.0
 	var at: Dictionary = sl.modes[0] if int(sl.modes[0].pen) >= int(sl.modes[1].pen) else sl.modes[1]
 	var men: Dictionary = sl.modes[1] if at == sl.modes[0] else sl.modes[0]
+	if ours:
+		if _gun_picked and _new_order():
+			_gun_picked = false
+		if _gun_picked:
+			return
+		if breach_point() != null:
+			_set_mode(sl, at if float(at.get("wall", 0.0)) >= float(men.get("wall", 0.0)) else men)
+			return
+		var focus: Soldier = squad.focus
+		if focus != null and is_instance_valid(focus) and _can_hit(focus, at if focus.is_vehicle else men, position):
+			_set_mode(sl, at if focus.is_vehicle else men)
+			return
 	var armour := false
 	for e in main.soldiers:
 		if e.is_vehicle and e.team != team and e.is_alive() and e.seen_by[team] \
-				and position.distance_to(e.position) <= float(at.range):
+				and position.distance_to(e.position) <= float(at.range) \
+				and (not ours or map.los_clear(position, e.exposed_pos())):
 			armour = true
 			break
 	if armour:
 		_armour_seen = main.time
 	# keep the anti-armour setting a while after the enemy vehicle drops out of sight
-	_set_mode(sl, at if armour or main.time - _armour_seen < 15.0 else men)
+	_set_mode(sl, at if armour or main.time - _armour_seen < (10.0 if ours else 15.0) else men)
+
+
+## The Gun button: a tank keeps the setting the player picked for the next target it engages
+## (a squad, or a wall it was told to shell), and goes back to choosing when it moves on.
+var _gun_picked := false
+var _picked_for = null          # that target: a Squad, a wall (Vector2), or null until it engages one
+var _picked_orders := [null, null]  # what it had been told to shoot when the button was pressed
+
+
+## Has the player told it to shoot something else since picking the setting?
+func _new_order() -> bool:
+	return (squad.focus != null and not is_same(squad.focus, _picked_orders[0])) \
+			or (squad.fire_point != null and not is_same(squad.fire_point, _picked_orders[1]))
+
+
+## With a setting picked by the player: stay on the target it was picked for while that can be
+## hit (unless armour turns up); once it can't, choose the setting again. Returns the target.
+func _keep_to_picked(sl: Dictionary, t: Soldier) -> Soldier:
+	if _picked_for == null:
+		_picked_for = t.squad
+	if is_same(t.squad, _picked_for):
+		return t
+	if not t.is_vehicle and t != squad.focus and _picked_for is Squad:
+		var near: Soldier = null
+		for e in _picked_for.members:
+			if _can_hit(e, sl.weapon, position) and e.state != State.EMBARKED \
+					and (near == null or position.distance_to(e.position) < position.distance_to(near.position)):
+				near = e
+		if near != null:
+			return near
+	_gun_picked = false
+	_mode_think = 0.0
+	_auto_mode(sl, 0.0, true)
+	return t
 
 
 func can_breach() -> bool:
 	for sl in slots:
-		if sl.weapon.get("blast", 0.0) > 0.0 or sl.weapon.get("beam", 0.0) > 0.0:
-			return true
+		for w in [sl.weapon] + sl.modes:  # (a tank changes to the setting that can)
+			if w.get("blast", 0.0) > 0.0 or w.get("beam", 0.0) > 0.0:
+				return true
 	return false
 
 
@@ -285,6 +351,8 @@ func go_to(p: Vector2, run: bool) -> void:
 		return
 	path = map.find_vehicle_path(position, p)
 	path_i = 0
+	if wheels:
+		wheels.reset()
 	running = run
 
 
@@ -322,6 +390,7 @@ func receive_hit(w: Dictionary, from_pos: Vector2, from: Soldier) -> bool:
 			_mark_hit(from_pos, false)  # a gouge where it glanced off
 		return false
 	var before := float(hp) / max_hp
+	main.record.harm(self, minf(float(w.get("vdmg", w.dmg)), hp), from)
 	hp -= float(w.get("vdmg", w.dmg))  # (may be a fraction)
 	shaken = maxf(shaken, 2.5)
 	_mark_hit(from_pos, true)
@@ -369,6 +438,7 @@ func _destroy(from: Soldier) -> void:
 	moving = false
 	if engine_sound != null:
 		engine_sound.stop()
+	main.record.killed(self, from)
 	main.on_vehicle_destroyed(self, from)
 	# passengers scramble out; some don't make it
 	var out := passengers.duplicate()
@@ -471,8 +541,7 @@ func tick(dt: float, now: float) -> void:
 			# smoke from the hurt hull: grey at first, thick and black when it's badly hurt
 			var bad := hp < max_hp * 0.35
 			var back := -Vector2.from_angle(facing) * length * 0.25
-			main.effects.puff(position + back + Vector2(randf_range(-6, 6), randf_range(-6, 6)),
-					Color(0.1, 0.09, 0.08) if bad else Color(0.3, 0.29, 0.27), 11.0 if bad else 7.0)
+			main.smoke.burst("wreck" if bad else "hit", position + back, 1, 0.75 if bad else 0.6)
 		if visible and moving:
 			main.effects.puff(position - Vector2.from_angle(facing) * length * 0.5, Color(0.45, 0.4, 0.33), 7.0)
 	if visible:
@@ -484,6 +553,11 @@ func _drive(dt: float) -> void:
 		cur_speed = 0.0
 		moving = false
 		reversing = false
+		return
+	if wheels:
+		var rolled := wheels.drive(dt)
+		if rolled != 0.0:
+			_rolled(rolled)
 		return
 	var target := path[path_i]
 	var to := target - position
@@ -524,7 +598,12 @@ func _drive(dt: float) -> void:
 		return
 	var step := minf(cur_speed * dt, dist)
 	position += Vector2.from_angle(facing) * step * (-1.0 if reversing else 1.0)
-	track_phase += step * (-1.0 if reversing else 1.0)
+	_rolled(step * (-1.0 if reversing else 1.0))
+
+
+## It has just moved that far: turn its tracks or wheels, and deal with whatever it drove over.
+func _rolled(step: float) -> void:
+	track_phase += step
 	_run_over(cur_speed)
 	var under: Array = []  # it flattens bushes, hedges and wire it drives over
 	for fx in [-0.4, 0.0, 0.4, 0.55]:
@@ -545,6 +624,7 @@ func _drive(dt: float) -> void:
 					main.sfx.play("collapse", map.center_of(c), -4.0, 0.15)
 	if not under.is_empty():
 		map.crush_cells(under)
+
 
 ## Men in the vehicle's path are shoved aside; going fast, it hits enemy soldiers it
 ## drives into (the crew steer clear of their own men).
@@ -579,7 +659,44 @@ func _mount_pos(sl: Dictionary) -> Vector2:
 			return position + Vector2.from_angle(facing) * -2.0 + Vector2.from_angle(turret_angle) * 13.0
 		return position + Vector2.from_angle(turret_angle) * (width * 0.35 + 26.0)
 	var m: Vector2 = sl.mount
-	return position + m.rotated(facing) + Vector2.from_angle(sl.angle) * 10.0
+	return position + m.rotated(facing) + Vector2.from_angle(_gun_angle(sl)) * 10.0
+
+
+## The way a hull gun points on the map (a sponson gun turns with the hull).
+func _gun_angle(sl: Dictionary) -> float:
+	return facing + float(sl.aim) if sl.sponson != 0 else float(sl.angle)
+
+
+## A sponson gun picks its own targets on its side of the hull, swings on to them and fires.
+func _work_sponson(sl: Dictionary, dt: float, now: float) -> void:
+	var mid: float = SPONSON_MID * sl.sponson
+	if sl.burst_left <= 0 and sl.cooldown <= 0.0 and shaken <= 0.0:
+		sl.target = pick_target(sl.weapon, position, facing + mid, SPONSON_ARC)
+		if sl.target == null:
+			sl.cooldown = randf_range(0.3, 0.6)
+	var t = sl.target
+	if t != null and (not is_instance_valid(t) or not t.is_alive()
+			or absf(angle_difference(facing + mid, (t.position - position).angle())) > SPONSON_ARC):
+		t = null  # dead, or the hull has turned away from him
+		sl.target = null
+		sl.burst_left = 0
+	var want: float = SPONSON_REST * sl.sponson
+	if t != null:
+		var at: Vector2 = position + (sl.mount as Vector2).rotated(facing)
+		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -SPONSON_ARC, SPONSON_ARC)
+	sl.aim = move_toward(sl.aim, want, SPONSON_TURN * dt)
+	if t == null:
+		return
+	if sl.burst_left > 0:
+		sl.burst_timer -= dt
+		if sl.burst_timer <= 0.0:
+			_fire(sl, t, now)
+			sl.burst_left -= 1
+			sl.burst_timer = sl.weapon.gap
+	elif sl.cooldown <= 0.0 and shaken <= 0.0 and absf(want - sl.aim) < 0.1:
+		sl.burst_left = sl.weapon.burst
+		sl.burst_timer = 0.0
+		sl.cooldown = sl.weapon.cooldown * randf_range(0.9, 1.15)
 
 
 func _aim_and_fire(dt: float, now: float) -> void:
@@ -587,8 +704,11 @@ func _aim_and_fire(dt: float, now: float) -> void:
 	for sl in slots:
 		sl.flash = maxf(0.0, sl.flash - dt)
 		sl.cooldown -= dt
-		if not sl.modes.is_empty() and main.ai_controls(team):
-			_auto_mode(sl, dt)
+		if sl.sponson != 0:
+			_work_sponson(sl, dt, now)
+			continue
+		if not sl.modes.is_empty():
+			_auto_mode(sl, dt, main.player_specials(team))
 		var t = sl.target
 		if t != null and (not is_instance_valid(t) or not t.is_alive()):
 			sl.target = null
@@ -620,6 +740,8 @@ func _aim_and_fire(dt: float, now: float) -> void:
 			continue
 		var bp = breach_point() if (sl.weapon.get("blast", 0.0) > 0.0 or sl.weapon.get("beam", 0.0) > 0.0) else null
 		if bp != null:
+			if _gun_picked and _picked_for == null and not sl.modes.is_empty():
+				_picked_for = bp
 			var bwant: float = (bp - position).angle()
 			if sl.turret:
 				turret_goal = bwant
@@ -652,6 +774,11 @@ func _aim_and_fire(dt: float, now: float) -> void:
 		if t == null:
 			sl.cooldown = randf_range(0.3, 0.6)
 			continue
+		if _gun_picked and not sl.modes.is_empty():
+			t = _keep_to_picked(sl, t)
+			sl.target = t
+			if sl.cooldown > 0.0:
+				continue  # changing the setting over
 		var want: float = (t.position - position).angle()
 		if sl.turret:
 			turret_goal = want
@@ -730,6 +857,8 @@ func _draw() -> void:
 	elif team == main.player_team:
 		draw_rect(Rect2(-L * 0.5 - 4, -Wd * 0.5 - 4, L + 8, Wd + 8), Color(1.0, 0.97, 0.88, 0.5 if main.paused else 0.2), false, 1.6 if main.paused else 1.2)
 	if not spr.is_empty():
+		if spr.has("wheel"):
+			_draw_front_wheels(kick)
 		_draw_sprite_hull(Color.WHITE)
 		_draw_damage(L, Wd)
 		if role == "buggy":
@@ -797,6 +926,21 @@ func _draw_sprite_hull(mod: Color) -> void:
 				y0 = -edge
 		var part := Rect2(x0, y0, x1 - x0, y1 - y0)
 		draw_texture_rect_region(tex, part, Rect2((part.position - r.position) * px + Vector2(f * fw, 0), part.size * px), mod)
+
+
+## A buggy's front wheels, turned the way it's steering. They go under the hull, on its axle's springs.
+func _draw_front_wheels(kick: Vector2) -> void:
+	var tex := sprite_tex(vkind + "_wheel")
+	if tex == null:
+		return
+	var n: int = spr.get("frames", 1)
+	var fw := float(tex.get_width()) / n
+	var f := int(fposmod(track_phase, 4.0) / 4.0 * n) % n
+	for side in [-1.0, 1.0]:
+		var at: Vector2 = spr.wheel_at * Vector2(1, side)
+		draw_set_transform(kick + at.rotated(facing), facing + (wheels.steer if wheels else 0.0), Vector2.ONE)
+		draw_texture_rect_region(tex, spr.wheel, Rect2(f * fw, 0, fw, tex.get_height()))
+	draw_set_transform(kick, facing, Vector2.ONE)
 
 
 ## The name of the hull's height image, for its shadow and outline. A damaged one is put together, once,
@@ -870,7 +1014,8 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 
 ## A burnt-out wreck: the baked burnt hull, its turret knocked askew.
 func _draw_sprite_wreck(L: float) -> void:
-	draw_circle(Vector2.ZERO, L * 0.75, Color(0.03, 0.03, 0.02, 0.35))
+	if main._dot_tex != null:  # scorched ground, fading out
+		draw_texture_rect(main._dot_tex, Rect2(-Vector2(L, L), Vector2(L, L) * 2.0), false, Color(0.03, 0.03, 0.02, 0.6))
 	draw_texture_rect(sprite_tex(vkind + "_wreck"), spr.hull, false)
 	if spr.has("turret") and spr.get("wreck_turret", true):
 		var tex := sprite_tex(vkind + "_wreck_turret")
@@ -1180,23 +1325,25 @@ func _draw_sunburst(c: Vector2, r: float, col: Color) -> void:
 	draw_circle(c, r * 0.3, col.darkened(0.5))
 
 
-## A hull-mounted gun: a ball mount with the gun's shroud (three barrels for a rotor cannon).
+## A hull or sponson gun: a ball mount with the gun's shroud (three barrels for a rotor cannon).
 func _draw_mount(sl: Dictionary) -> void:
 	var m: Vector2 = sl.mount
-	var a: float = sl.angle - facing  # we're drawing in hull space
+	var heading := _gun_angle(sl)
+	var a := heading - facing  # we're drawing in hull space
 	var dir := Vector2.from_angle(a)
 	var nrm := dir.orthogonal()
 	var rotor: bool = sl.weapon.get("burst", 1) >= 5 and sl.weapon.get("pen", 0) >= 4
-	var gun := sprite_tex("vgun_rotor" if rotor else "vgun_stubber") if not spr.is_empty() else null
+	var pic: String = sl.pic if sl.pic != "" else ("rotor" if rotor else "stubber")
+	var gun := sprite_tex("vgun_" + pic) if not spr.is_empty() else null
 	if gun != null:  # its picture, with a shadow on the hull under it
 		var hull_at := -Vector2.from_angle(facing) * hull_kick * 2.5
-		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0), sl.angle, Vector2.ONE)
+		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0), heading, Vector2.ONE)
 		draw_texture_rect(gun, GUN_RECT, false, Color(0, 0, 0, 0.45))
-		draw_set_transform(hull_at + m.rotated(facing), sl.angle, Vector2.ONE)
+		draw_set_transform(hull_at + m.rotated(facing), heading, Vector2.ONE)
 		draw_texture_rect(gun, GUN_RECT, false)
 		draw_set_transform(hull_at, facing, Vector2.ONE)
 		if sl.flash > 0.0:
-			draw_circle(m + dir * (17.0 if rotor else 14.0), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
+			draw_circle(m + dir * (17.0 if rotor else (12.5 if sl.sponson != 0 else 14.0)), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
 		return
 	draw_circle(m, 5.0, DARK)
 	draw_circle(m, 4.2, Color(0.2, 0.19, 0.18))

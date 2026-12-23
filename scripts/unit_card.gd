@@ -26,7 +26,7 @@ const SPECIALS := {
 	"breach": ["Breacher", "Breaks walls: can shell or blast a way through buildings"],
 	"carrier": ["Carrier", "Carrier: men board it (right click it) and unload (U)"],
 	"indirect": ["Indirect fire", "Mortars: lob rounds over walls, no sight needed (but not from under a roof). Target (F) then tap: a fire mission; otherwise they shell enemies your side can see. Inaccurate, tighter with each salvo on a mission. Gun (V): HE or smoke (5 smoke salvos a battle). It takes about 10 s to set up and 10 s to pack up before moving. Smoke ends the current mission and waits for a new target, fires one salvo there, then goes back to HE"],
-	"modes": ["2 settings", "Main gun has two settings: V switches them"],
+	"modes": ["2 settings", "Main gun has two settings and picks the one that suits its target; V overrides it until it moves on"],
 	"launcher": ["Launchers", "Grenade launchers: Grenade (T) then tap a spot to fire six of the loaded round there (it turns to face the spot); Gun (V) switches HE / smoke. Three salvos of each"],
 }
 static var _refs := []  # the strongest full-strength unit's power: [infantry, -, -, armour, close combat]
@@ -246,7 +246,8 @@ func _build(sq: Squad, others: int) -> void:
 		top.add_child(_label("%d / %d / %d" % [v.armour[0], v.armour[1], v.armour[2]], 13))
 		top.add_child(_spacer(8))
 		var pl := _pace_level(float(v.vdata.speed))
-		top.add_child(_icon("speed", pl, "Pace: %s (%d), turns %s" % [_pace_name(pl), int(v.vdata.speed), "slowly" if float(v.vdata.turn) < 1.2 else "quickly"]))
+		top.add_child(_icon("speed", pl, "Pace: %s (%d), %s" % [_pace_name(pl), int(v.vdata.speed),
+				"on wheels: turns in a circle, not on the spot" if v.wheels else ("turns slowly" if v.turn_rate < 1.2 else "turns quickly")]))
 		top.add_child(_label(_pace_name(pl), 13))
 		if v.capacity > 0:
 			top.add_child(_spacer(8))
@@ -416,7 +417,11 @@ func _gun_list(sq: Squad) -> Array:
 			var nm: String = sl.weapon.name
 			if not sl.modes.is_empty():
 				nm = "%s: %s" % [String(sl.modes[0].name).split(" (")[0], sl.weapon.get("mode", "")]
-			out.append([sl.weapon, n, nm])
+			var same := out.filter(func(g): return g[0] == sl.weapon)
+			if same.is_empty():
+				out.append([sl.weapon, n, nm])
+			else:
+				same[0][1] += n  # (a tank's two sponson guns)
 		return out
 	var idx := {}
 	for m in sq.members:

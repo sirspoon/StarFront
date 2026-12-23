@@ -485,25 +485,33 @@ def bake_vehicle(name, pool, q):
     pitch = v.get("pitch", vehicles.PITCH)
     print(name + ":")
 
-    def model(build, roll=0.0, wreck=False, hurt=False):
+    def model(build, roll=0.0, wreck=False, hurt=False, steered="wheel" in v):
         m = Model(vehicles.vehicle_materials(v["faction"], materials(v["faction"], burn=0.9 if wreck else 0.0)))
         m.roll, m.wreck, m.hurt, m.kept = roll, wreck, hurt, set()
+        m.steered = steered and not wreck
         build(m)
         return m
 
-    def one(rect, out, models):
+    def one(rect, out, models, whole=None, heights=True):
         frames = []
         for k, m in enumerate(models):
             r = bake(m, rect, px=vehicles.PX, pool=pool, ao_dist=14.0, **q)
             frames.append(to_images(*r[:2], gain=1.32 if v["faction"] == "legion" else 1.5, depth=0.6, worn=0.5))
             if k == 0:
-                save_height(r[0], r[1], rect, vehicles.PX, out)
+                if whole is not None:  # (the shadow and outline take in the front wheels)
+                    r = bake(whole, rect, px=vehicles.PX, pool=pool, ao_dist=14.0, ss=2, ao=1)
+                if heights:
+                    save_height(r[0], r[1], rect, vehicles.PX, out)
         save_strip(frames, out)
 
     hr = v["hull_rect"]
-    one(hr, name + "_hull", [model(v["hull"], roll=k * pitch / 4.0) for k in range(4)])
+    one(hr, name + "_hull", [model(v["hull"], roll=k * pitch / 4.0) for k in range(4)],
+        model(v["hull"], steered=False) if "wheel" in v else None)
+    if "wheel" in v:
+        one(v["wheel_rect"], name + "_wheel", [model(v["wheel"], roll=k * pitch / 4.0) for k in range(4)], heights=False)
     one(hr, name + "_wreck", [model(v["hull"], wreck=True)])
-    one((hr[0] - vehicles.HURT_TAIL, hr[1] - vehicles.HURT_SIDE, hr[2], hr[3] + vehicles.HURT_SIDE), name + "_hurt", [model(v["hull"], hurt=True)])
+    one((hr[0] - vehicles.HURT_TAIL, hr[1] - vehicles.HURT_SIDE, hr[2], hr[3] + vehicles.HURT_SIDE), name + "_hurt", [model(v["hull"], hurt=True)],
+        model(v["hull"], hurt=True, steered=False) if "wheel" in v else None)
     if "turret" in v:
         one(v["turret_rect"], name + "_turret", [model(v["turret"])])
         one(v["turret_rect"], name + "_wreck_turret", [model(v["turret"], wreck=True)])

@@ -1,6 +1,6 @@
 // The air shaking over fresh molten ground: what's already drawn there (ground, men, smoke), seen
-// through rising ripples. Each quad's colour carries its own numbers: r = how strong (1 just struck,
-// 0 none), g = the scar's length over the quad's height. Its UV runs along the scar and across it.
+// through rising ripples. Each strip's colour carries its own numbers: r = how strong (1 just struck,
+// 0 none), g = the strip's length over its width. Its UV runs along the scar and across it.
 shader_type canvas_item;
 render_mode unshaded;
 
