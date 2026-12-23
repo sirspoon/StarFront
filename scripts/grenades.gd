@@ -5,9 +5,14 @@ extends Node2D
 ## open ground smoke grenades, laying a screen there. Squads out of range move up until
 ## a man who has the right grenade can reach. Also keeps the smoke screens, which block
 ## sight (BattleMap.los_clear checks them).
+## With "Automatic grenades" on, the player's squads also throw frags and tank-breakers by
+## themselves when an enemy is in reach (see _auto); smoke grenades wait for an order.
 
 const RANGE := GameData.THROW_RANGE
 const G := GameData.GRENADES
+## Extra room left round their own men when nobody ordered the throw: a throw can land this
+## far off, and men move while it's in the air.
+const AUTO_CARE := 24.0
 
 var main: Node
 var flying: Array = []   # {from, to, t, dur, kind, thrower}
@@ -98,8 +103,45 @@ func _process(dt: float) -> void:
 		return
 	check = 0.2
 	for sq in main.squads:
+		if sq.grenade_order == null and main.auto_specials(sq.team):
+			sq.auto_throw_t -= 0.2
+			if sq.auto_throw_t <= 0.0:
+				sq.auto_throw_t = randf_range(2.0, 3.0)
+				_auto(sq)
 		if sq.grenade_order != null:
 			_carry_out(sq, 0.2)
+
+
+## A player's squad with no throw ordered decides for itself, as often as the computer's do
+## (AICommander._grenade): a tank-breaker at armour, now and then frags at infantry, more
+## often if they're dug in or lying low. Only from where the men stand, with a clear throw:
+## the squad never leaves its orders for it.
+func _auto(sq: Squad) -> void:
+	if sq.vehicle() != null:
+		return
+	var men := {"ap": [], "he": []}
+	for m in sq.effective():
+		if m.state != Soldier.State.READY or m.in_melee:
+			continue
+		for kind in men:
+			if m.grenades.get(kind, 0) > 0:
+				men[kind].append(m)
+	if men.ap.is_empty() and men.he.is_empty():
+		return
+	for e in main.soldiers:
+		if e.team == sq.team or not e.is_alive() or not e.seen_by[sq.team] \
+				or e.state == Soldier.State.EMBARKED or e.state == Soldier.State.ROUTING:
+			continue
+		var kind := "ap" if e.is_vehicle else "he"
+		if not men[kind].any(func(m): return m.position.distance_to(e.position) < RANGE * 0.9 and _clear_throw(m, e.position, kind, AUTO_CARE)):
+			continue
+		if kind == "he":
+			var cover: float = main.map.cell_cover(main.map.cell_of(e.position))
+			if randf() >= (0.5 if cover > 0.2 or e.grounded() else 0.2):
+				continue
+		sq.grenade_order = {"point": e.position, "kind": kind, "target": e, "left": 1 if kind == "ap" else 2,
+				"next": 0.0, "moved": false, "age": 0.0, "thrown": 0, "auto": true}
+		return
 
 
 func _carry_out(sq: Squad, dt: float) -> void:
@@ -111,6 +153,9 @@ func _carry_out(sq: Squad, dt: float) -> void:
 	if t != null and (not is_instance_valid(t) or not t.is_alive()):
 		if o.thrown > 0:
 			sq.grenade_order = null  # got him
+			return
+		if o.get("auto", false):
+			sq.grenade_order = null  # someone else got him first: save it
 			return
 		t = null
 		o.target = null
@@ -131,9 +176,12 @@ func _carry_out(sq: Squad, dt: float) -> void:
 		if d < nd:
 			nd = d
 			nearest = m
-		if d <= RANGE and d < bd and _clear_throw(m, aim, kind):
+		if d <= RANGE and d < bd and _clear_throw(m, aim, kind, AUTO_CARE if o.get("auto", false) else 0.0):
 			bd = d
 			best = m
+	if best == null and o.get("auto", false):
+		sq.grenade_order = null  # the chance has gone: don't move for it
+		return
 	if nearest == null:
 		return  # nobody able just now (pinned, fighting): try again shortly
 	if best == null:
@@ -150,19 +198,21 @@ func _carry_out(sq: Squad, dt: float) -> void:
 		var across := (aim - best.position).normalized().orthogonal()
 		spot += across * (20.0 if o.thrown % 2 == 0 else -20.0)
 	_throw(best, kind, spot)
+	if o.get("auto", false) and o.thrown == 0:
+		main.log_message("%s: %s!" % [sq.name, "frag out" if kind == "he" else "tank-breaker"])
 	o.left -= 1
 	o.thrown += 1
 	o.next = 0.4
 
 
 ## Can m throw at aim without it hitting a wall on the way, or bursting on top of himself
-## or his own side?
-func _clear_throw(m: Soldier, aim: Vector2, kind: String) -> bool:
+## or his own side? (care: extra distance to leave.)
+func _clear_throw(m: Soldier, aim: Vector2, kind: String, care := 0.0) -> bool:
 	if main.map.first_obstacle(m.position, aim) != aim:
 		return false  # a wall between: it would bounce back at him
 	if kind == "smoke":
 		return true
-	var safe: float = float(G[kind].blast) + 12.0
+	var safe: float = float(G[kind].blast) + 12.0 + care
 	if m.position.distance_to(aim) < safe + 6.0:
 		return false  # too close to throw it safely
 	for f in main.soldiers:

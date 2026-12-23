@@ -25,6 +25,8 @@ var grenade_mode := false
 var cover_mode := false   # the Cover view (C): colours the ground by the cover it gives
 var cover_view: CoverView  # the next click / tap picks where to throw grenades
 var grenades_thrown := [0, 0]
+var auto_specials_on := true  # the "Automatic grenades" option
+var _test_specials := "--player-specials" in OS.get_cmdline_user_args()
 var heavy_kills := [0, 0]
 var friendly_kills := [0, 0]
 var peeks := [0, 0]  # men leaning out round cover to shoot
@@ -148,6 +150,7 @@ func _ready() -> void:
 			shot_zoom = float(a.trim_prefix("--shot-zoom="))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	TroopOutline.load_option()
+	auto_specials_on = Settings.on("autospecials", true)
 	previous_stage = Settings.last_stage()
 	Settings.stage("starting (%s)" % Settings.summary())
 	touch_mode = "--touch" in args or DisplayServer.is_touchscreen_available() \
@@ -616,6 +619,13 @@ func restart(same: bool) -> void:
 		Settings.next_watch = spectate
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+## Lets the player's troops use grenades and launchers by themselves, or stops them, straight
+## away, and remembers the choice.
+func set_auto_specials(on: bool) -> void:
+	auto_specials_on = on
+	Settings.save_option("autospecials", on)
 
 
 ## Turns the outlines round troops on or off straight away, and remembers the choice.
@@ -1175,6 +1185,17 @@ func _add_ash() -> void:
 ## Does the computer command this side? (Its own side always; both when watching or testing.)
 func ai_controls(team: int) -> bool:
 	return team != player_team or autotest or spectate
+
+
+## Is this the player's own side, whose troops only throw grenades by themselves if the
+## "autospecials" option is on? (Test aid: --player-specials makes a test battle's side 0 act so.)
+func player_specials(team: int) -> bool:
+	return team == player_team and (not ai_controls(team) or _test_specials)
+
+
+## Should this side's squads and carriers use their grenades without being told?
+func auto_specials(team: int) -> bool:
+	return auto_specials_on and player_specials(team)
 
 
 func start_battle(player_faction: String, watch := false) -> void:

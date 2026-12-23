@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEXT := """PROTOTYPE (before 1.0)
 - A new Kestrel gunship: a detailed armoured craft with turning fans, firing guns and its shadow on the ground
+- Your troops throw frags and tank-breakers and fire carrier launchers by themselves (switch in Options)
 - Molten ground burns anyone on it for about 20 seconds, so a bombardment can close off an area; troops go round it
 - Smoother airstrikes, with billowing explosions, and orbital rods that leave a cracked molten scar which cools to black
 - Menus that fit the screen and scroll properly, with quicker buttons in Options

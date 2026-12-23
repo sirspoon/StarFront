@@ -20,6 +20,7 @@ var fire_log: Array = []     # recent incoming fire: [time, direction]
 var queue: Array = []   # orders still to come: {kind: "move"/"line", a, b, face, run}
 var current = null      # the order being carried out now (for drawing the route), or null
 var grenade_order = null  # a throw the squad has been told to make (see Grenades), or null
+var auto_throw_t := randf() * 2.5  # seconds until the squad next looks for a throw of its own (see Grenades._auto)
 # mortars (see Mortars)
 var fire_mission = null   # the spot the player told the mortars to shell (Vector2), or null
 var mortar_kind := "he"   # the round loaded: "he" or "smoke" (smoke: one salvo, then back to HE)

@@ -119,6 +119,7 @@ func setup(m: Node) -> void:
 			+ "T then click: grenades. At armour: tank-breakers,\n" \
 			+ "   at infantry: frags, at open ground: smoke screen.\n" \
 			+ "   Carriers fire a salvo of their loaded round there\n" \
+			+ "   They also use them unasked (switch in Options)\n" \
 			+ "1-9: select squads\n" \
 			+ "Space: pause (orders still work)\n" \
 			+ "WASD / arrows / screen edge / middle-drag: scroll\n" \
@@ -695,6 +696,7 @@ func show_options() -> void:
 			["sunshadows", "Sun shadows under men and vehicles", true],
 			["lights", "Combat lights and moonlight", true],
 			["outlines", "Troop outlines (yours white, selected green, enemy red)", false],
+			["autospecials", "Automatic grenades (your troops and carriers use them unasked)", true],
 			["insignias", "Unit insignias when zoomed out", true],
 			["sound", "Sound", true],
 			["perfhud", "Performance readout (frame times, for testing)", false]]:
@@ -707,6 +709,8 @@ func show_options() -> void:
 		checks[o[0]] = c
 		if o[0] == "outlines":
 			c.toggled.connect(main.set_outlines)  # needs no restart, so it doesn't wait for Apply
+		elif o[0] == "autospecials":
+			c.toggled.connect(main.set_auto_specials)  # (nor does this)
 	v.add_child(scroll)
 	var prev: String = main.previous_stage
 	if prev != "" and prev != "ran fine" and not prev.begins_with("menu up"):
