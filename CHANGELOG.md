@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.25 (2026-12-23)
+## v1.27 (2026-12-23)
 - Squads no longer jam at corners. Each man had to stand on the exact same spot before heading on, so a squad shoved
   itself off it over and over; and the rule that lets a held-up man squeeze past the others had stopped working when the
   spacing check went to every other frame (v1.22). Men now go on to the next point once they're near enough with a clear
@@ -13,6 +13,24 @@
 - Mortar gunners no longer pack up the mortar to hop into cover, and the computer's move out from under a roof to fire.
 - Battles between computers are quicker, as everyone gets to the fight.
 - Test aid: `--log-stuck` (with `--autotest`) prints units standing idle and men held up.
+
+## v1.26 (2026-12-23)
+- Swords are properly handled (`scripts/swordplay.gd`). The Oathblades and their Champion wind up and cut, there and
+  back, chop from overhead, thrust and now and then whirl right round, with a faint blue blur behind the blade, and
+  they knock blows aside. The Trench Raiders slash, stab and parry with their knives the same way.
+- Away from a fight, the Oathblades' swords sway with their stride, and every so often they twirl, circle or salute
+  with them. They don't while they're shooting.
+- The sword arm really moves: it is two baked pieces (`bake.py arms`) reaching from the shoulder to the hilt.
+- For looks only: blows land when and as hard as they did before. Men lying down hold their blades as before.
+- Test aid: `--demo-swords` shows them fighting, marching and going through the flourishes in the chapel square.
+
+## v1.25 (2026-12-23)
+- Men lying down now crawl instead of sliding: the knees are drawn up and pushed straight in turn, the opposite elbow
+  reaches forward with each, and the body sways a little. The feet keep pace with the ground, so slow men crawl slowly,
+  and they ease in and out of it as they start and stop. Shadows, outlines, capes and drawn swords move with them.
+- It bends the lying-down pictures already there (`scripts/crawl.gd`), so there are no new images to load. Only men on
+  screen and close enough to see are redrawn for it.
+- Test aid: `--demo-crawl` has one of each kind of soldier crawl to and fro in the chapel square.
 
 ## v1.24 (2026-12-23)
 - Your troops use their grenades by themselves, as the computer's do: tank-breakers at armour and frags at

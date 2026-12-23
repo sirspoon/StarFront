@@ -1,4 +1,4 @@
-# StarFront handover (as of v1.24, 23 Dec 2026)
+# StarFront handover (as of v1.26, 23 Dec 2026)
 
 Read `CLAUDE.md` first: workflow (push to `main`, bump the version by 0.01 in `scripts/game_data.gd` and
 `project.godot`, `CHANGELOG.md`, `scripts/whats_new.gd`), test commands and code notes. Every push rebuilds the
@@ -48,5 +48,4 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
 3. **Realism plan, still to do**:
    - A colour and detail pass on all models (grime, stowage, panel lines, muted colours).
    - A battlefield colour-grade shader, with a phone toggle.
-4. **Optional**: soften the sharply bent far arm on some lying men; add back a small crawl movement (baked legs
-   don't move).
+4. **Optional**: soften the sharply bent far arm on some lying men.

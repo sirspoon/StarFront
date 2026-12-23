@@ -65,6 +65,7 @@ var charger := false          # assault troops: charge into close combat
 var melee_target: Soldier = null
 var in_melee := false         # locked in a fight at arm's length
 var melee_cd := 0.0
+var sword: Swordplay = null   # how he handles his blade, if he has one (for drawing)
 var swing := 0.0              # 1 just after a blow, fading (for drawing)
 var charging: Soldier = null  # the enemy he's rushing at
 var charge_check := 0.0
@@ -99,6 +100,7 @@ func setup(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	weapon = GameData.WEAPONS[data.weapon]
 	melee = GameData.MELEE[data.get("melee", "gun_butt")]
 	charger = data.get("charger", false)
+	sword = Swordplay.make(self)
 	grenades = data.get("grenades", {}).duplicate()
 	heavy = data.get("heavy", false)
 	mortar = data.get("mortar", false)
@@ -176,6 +178,27 @@ func prone_sprite() -> bool:
 	return posture == "prone" and body_sprite_name().contains("_prone")
 
 
+## His lying-down picture (without a set-up gun).
+func prone_name() -> String:
+	return "soldier_" + (gunner_kind() if heavy else kind) + "_prone"
+
+
+## How far into the crawling movement he's drawn: 0 (lying still) to Crawl.LEVELS.
+func crawl_level() -> int:
+	if crawl_t <= 0.0 or posture != "prone" or not is_alive() or body_sprite_name() != prone_name() or body_sprite() == null:
+		return 0
+	return ceili(crawl_t * Crawl.LEVELS)
+
+
+## The picture he's to be drawn with bent into his crawl (null: lying still, draw it as it is).
+func _crawl_mesh(layer: Crawl.Layer) -> ArrayMesh:
+	var level := crawl_level()
+	if level == 0:
+		return null
+	var b := Crawl.build_for(self)
+	return Crawl.mesh_for(b, Crawl.step_at(b, walk), level, layer)
+
+
 ## Where a body image is drawn: lying-down images reach further back, for their legs
 ## (tools/sprites/infantry.py rect, PRONE_X0).
 func sprite_rect(tex: CanvasTexture, prone_img := false) -> Rect2:
@@ -193,6 +216,9 @@ func deploy_gap() -> float:
 
 
 var sun_shadow: SunShadow = null
+var crawl_t := 0.0  # how far into the crawling movement he is (eases in and out as he starts and stops)
+var crawl_build: Crawl.Build = null
+var crawl_build_heavy := false
 var posture_lock := ""  # test aid (--gallery-pose): holds him in this posture
 var gun_shadow: SunShadow = null
 var outline: TroopOutline = null      # the "Troop outlines" option
@@ -336,6 +362,8 @@ func tick(dt: float, now: float) -> void:
 		if moving and bleed_step <= 0.0:
 			bleed_step = 0.5
 			main.decals.add_smear(position, -Vector2.from_angle(facing), 9.0, Color(colors.blood))
+	if sword:
+		sword.tick(dt, now)
 	refresh_look()
 
 
@@ -350,12 +378,26 @@ func refresh_look() -> void:
 		return
 	# turning shows in 5-degree steps and the stride at about 7 frames a second: plenty at this
 	# size, and far fewer redraws when a whole army is on the move
-	var k := hash([int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, hp,
+	var crawl := crawl_level()
+	if crawl > 0 and not _in_view():
+		crawl = 0  # the bent picture can't be seen: don't redraw for each step
+	if crawl > 0:
+		crawl += Crawl.step_at(Crawl.build_for(self), walk) * 10
+	var k := hash([crawl, sword.look() if sword else 0, int(facing * 12.0), posture, int(lean * 4.0), squad.selected, squad.sub.has(self), state, hp,
 			flash > 0.0, int(swing * 4.0), int(walk * 0.6) if moving else -1, int(setup_t * 4.0) + int(mortar_set * 4.0) * 7, in_melee,
 			charging != null, squad.prone, reload_t > 0.0, main.camera.zoom.x < LOD_ZOOM, main.paused and team == main.player_team])
 	if k != _look or main.always_draw:
 		_look = k
 		queue_redraw()
+
+
+## On screen, and near enough for the detail to be drawn?
+func _in_view() -> bool:
+	if main.camera.zoom.x < LOD_ZOOM:
+		return false
+	var d: Vector2 = (position - main.camera.position).abs()
+	var half: Vector2 = get_viewport_rect().size * 0.5 / main.camera.zoom.x
+	return d.x < half.x + 80.0 and d.y < half.y + 80.0
 
 
 func _try_board() -> void:
@@ -389,6 +431,7 @@ func _update_posture(dt: float) -> void:
 		posture = "stand"
 	if posture_lock != "":
 		posture = posture_lock
+	crawl_t = move_toward(crawl_t, 1.0, dt * 4.0) if posture == "prone" and moving else move_toward(crawl_t, 0.0, dt * 4.0)
 	var firing := burst_left > 0 or flash > 0.0
 	var want := 0.0
 	peek_t = maxf(0.0, peek_t - dt)
@@ -763,6 +806,8 @@ func _strike(foe: Soldier, now: float) -> void:
 		p *= 0.5  # fighting back from the ground
 	p = minf(p, 0.95)
 	swing = 1.0
+	if sword:
+		sword.strike()
 	melee_cd = float(m.cooldown) * randf_range(0.85, 1.15) * (1.8 if grounded() else 1.0)
 	last_fire_time = now
 	foe.add_suppression(6.0, now)
@@ -908,12 +953,13 @@ func _draw_body() -> void:
 		draw_line(Vector2.ZERO, off, Color(Color(colors.coat).darkened(0.2), 0.6), r * 1.1)
 		draw_circle(Vector2.ZERO, r * 0.55, Color(Color(colors.coat).darkened(0.25), 0.6))
 	# a blow twists his body into it: a slash with a blade, a jab with a gun butt
-	var fa := facing + sin(swing * PI) * (0.45 if melee.get("blade", false) else 0.8) + lean * 0.35  # leaning out: the body twists round the corner
+	var twist: float = sword.pose[4] if swings_arm() else sin(swing * PI) * (0.45 if melee.get("blade", false) else 0.8)
+	var fa := facing + twist + lean * 0.35  # leaning out: the body twists round the corner
 	draw_set_transform(off, fa, Vector2.ONE)
 	var bscale := Vector2.ONE
 	if prone:
 		# legs stretched out behind him, shuffling when he crawls
-		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0
+		var c := sin(walk * 1.5) * r * 0.25 if moving else 0.0  # (zoomed out, or no picture)
 		var own: bool = prone_sprite() and main.camera.zoom.x >= LOD_ZOOM
 		for sgn in ([] if own else [-1.0, 1.0]):  # (his own lying-down image has its legs baked in)
 			var k: float = c * sgn
@@ -948,7 +994,7 @@ func _draw_body() -> void:
 		_draw_sprite_body(bs)
 		if sun_shadow:
 			var hs := SHADOW_HEIGHT * ((1.0 if prone_sprite() else 0.3) if prone else 0.65 if crouch and not kneel_sprite() else 1.0)
-			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs)
+			sun_shadow.place(body_sprite_name(), sprite_rect(bs, prone_sprite()), off, fa, bscale, hs, _crawl_mesh(Crawl.Layer.HEIGHT))
 		if gun_shadow:
 			if heavy and setup_t > 0.0:
 				gun_shadow.place("hwgun_" + gunner_kind(), gun_rect(), off, fa, Vector2.ONE, SHADOW_HEIGHT * 0.8)
@@ -990,7 +1036,7 @@ func _draw_body() -> void:
 ## The line round his picture, and round his heavy gun or mortar when that stands apart from him.
 func _place_outline(off: Vector2, angle: float, scl: Vector2) -> void:
 	var col := TroopOutline.color_for(self)
-	outline.place(body_sprite_name(), sprite_rect(body_sprite(), prone_sprite()), col, off, angle, scl)
+	outline.place(body_sprite_name(), sprite_rect(body_sprite(), prone_sprite()), col, off, angle, scl, _crawl_mesh(Crawl.Layer.HEIGHT))
 	if gun_outline == null:
 		return
 	if heavy and setup_t > 0.0:
@@ -1410,18 +1456,23 @@ func _draw_sprite_body(tex: CanvasTexture) -> void:
 		if gun:
 			draw_texture_rect(gun, Rect2(sprite_rect(gun).position + Vector2(gx, 0), gun.diffuse_texture.get_size() / SPRITE_PX), false)
 		draw_set_transform_matrix(tf)
-	draw_texture_rect(tex, rect, false)
+	if swings_arm() and sword.drawn():
+		_draw_sword_arm()  # (under him: his shoulder plate covers the top of it)
+	var crawling := _crawl_mesh(Crawl.Layer.BODY)
+	if crawling != null:
+		draw_mesh(crawling, tex)
+	else:
+		draw_texture_rect(tex, rect, false)
 	var flat := prone_sprite()  # lying down, his off hand is out in front of him (tools/sprites/infantry.py PRONE_BLADE_HAND)
-	if kind == "raider" or kind == "raider_sgt":
-		var sg := kind == "raider_sgt"
-		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.35, -r * 0.7), r * (1.5 if sg else 0.9), 1.5 if sg else 1.2,
-				Color(0.52, 0.52, 0.5), Color(0.24, 0.18, 0.12), sg)
-	elif kind == "oathblade" or kind == "blade_champion":
-		var great := kind == "blade_champion"
-		_draw_blade(Vector2(r * 1.7, -r * 0.8) if flat else Vector2(r * 0.25, -r * 0.75), r * (2.1 if great else 1.7), 2.4 if great else 1.9,
-				Color(0.56, 0.58, 0.6), Color(0.2, 0.18, 0.17), true, Color(0.5, 0.75, 1.0, 0.22))
+	if sword:
+		var b: Dictionary = BLADES[kind]
+		if swings_arm() and sword.drawn():
+			_draw_swung_blade(b)
+		else:
+			_draw_blade(Crawl.point(self, Vector2(r * 1.7, -r * 0.8)) if flat else Vector2(r * 0.35, -r * 0.7), r * b.length, b.width,
+					b.steel, b.hilt, b.guard, b.glow)
 	elif kind == "pyre_warden":
-		_draw_pilot_light(Vector2(r + (26.8 if prone_sprite() else 12.9 if kneel_sprite() else 11.3), 3.6))
+		_draw_pilot_light(Crawl.point(self, Vector2(r + (26.8 if flat else 12.9 if kneel_sprite() else 11.3), 3.6)))
 
 
 ## The flame projector's pilot light: a small, dim flicker at the nozzle.
@@ -1431,7 +1482,85 @@ func _draw_pilot_light(at: Vector2) -> void:
 	draw_circle(at, 0.7 * f, Color(0.55, 0.75, 1.0, 0.55))
 
 
-## A blade in his off hand: held point-forward ready, swept across in a blow, and
+## The blades drawn over the baked pictures (length in radii). glow: the faint field on its edge.
+const BLADES := {
+	"raider": {"length": 0.9, "width": 1.2, "steel": Color(0.52, 0.52, 0.5), "hilt": Color(0.24, 0.18, 0.12), "guard": false, "glow": Color(0, 0, 0, 0)},
+	"raider_sgt": {"length": 1.5, "width": 1.5, "steel": Color(0.52, 0.52, 0.5), "hilt": Color(0.24, 0.18, 0.12), "guard": true, "glow": Color(0, 0, 0, 0)},
+	"oathblade": {"length": 1.7, "width": 1.9, "steel": Color(0.56, 0.58, 0.6), "hilt": Color(0.2, 0.18, 0.17), "guard": true, "glow": Color(0.5, 0.75, 1.0, 0.22)},
+	"blade_champion": {"length": 2.1, "width": 2.4, "steel": Color(0.56, 0.58, 0.6), "hilt": Color(0.2, 0.18, 0.17), "guard": true, "glow": Color(0.5, 0.75, 1.0, 0.22)},
+}
+const ARM_LENGTH := {"sworn": 7.5, "legion": 6.0}  # each half of the sword arm (tools/sprites/infantry.py)
+
+
+## Is his sword arm moved by his Swordplay (on his feet or kneeling, with his baked picture)?
+func swings_arm() -> bool:
+	return sword != null and posture != "prone" and body_sprite() != null
+
+
+## A pose's place for his hand, in his own frame.
+func _sword_hand(pose: Array) -> Vector2:
+	return Vector2(pose[0], pose[1]) * radius + Vector2(3.0 if posture == "crouch" else 0.0, 0.0)  # (kneeling, he leans forward)
+
+
+## The blade's shadow on the ground, and the arm that holds it: two baked pieces from the shoulder
+## to the hand, drawn shorter as the arm folds, its elbow out to the side.
+func _draw_sword_arm() -> void:
+	var tf := get_meta("body_tf") as Transform2D
+	var hand := _sword_hand(sword.pose)
+	var b: Dictionary = BLADES[kind]
+	var tip: Vector2 = hand + Vector2.from_angle(sword.pose[2]) * radius * b.length * sword.pose[3]
+	var fall := (SunShadow.SUN * 5.0).rotated(-tf.get_rotation())
+	draw_line(hand + fall, tip + fall, Color(0, 0, 0, 0.22), b.width + 0.6)
+	var shoulder := Vector2(0.5 if faction == "sworn" else 0.2, -7.3 if faction == "sworn" else -5.7) + Vector2(3.0 if posture == "crouch" else 0.0, 0.0)
+	var full: float = ARM_LENGTH[faction]
+	var to := hand - shoulder
+	var d := maxf(to.length(), 0.1)
+	var half := clampf(d * 0.56, full * 0.42, full)
+	var out := to.orthogonal() / d
+	if out.dot(Vector2(-0.4, -1.0)) < 0.0:
+		out = -out
+	var elbow := shoulder + to * 0.5 + out * sqrt(maxf(half * half - d * d * 0.25, 0.0))
+	for seg in [["upper", shoulder, elbow], ["fore", elbow, hand]]:
+		var t := sprite_tex("arm_%s_%s" % [faction, seg[0]])
+		if t == null:
+			continue
+		var v: Vector2 = seg[2] - seg[1]
+		draw_set_transform_matrix(tf * Transform2D(v.angle(), Vector2(v.length() / full, 1.0), 0.0, seg[1]))
+		draw_texture_rect(t, Rect2(Vector2(-3, -3), t.diffuse_texture.get_size() / SPRITE_PX), false)
+	draw_set_transform_matrix(tf)
+
+
+## The blade where his Swordplay has it, with the blur of its path behind it.
+func _draw_swung_blade(b: Dictionary) -> void:
+	var length: float = radius * b.length
+	var trail := sword.trail()
+	if trail.size() > 1:
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var index := PackedInt32Array()
+		var tint := Color(0.62, 0.82, 1.0) if faction == "sworn" else Color(0.85, 0.85, 0.85)
+		var strength := (0.62 if sword.fighting else 0.42) if faction == "sworn" else 0.25
+		for i in trail.size():
+			var p: Array = trail[i]
+			var back: float = p[4] - sword.pose[4]  # (his body has turned since)
+			var h := _sword_hand(p).rotated(back)
+			var v: Vector2 = Vector2.from_angle(p[2] + back) * length * p[3]
+			var fade := 1.0 - float(i) / (trail.size() - 1)
+			pts.append(h + v * 0.35)
+			pts.append(h + v)
+			cols.append(Color(tint, 0.0))
+			cols.append(Color(tint, strength * fade * fade))
+			if i > 0:
+				var j := i * 2
+				index.append_array([j - 2, j - 1, j, j - 1, j + 1, j])
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), index, pts, cols)
+	var a: float = sword.pose[2]
+	var l: float = sword.pose[3]
+	_blade_at(_sword_hand(sword.pose), a if l >= 0.0 else a + PI, length, b.width, b.steel, b.hilt, b.guard,
+			b.glow if in_melee or charging != null or not sword.move.is_empty() else Color(0, 0, 0, 0), absf(l))
+
+
+## A blade in the hand of a man lying down, or drawn without pictures: held point-forward ready, swept across in a blow, and
 ## carried down by his side when there's no close fight.
 func _draw_blade(hand: Vector2, length: float, width: float, steel: Color, hilt: Color, guard: bool, glow := Color(0, 0, 0, 0)) -> void:
 	var ready := in_melee or charging != null
@@ -1448,15 +1577,24 @@ func _draw_blade(hand: Vector2, length: float, width: float, steel: Color, hilt:
 	var a := -0.25 if ready else -0.75  # point forward, or held low and ready
 	if swing > 0.0:
 		a = lerpf(-1.4, 0.9, 1.0 - swing)  # the slash sweeps across in front of him
+	_blade_at(hand, a, length, width, steel, hilt, guard, glow if ready else Color(0, 0, 0, 0))
+	if swing > 0.5:  # the blur of the blow
+		draw_arc(hand, length * 0.85, a - 0.9, a, 8, Color(0.85, 0.85, 0.85, (swing - 0.5) * 0.3), 1.0)
+
+
+## A blade with its hilt in `hand`, pointing along a. tilt: how much of its length shows (1 level,
+## 0 pointing straight up).
+func _blade_at(hand: Vector2, a: float, length: float, width: float, steel: Color, hilt: Color, guard: bool, glow: Color, tilt := 1.0) -> void:
 	var dir := Vector2.from_angle(a)
 	var n := dir.orthogonal()
+	length = maxf(length * tilt, 2.2)
 	var base := hand + dir * 1.0
 	var tip := hand + dir * length
 	var hw := width * 0.5
 	var shoulder := base + dir * (length - 1.0) * 0.8  # where the blade starts to narrow to the point
 	var blade := PackedVector2Array([base + n * hw, shoulder + n * hw * 0.75, tip, shoulder - n * hw * 0.75, base - n * hw])
-	if glow.a > 0.0 and ready:
-		# a faint field crackling round the edge, not a light-sabre
+	if glow.a > 0.0:
+		# a faint field crackling round the edge
 		var g := PackedVector2Array([base + n * (hw + 1.0), shoulder + n * (hw + 0.9), tip + dir * 1.0, shoulder - n * (hw + 0.9), base - n * (hw + 1.0)])
 		draw_colored_polygon(g, glow)
 	var outline := PackedVector2Array([base + n * (hw + 0.4), shoulder + n * (hw * 0.75 + 0.4), tip + dir * 0.5, shoulder - n * (hw * 0.75 + 0.4), base - n * (hw + 0.4)])
@@ -1468,11 +1606,9 @@ func _draw_blade(hand: Vector2, length: float, width: float, steel: Color, hilt:
 	if guard:
 		draw_line(hand + n * (hw + 1.5), hand - n * (hw + 1.5), Color(0.04, 0.04, 0.04), 1.8)
 		draw_line(hand + n * (hw + 1.2), hand - n * (hw + 1.2), Color(0.32, 0.3, 0.28), 1.0)
-	draw_line(hand - dir * 3.0, hand, Color(0.04, 0.04, 0.04), width * 0.7 + 1.0)
-	draw_line(hand - dir * 2.8, hand, hilt, width * 0.7)
-	draw_circle(hand - dir * 3.2, width * 0.45 + 0.3, Color(0.3, 0.29, 0.27))
-	if swing > 0.5:  # the blur of the blow
-		draw_arc(hand, length * 0.85, a - 0.9, a, 8, Color(0.85, 0.85, 0.85, (swing - 0.5) * 0.3), 1.0)
+	draw_line(hand - dir * 3.0 * tilt, hand, Color(0.04, 0.04, 0.04), width * 0.7 + 1.0)
+	draw_line(hand - dir * 2.8 * tilt, hand, hilt, width * 0.7)
+	draw_circle(hand - dir * 3.2 * tilt, width * 0.45 + 0.3, Color(0.3, 0.29, 0.27))
 
 
 var pool_seed := randi()

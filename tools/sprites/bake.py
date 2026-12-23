@@ -537,6 +537,17 @@ def bake_soldier(kind, pool, q):
         save_height(res[0], res[1], rc, infantry.PX, name)
 
 
+def bake_arms(pool, q):
+    """The sword arms' pieces: sprites/arm_<faction>_upper.png and _fore.png."""
+    import infantry
+    for faction in infantry.ARM_LENGTH:
+        for k, part in enumerate(("upper", "fore")):
+            m = Model(infantry.soldier_materials(faction, materials(faction)))
+            infantry.sword_arm(m, faction, part == "fore")
+            r = bake(m, infantry.arm_rect(infantry.ARM_LENGTH[faction][k]), px=infantry.PX, pool=pool, ao_dist=5.0, **q)
+            save_strip([to_images(*r[:2], gain=1.25 if faction == "legion" else 1.15)], "arm_%s_%s" % (faction, part))
+
+
 def main():
     build_lib()
     sys.path.insert(0, HERE)
@@ -560,6 +571,9 @@ def main():
             elif name == "infantry":
                 for kind in infantry.SOLDIERS:
                     bake_soldier(kind, pool, q)
+                bake_arms(pool, q)
+            elif name == "arms":
+                bake_arms(pool, q)
             elif name in infantry.SOLDIERS:
                 bake_soldier(name, pool, q)
             elif name == "kestrel":

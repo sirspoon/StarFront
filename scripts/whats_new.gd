@@ -6,6 +6,8 @@ extends RefCounted
 
 const TEXT := """PROTOTYPE (before 1.0)
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about
+- The Sworn swing their swords in sweeping cuts, chops and spins, and twirl them now and then on the march
+- Men lying down crawl on knees and elbows instead of sliding along
 - A new Kestrel gunship: a detailed armoured craft with turning fans, firing guns and its shadow on the ground
 - Your troops throw frags and tank-breakers and fire carrier launchers by themselves (switch in Options)
 - Clearer Cover view: walls, sandbags and rubble show as whole shapes instead of separate squares
