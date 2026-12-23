@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.31 (2026-12-23)
+- Close combat no longer rings like a bell. The old blade sound was a few pure notes left to ring, used for hits and
+  parries alike and mixed into the Sworn's edict blades.
+- A blade going home is now a swish and a heavy chop into armour; a blow caught on the other man's blade has its own sound,
+  a short hard clack of steel with the edges grinding apart. Edict blades keep their electric crack, over the new chop.
+
 ## v1.29 (2026-12-23)
 - The battlefield is redrawn to match the soldiers and vehicles, on both maps. Earth, grass, gravel and tarmac are proper
   worn surfaces that run raggedly into each other, and paving, walls and floors are separate chipped stones.
