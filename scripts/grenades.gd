@@ -208,7 +208,7 @@ func _carry_out(sq: Squad, dt: float) -> void:
 ## Can m throw at aim without it hitting a wall on the way, or bursting on top of himself
 ## or his own side? (care: extra distance to leave.)
 func _clear_throw(m: Soldier, aim: Vector2, kind: String, care := 0.0) -> bool:
-	if main.map.first_obstacle(m.position, aim) != aim:
+	if main.map.first_wall(m.position, aim) != aim:
 		return false  # a wall between: it would bounce back at him
 	if kind == "smoke":
 		return true
@@ -230,7 +230,7 @@ func _throw(m: Soldier, kind: String, spot: Vector2) -> void:
 	m.burst_left = 0
 	var d := m.position.distance_to(spot)
 	var land := spot + Vector2.from_angle(randf() * TAU) * randf() * d * 0.12  # nobody throws perfectly
-	var hit_wall: Vector2 = main.map.first_obstacle(m.position, land)
+	var hit_wall: Vector2 = main.map.first_wall(m.position, land)
 	if hit_wall != land:
 		land = hit_wall.move_toward(m.position, 6.0)  # glanced off a wall
 	if kind != "smoke" and land.distance_to(m.position) < float(G[kind].blast) + 10.0:
@@ -254,7 +254,7 @@ func launch(v: Vehicle, kind: String, at = null) -> void:
 		var dist := reach + (k * 8.0 - 8.0 if kind == "smoke" else randf_range(-25.0, 25.0))
 		var from := v.position + Vector2(-v.length * 0.05, side * v.width * 0.5).rotated(v.facing)
 		var to := v.position + Vector2.from_angle(ang) * dist
-		var wall: Vector2 = main.map.first_obstacle(from, to)
+		var wall: Vector2 = main.map.first_wall(from, to)
 		if wall != to:
 			to = wall.move_toward(from, 6.0)
 		flying.append({"from": from, "to": to, "t": -0.09 * k - (0.04 if side > 0.0 else 0.0), "dur": 0.55 + dist / 420.0,
