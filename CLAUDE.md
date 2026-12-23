@@ -142,6 +142,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   `--perf-hud` (or the Options switch "perfhud") shows the performance readout on screen.
 - `--log-guns` prints each change of a tank's main gun setting (beam / pulse, AP / HE), each carrier launcher
   salvo (LAUNCH) and each barricade or sandbag cell a vehicle crashes through (BASH).
+- Sponson guns ("sponson" in `GameData.VEHICLES`, `Vehicle._work_sponson`) cover only their own flank (`SPONSON_MID`, `SPONSON_ARC`) and aim relative to the
+  hull. `--test-sponsons` (with `--autotest`, headless is fine) checks which fire at a man at each angle; `--no-sponsons` leaves
+  them off for balance runs; `--shot-sponson` (with `--shot-team=0|1`) waits for one firing and centres a screenshot on its tank.
 - `--log-slots` prints, for each squad order, how good the best gun's firing spot is against the squad's average
   (`--no-gun-slots` turns off giving the best guns first pick, to compare).
 - `--demo-vdamage` knocks every vehicle down to about a third of its hull a second in (to see the battle damage).

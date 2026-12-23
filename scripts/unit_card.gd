@@ -417,7 +417,11 @@ func _gun_list(sq: Squad) -> Array:
 			var nm: String = sl.weapon.name
 			if not sl.modes.is_empty():
 				nm = "%s: %s" % [String(sl.modes[0].name).split(" (")[0], sl.weapon.get("mode", "")]
-			out.append([sl.weapon, n, nm])
+			var same := out.filter(func(g): return g[0] == sl.weapon)
+			if same.is_empty():
+				out.append([sl.weapon, n, nm])
+			else:
+				same[0][1] += n  # (a tank's two sponson guns)
 		return out
 	var idx := {}
 	for m in sq.members:

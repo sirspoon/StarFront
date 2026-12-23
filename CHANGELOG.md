@@ -52,6 +52,11 @@
   choosing when it moves on to another or you order a different target. It stays on that squad while it can hit it, unless enemy armour turns up.
 - A tank set to pulses can now be told to shell a wall: it changes to the beam.
 - Test aid: `--test-tankgun`.
+- Both tanks have a sponson on each flank with a gun for use against infantry: twin stubbers on the Vigil, mass stubbers on the
+  Verdict. They pick their own targets and fire by themselves, each covering its own side from dead ahead round to well
+  behind, so men creeping round the side of a tank are no longer safe from it. Dead astern is still a blind spot for them. They
+  reach about 21 cells, less than the other guns, and do nothing to armour.
+- Test aids: `--test-sponsons`, `--shot-sponson`; `--no-sponsons` leaves them off to compare battles.
 
 ## v1.31 (2026-12-23)
 - Men get up from the ground properly: they draw their knees up, lift their chest over them, come up on one knee, and

@@ -927,10 +927,12 @@ func _can_hit(e: Soldier, w: Dictionary, from: Vector2) -> bool:
 
 
 ## Best enemy for weapon w fired from `from`: the squad's ordered target if possible,
-## otherwise the closest, with anti-tank weapons preferring vehicles.
-func pick_target(w: Dictionary, from: Vector2) -> Soldier:
+## otherwise the closest, with anti-tank weapons preferring vehicles. A gun that only covers
+## part of the way round takes nothing further than `half` from the heading `mid`.
+func pick_target(w: Dictionary, from: Vector2, mid := 0.0, half := TAU) -> Soldier:
 	var focus: Soldier = squad.focus
-	if focus != null and is_instance_valid(focus) and _can_hit(focus, w, from):
+	if focus != null and is_instance_valid(focus) and _can_hit(focus, w, from) \
+			and absf(angle_difference(mid, (focus.position - from).angle())) <= half:
 		return focus
 	var anti_tank: bool = w.get("pen", 0) >= 6
 	var cands: Array = []
@@ -940,7 +942,7 @@ func pick_target(w: Dictionary, from: Vector2) -> Soldier:
 		if e.in_melee and is_instance_valid(e.melee_target) and e.melee_target.team == team:
 			continue  # he's grappling with one of ours: no clear shot
 		var d := from.distance_to(e.position)
-		if d > w.range:
+		if d > w.range or absf(angle_difference(mid, (e.position - from).angle())) > half:
 			continue
 		var score := d + (250.0 if e.state == State.ROUTING else 0.0)
 		if squad.facing != Vector2.ZERO and absf(wrapf((e.position - from).angle() - squad.facing.angle(), -PI, PI)) > 1.3:

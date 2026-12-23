@@ -45,11 +45,11 @@ All tracked, heavy and old: riveted plates, patched armour, smoke and soot.
 - **Drudge Carrier (Legion):** a boxy olive troop carrier with roof hatches, a rear ramp, a pintle
   stubber and the sunburst on its nose. Carries a full conscript squad.
 - **Vigil Tank (Legion):** a slab-sided battle tank with an octagonal turret, a long siege cannon
-  with a muzzle brake, glowing exhausts at the back.
+  with a muzzle brake, a twin stubber in a sponson on each flank, glowing exhausts at the back.
 - **Pilgrim Carrier (Sworn):** deep red with bone trim, a pointed bone-coloured prow, an oath scroll
   fixed to the deck and a rotor cannon on the roof. Carries one talon.
 - **Verdict Tank (Sworn):** low and broad, with a domed turret, red sensor lenses and a fusion
-  cannon ringed with glowing blue coils.
+  cannon ringed with glowing blue coils, and a mass stubber in a sponson on each flank.
 - **Kestrel gunship (Legion):** an old armoured ground-attack craft: slab fuselage, stepped cockpit, two
   shoulder turbines, cranked wings with a lift fan in each, one tail boom, guns and rocket pods. Worn olive, soot, bare steel.
 - Vehicle sprites: 8 or 16 directions for the hull, a separate turret sprite that rotates freely,

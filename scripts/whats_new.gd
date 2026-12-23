@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Both tanks have a sponson gun on each flank that fires by itself at infantry on that side
 - The orbital bombardment follows the path you draw, bends and all, and so does the molten ground it leaves
 - Outriders drive like wheeled buggies: they steer, swing round, back up and make three-point turns instead of spinning on the spot
 - A wind in every battle: smoke screens drift and thin out, and wrecks trail black smoke

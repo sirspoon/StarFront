@@ -232,6 +232,8 @@ func _ready() -> void:
 			_demo_crawl()
 		if "--demo-swords" in args:
 			_demo_swords()
+		if "--test-sponsons" in args:
+			SponsonTest.run(self)
 		if "--test-wheels" in args:
 			WheelsTest.run(self)
 		if "--demo-wheels" in args:
@@ -882,6 +884,8 @@ func _gallery_vehicles() -> void:
 			v.turret_angle = [0.0, -0.5, 0.4][row]
 			for sl in v.slots:
 				sl.angle = [0.0, 0.5, 0.0][row]
+				if row == 1:
+					sl.aim = 1.5 * sl.sponson
 			if row == 1:
 				v.plate_off = 1.0
 				v.track_off = -1.0
@@ -1983,8 +1987,18 @@ func _process(dt: float) -> void:
 			and (not "--shot-heavy" in OS.get_cmdline_user_args() or _heavy_spot() != null) \
 			and (not "--shot-peek" in OS.get_cmdline_user_args() or _peek_spot() != null) \
 			and (not "--shot-beam" in OS.get_cmdline_user_args() or _beam_frames() > 6) \
-			and (not "--shot-flame" in OS.get_cmdline_user_args() or effects.flames.any(func(f): return f.t > 0.12)):
+			and (not "--shot-flame" in OS.get_cmdline_user_args() or effects.flames.any(func(f): return f.t > 0.12)) \
+			and (not "--shot-sponson" in OS.get_cmdline_user_args() or _sponson_spot() != Vector2.INF):
 		_take_shot()
+
+
+## Where a tank (of --shot-team, if given) is firing a sponson gun, or INF (test aid: --shot-sponson).
+func _sponson_spot() -> Vector2:
+	for s in soldiers:
+		if s.is_vehicle and s.is_alive() and not "--shot-team=%d" % (1 - s.team) in OS.get_cmdline_user_args() \
+				and s.slots.any(func(sl): return sl.sponson != 0 and sl.flash > 0.0):
+			return s.position
+	return Vector2.INF
 
 
 var beam_seen := 0
@@ -2087,6 +2101,8 @@ func _take_shot() -> void:
 		camera.position = _heavy_spot()
 	if "--shot-peek" in OS.get_cmdline_user_args():
 		camera.position = _peek_spot()
+	if "--shot-sponson" in OS.get_cmdline_user_args():
+		camera.position = _sponson_spot()
 	if "--shot-flame" in OS.get_cmdline_user_args():
 		var fl: Dictionary = effects.flames.filter(func(f): return f.t > 0.12)[0]
 		camera.position = (fl.from + fl.to) * 0.5

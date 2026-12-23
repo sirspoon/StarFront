@@ -39,6 +39,11 @@ const WEAPONS := {
 	# the Outriders' turret gun: a rapid-firing mass-reactive stubber
 	"mass_stubber": {"name": "Mass stubber", "range": 420.0, "cooldown": 2.2, "burst": 6, "gap": 0.08,
 		"acc": 0.2, "ap": 0.35, "dmg": 2, "pen": 3, "vdmg": 1, "supp": 11.0, "tracer": Color(0.6, 0.85, 1.0), "width": 2.0},
+	# the tanks' sponson guns, one on each flank: short-ranged, against infantry
+	"sponson_stubber": {"name": "Twin stubber", "range": 340.0, "cooldown": 2.4, "burst": 8, "gap": 0.08,
+		"acc": 0.32, "ap": 0.15, "dmg": 1, "pen": 1, "supp": 8.0, "tracer": Color(1.0, 0.85, 0.45), "width": 1.2},
+	"sponson_mass": {"name": "Sponson mass stubber", "range": 340.0, "cooldown": 2.6, "burst": 6, "gap": 0.09,
+		"acc": 0.23, "ap": 0.35, "dmg": 2, "pen": 2, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.9},
 	"siege_cannon": {"name": "Siege cannon", "range": 620.0, "cooldown": 5.0, "burst": 1, "gap": 0.0,
 		"acc": 0.5, "ap": 0.6, "dmg": 3, "pen": 9, "vdmg": 6, "blast": 42.0, "wall": 80.0, "supp": 40.0,
 		"tracer": Color(1.0, 0.9, 0.6), "width": 3.5},
@@ -180,13 +185,17 @@ const SOLDIERS := {
 
 ## armour = [front, side, rear]. Carriers hold a squad; one starts the battle inside.
 ## Weapons marked turret turn with the turret; the others can fire all round.
+## "sponson": 1 / -1 is a gun on the right / left flank, which only covers its own side
+## (Vehicle.SPONSON_MID, SPONSON_ARC); "pic" is its picture (sprites/vgun_<pic>.png).
 const VEHICLES := {
 	"drudge": {"name": "Drudge Carrier", "role": "carrier", "hp": 9, "armour": [6, 5, 4], "speed": 56.0, "launcher": true,
 		"turn": 1.6, "length": 50.0, "width": 30.0, "capacity": 8,
 		"weapons": [{"weapon": "heavy_stubber", "mount": Vector2(10, -7)}]},
 	"vigil": {"name": "Vigil Tank", "role": "tank", "hp": 14, "armour": [9, 7, 5], "speed": 36.0,
 		"turn": 1.0, "length": 62.0, "width": 38.0, "capacity": 0,
-		"weapons": [{"weapon": "lumen_lance", "alt": "lumen_pulse", "turret": true}, {"weapon": "heavy_stubber", "mount": Vector2(22, 9)}]},
+		"weapons": [{"weapon": "lumen_lance", "alt": "lumen_pulse", "turret": true}, {"weapon": "heavy_stubber", "mount": Vector2(22, 9)},
+			{"weapon": "sponson_stubber", "mount": Vector2(4, 17.4), "sponson": 1, "pic": "twin"},
+			{"weapon": "sponson_stubber", "mount": Vector2(4, -17.4), "sponson": -1, "pic": "twin"}]},
 	"pilgrim": {"name": "Pilgrim Carrier", "role": "carrier", "hp": 9, "armour": [6, 5, 4], "speed": 50.0, "launcher": true,
 		"turn": 1.5, "length": 52.0, "width": 32.0, "capacity": 6,
 		"weapons": [{"weapon": "rotor_cannon", "mount": Vector2(8, 0)}]},
@@ -198,7 +207,9 @@ const VEHICLES := {
 		"weapons": [{"weapon": "mass_stubber", "turret": true}]},
 	"verdict": {"name": "Verdict Tank", "role": "tank", "hp": 14, "armour": [9, 8, 6], "speed": 32.0,
 		"turn": 0.9, "length": 64.0, "width": 40.0, "capacity": 0,
-		"weapons": [{"weapon": "fusion_cannon", "alt": "fusion_cannon_he", "turret": true}, {"weapon": "rotor_cannon", "mount": Vector2(18, -13)}]},
+		"weapons": [{"weapon": "fusion_cannon", "alt": "fusion_cannon_he", "turret": true}, {"weapon": "rotor_cannon", "mount": Vector2(18, -13)},
+			{"weapon": "sponson_mass", "mount": Vector2(-3, 19), "sponson": 1, "pic": "mass"},
+			{"weapon": "sponson_mass", "mount": Vector2(-3, -19), "sponson": -1, "pic": "mass"}]},
 }
 
 const FACTIONS := {

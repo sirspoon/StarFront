@@ -47,11 +47,11 @@ var _auto_smoke_t := -99.0  # when the crew last fired smoke by themselves
 ## Baked sprites (tools/sprites/bake.py), if this kind of vehicle has them: the rectangles (in
 ## map units, hull space / turret space) each image is drawn over, and the track frames.
 const SPRITES := {
-	"vigil": {"hull": Rect2(-34, -21, 68, 42), "turret": Rect2(-20, -17, 70, 34), "frames": 4,
+	"vigil": {"hull": Rect2(-34, -23, 68, 46), "turret": Rect2(-20, -17, 70, 34), "frames": 4,
 		"rings": [19.6, 27.6, 35.7], "emitter": 47.9, "glow": Color(1.0, 0.62, 0.3)},
 	"drudge": {"hull": Rect2(-28, -19, 58, 38), "frames": 4},
 	"pilgrim": {"hull": Rect2(-29, -18, 60, 36), "frames": 4},
-	"verdict": {"hull": Rect2(-35, -22, 72, 44), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
+	"verdict": {"hull": Rect2(-35, -25, 72, 50), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
 		"rings": [17.95, 27.7, 37.5], "ring_w": 3.4, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
 	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-9, -8, 26, 16), "frames": 4,
 		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false,
@@ -65,6 +65,12 @@ const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun
 const HURT_TAIL := 24.0
 const HURT_SIDE := 4.0
 const HURT_SPLIT := -0.2
+## A sponson gun covers its own flank, from dead ahead round to well behind: SPONSON_ARC either side
+## of SPONSON_MID, an angle from the hull's heading. With nothing to shoot it rests at SPONSON_REST.
+const SPONSON_MID := 1.4
+const SPONSON_ARC := 1.45
+const SPONSON_REST := 0.5
+const SPONSON_TURN := 3.5  # radians a second
 var spr: Dictionary = {}
 var hull_shadow: SunShadow = null    # sun shadows on the ground (with baked sprites)
 var turret_shadow: SunShadow = null
@@ -99,10 +105,13 @@ func setup_vehicle(m: Node, sq: Squad, t: int, kind_id: String) -> void:
 	max_morale = 100.0
 	nerve = 0.0
 	for wd in vdata.weapons:
+		if wd.has("sponson") and "--no-sponsons" in OS.get_cmdline_user_args():
+			continue  # test aid: to compare battles without them
 		var w: Dictionary = GameData.WEAPONS[wd.weapon]
 		slots.append({"weapon": w, "turret": wd.get("turret", false), "mount": wd.get("mount", Vector2.ZERO),
 				"cooldown": randf_range(0.5, 2.0), "burst_left": 0, "burst_timer": 0.0, "target": null,
-				"angle": 0.0, "flash": 0.0,
+				"angle": 0.0, "flash": 0.0, "pic": wd.get("pic", ""),
+				"sponson": int(wd.get("sponson", 0)), "aim": SPONSON_REST * int(wd.get("sponson", 0)),  # (aim is from the hull's heading)
 				"modes": [w, GameData.WEAPONS[wd.alt]] if wd.has("alt") else []})
 	weapon = slots[0].weapon
 	launcher = vdata.get("launcher", false)
@@ -650,7 +659,44 @@ func _mount_pos(sl: Dictionary) -> Vector2:
 			return position + Vector2.from_angle(facing) * -2.0 + Vector2.from_angle(turret_angle) * 13.0
 		return position + Vector2.from_angle(turret_angle) * (width * 0.35 + 26.0)
 	var m: Vector2 = sl.mount
-	return position + m.rotated(facing) + Vector2.from_angle(sl.angle) * 10.0
+	return position + m.rotated(facing) + Vector2.from_angle(_gun_angle(sl)) * 10.0
+
+
+## The way a hull gun points on the map (a sponson gun turns with the hull).
+func _gun_angle(sl: Dictionary) -> float:
+	return facing + float(sl.aim) if sl.sponson != 0 else float(sl.angle)
+
+
+## A sponson gun picks its own targets on its side of the hull, swings on to them and fires.
+func _work_sponson(sl: Dictionary, dt: float, now: float) -> void:
+	var mid: float = SPONSON_MID * sl.sponson
+	if sl.burst_left <= 0 and sl.cooldown <= 0.0 and shaken <= 0.0:
+		sl.target = pick_target(sl.weapon, position, facing + mid, SPONSON_ARC)
+		if sl.target == null:
+			sl.cooldown = randf_range(0.3, 0.6)
+	var t = sl.target
+	if t != null and (not is_instance_valid(t) or not t.is_alive()
+			or absf(angle_difference(facing + mid, (t.position - position).angle())) > SPONSON_ARC):
+		t = null  # dead, or the hull has turned away from him
+		sl.target = null
+		sl.burst_left = 0
+	var want: float = SPONSON_REST * sl.sponson
+	if t != null:
+		var at: Vector2 = position + (sl.mount as Vector2).rotated(facing)
+		want = mid + clampf(angle_difference(facing + mid, (t.position - at).angle()), -SPONSON_ARC, SPONSON_ARC)
+	sl.aim = move_toward(sl.aim, want, SPONSON_TURN * dt)
+	if t == null:
+		return
+	if sl.burst_left > 0:
+		sl.burst_timer -= dt
+		if sl.burst_timer <= 0.0:
+			_fire(sl, t, now)
+			sl.burst_left -= 1
+			sl.burst_timer = sl.weapon.gap
+	elif sl.cooldown <= 0.0 and shaken <= 0.0 and absf(want - sl.aim) < 0.1:
+		sl.burst_left = sl.weapon.burst
+		sl.burst_timer = 0.0
+		sl.cooldown = sl.weapon.cooldown * randf_range(0.9, 1.15)
 
 
 func _aim_and_fire(dt: float, now: float) -> void:
@@ -658,6 +704,9 @@ func _aim_and_fire(dt: float, now: float) -> void:
 	for sl in slots:
 		sl.flash = maxf(0.0, sl.flash - dt)
 		sl.cooldown -= dt
+		if sl.sponson != 0:
+			_work_sponson(sl, dt, now)
+			continue
 		if not sl.modes.is_empty():
 			_auto_mode(sl, dt, main.player_specials(team))
 		var t = sl.target
@@ -1276,23 +1325,25 @@ func _draw_sunburst(c: Vector2, r: float, col: Color) -> void:
 	draw_circle(c, r * 0.3, col.darkened(0.5))
 
 
-## A hull-mounted gun: a ball mount with the gun's shroud (three barrels for a rotor cannon).
+## A hull or sponson gun: a ball mount with the gun's shroud (three barrels for a rotor cannon).
 func _draw_mount(sl: Dictionary) -> void:
 	var m: Vector2 = sl.mount
-	var a: float = sl.angle - facing  # we're drawing in hull space
+	var heading := _gun_angle(sl)
+	var a := heading - facing  # we're drawing in hull space
 	var dir := Vector2.from_angle(a)
 	var nrm := dir.orthogonal()
 	var rotor: bool = sl.weapon.get("burst", 1) >= 5 and sl.weapon.get("pen", 0) >= 4
-	var gun := sprite_tex("vgun_rotor" if rotor else "vgun_stubber") if not spr.is_empty() else null
+	var pic: String = sl.pic if sl.pic != "" else ("rotor" if rotor else "stubber")
+	var gun := sprite_tex("vgun_" + pic) if not spr.is_empty() else null
 	if gun != null:  # its picture, with a shadow on the hull under it
 		var hull_at := -Vector2.from_angle(facing) * hull_kick * 2.5
-		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0), sl.angle, Vector2.ONE)
+		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0), heading, Vector2.ONE)
 		draw_texture_rect(gun, GUN_RECT, false, Color(0, 0, 0, 0.45))
-		draw_set_transform(hull_at + m.rotated(facing), sl.angle, Vector2.ONE)
+		draw_set_transform(hull_at + m.rotated(facing), heading, Vector2.ONE)
 		draw_texture_rect(gun, GUN_RECT, false)
 		draw_set_transform(hull_at, facing, Vector2.ONE)
 		if sl.flash > 0.0:
-			draw_circle(m + dir * (17.0 if rotor else 14.0), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
+			draw_circle(m + dir * (17.0 if rotor else (12.5 if sl.sponson != 0 else 14.0)), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
 		return
 	draw_circle(m, 5.0, DARK)
 	draw_circle(m, 4.2, Color(0.2, 0.19, 0.18))
