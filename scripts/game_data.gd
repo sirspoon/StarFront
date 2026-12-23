@@ -2,7 +2,7 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.32"
+const VERSION := "1.33"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
@@ -47,6 +47,10 @@ const WEAPONS := {
 	"siege_cannon": {"name": "Siege cannon", "range": 620.0, "cooldown": 5.0, "burst": 1, "gap": 0.0,
 		"acc": 0.5, "ap": 0.6, "dmg": 3, "pen": 9, "vdmg": 6, "blast": 42.0, "wall": 80.0, "supp": 40.0,
 		"tracer": Color(1.0, 0.9, 0.6), "width": 3.5},
+	# the Goliath's: a siege gun that flattens a house, slow to load, no use close in
+	"ruin_cannon": {"name": "Ruin cannon", "range": 760.0, "min_range": 130.0, "cooldown": 10.0, "burst": 1, "gap": 0.0,
+		"acc": 0.6, "ap": 0.75, "dmg": 4, "pen": 11, "vdmg": 10, "blast": 72.0, "wall": 230.0, "supp": 80.0,
+		"tracer": Color(1.0, 0.8, 0.45), "width": 6.0},
 	"ripper_smg": {"name": "Ripper gun", "range": 180.0, "cooldown": 1.3, "burst": 4, "gap": 0.06,
 		"acc": 0.22, "ap": 0.0, "dmg": 1, "pen": 1, "supp": 5.0, "tracer": Color(1.0, 0.8, 0.45), "width": 1.1},
 	"mass_pistol": {"name": "Mass-reactive pistol", "range": 190.0, "cooldown": 1.5, "burst": 2, "gap": 0.12,
@@ -205,6 +209,28 @@ const VEHICLES := {
 	"outrider": {"name": "Outrider", "role": "buggy", "hp": 6, "armour": [5, 4, 4], "speed": 82.0, "strength": 2,
 		"wheels": 32.0, "length": 34.0, "width": 22.0, "capacity": 0,
 		"weapons": [{"weapon": "mass_stubber", "turret": true}]},
+	# A giant (see Giant): "turret_turn" is how fast its turret comes round (radians a second), "ports" the firing
+	# ports down each side (the first one's x, the step to the next, and how far out they are), "shield" a
+	# forcefield (EnergyShield) and "parts" what can break on its own (VehicleParts): "chance" is how often a hit from
+	# the front, side and rear lands on it (what's left hits the hull), "side" -1 / 1 a part on the left / right,
+	# "does" what stops working without it ("track", or the guns whose "part" it is).
+	"goliath": {"name": "Goliath", "role": "giant", "hp": 60, "armour": [11, 10, 8], "speed": 21.0, "strength": 12,
+		"turn": 0.16, "turret_turn": 0.4, "length": 190.0, "width": 112.0, "capacity": 30,
+		"ports": {"count": 15, "x": -43.0, "step": 6.4, "y": 53.0},
+		"shield": {"points": 45.0, "recover": 0.4, "after": 10.0, "margin": 20.0, "colour": Color(1.0, 0.66, 0.25)},
+		"parts": [
+			{"id": "track_l", "name": "Left track", "hp": 10, "armour": 7, "side": -1, "chance": [0.1, 0.35, 0.18], "does": "track", "at": Vector2(-60, -44)},
+			{"id": "track_r", "name": "Right track", "hp": 10, "armour": 7, "side": 1, "chance": [0.1, 0.35, 0.18], "does": "track", "at": Vector2(-60, 44)},
+			{"id": "turret", "name": "Turret", "hp": 15, "armour": 10, "chance": [0.3, 0.15, 0.15], "does": "gun", "at": Vector2(-6, 0)},
+			{"id": "gun_fl", "name": "Front left gun", "hp": 4, "armour": 7, "side": -1, "chance": [0.06, 0.1, 0.0], "does": "gun", "at": Vector2(59, -46)},
+			{"id": "gun_fr", "name": "Front right gun", "hp": 4, "armour": 7, "side": 1, "chance": [0.06, 0.1, 0.0], "does": "gun", "at": Vector2(59, 46)},
+			{"id": "gun_rl", "name": "Rear left gun", "hp": 4, "armour": 7, "side": -1, "chance": [0.0, 0.1, 0.06], "does": "gun", "at": Vector2(-64, -46)},
+			{"id": "gun_rr", "name": "Rear right gun", "hp": 4, "armour": 7, "side": 1, "chance": [0.0, 0.1, 0.06], "does": "gun", "at": Vector2(-64, 46)}],
+		"weapons": [{"weapon": "ruin_cannon", "turret": true, "part": "turret"},
+			{"weapon": "sponson_stubber", "mount": Vector2(59, 46), "sponson": 1, "pic": "twin", "part": "gun_fr", "scale": 1.5},
+			{"weapon": "sponson_stubber", "mount": Vector2(59, -46), "sponson": -1, "pic": "twin", "part": "gun_fl", "scale": 1.5},
+			{"weapon": "sponson_stubber", "mount": Vector2(-64, 46), "sponson": 1, "pic": "twin", "part": "gun_rr", "scale": 1.5},
+			{"weapon": "sponson_stubber", "mount": Vector2(-64, -46), "sponson": -1, "pic": "twin", "part": "gun_rl", "scale": 1.5}]},
 	"verdict": {"name": "Verdict Tank", "role": "tank", "hp": 14, "armour": [9, 8, 6], "speed": 32.0,
 		"turn": 0.9, "length": 64.0, "width": 40.0, "capacity": 0,
 		"weapons": [{"weapon": "fusion_cannon", "alt": "fusion_cannon_he", "turret": true}, {"weapon": "rotor_cannon", "mount": Vector2(18, -13)},
@@ -232,6 +258,7 @@ const FACTIONS := {
 			{"name": "Mortar Team", "members": ["mortar_gunner", "mortar_sgt", "mortar_gunner", "mortar_loader", "mortar_gunner", "mortar_loader"]},
 			{"vehicle": "vigil"},
 		],
+		"extra": [{"vehicle": "goliath"}],  # (can be picked, but not in the standard force)
 	},
 	"sworn": {
 		"name": "The Sworn", "short": "Sworn",
@@ -256,6 +283,7 @@ const FACTIONS := {
 ## has to spend. Units are the squads in FACTIONS (matched by name, and carrier if any).
 const BUDGET := 1300
 const MAX_UNITS := 14
+const GIANT_CHANCE := 0.25  # how often a force the computer picks may have a giant in it
 const COSTS := {
 	"legion": [
 		["Conscript Squad", "drudge", 170, 2, "Seven conscripts with lumen rifles and a stubber, riding a Drudge carrier"],
@@ -266,6 +294,7 @@ const COSTS := {
 		["Lance Team", "", 70, 3, "A sergeant and two lance launchers: anti-armour"],
 		["Mortar Team", "", 110, 2, "Three mortars and their loaders: indirect fire, HE and smoke"],
 		["vigil", "", 250, 2, "Vigil Tank: the lumen lance (beam or pulse) and a heavy stubber"],
+		["goliath", "", 650, 1, "Goliath: a super-heavy transport behind a forcefield. Carries 30 men who fire out of its sides, drives through buildings, and mounts the Ruin cannon. Your infantry start aboard"],
 	],
 	"sworn": [
 		["Sworn Talon", "pilgrim", 200, 2, "A champion, two brothers and a cannoneer, riding a Pilgrim carrier"],
@@ -286,7 +315,7 @@ static func units(faction: String) -> Array:
 	var out: Array = []
 	for c in COSTS[faction]:
 		var def := {}
-		for sq in FACTIONS[faction].squads:
+		for sq in FACTIONS[faction].squads + FACTIONS[faction].get("extra", []):
 			var nm: String = sq.get("name", "")
 			if sq.has("vehicle") and sq.vehicle == c[0]:
 				def = sq
@@ -326,6 +355,8 @@ static func random_army(faction: String, seed_value: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var us := units(faction)
+	if rng.randf() > GIANT_CHANCE:
+		us = us.filter(func(u): return not VEHICLES.get(u.id, {}).has("parts"))
 	var ids: Array = []
 	var spent := 0
 	var count := func(id: String) -> int: return ids.filter(func(x): return x == id).size()
@@ -366,7 +397,7 @@ const MARKS := {
 	"hw_gunner": "heavy", "hw_loader": "heavy", "mortar_gunner": "mortar", "mortar_loader": "mortar", "mortar_sgt": "mortar",
 	"brother": "line", "cannoneer": "stubber", "breacher": "lance", "oathblade": "assault", "blade_champion": "assault",
 	"hw_gunner_s": "heavy", "hw_loader_s": "heavy", "pyre_warden": "flame", "bastion": "bastion",
-	"drudge": "carrier", "pilgrim": "carrier", "vigil": "tank", "verdict": "tank", "outrider": "buggy",
+	"drudge": "carrier", "pilgrim": "carrier", "vigil": "tank", "verdict": "tank", "outrider": "buggy", "goliath": "giant",
 }
 
 const NUMERALS := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]

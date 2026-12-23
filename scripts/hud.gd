@@ -1307,7 +1307,7 @@ func show_unit_preview(faction: String, u: Dictionary) -> void:
 
 
 func _preview_vehicle(faction: String, sq: Squad, k: String) -> Vehicle:
-	var v := Vehicle.new()
+	var v := Vehicle.make(k)
 	v.setup_vehicle(main, sq, 1, k)
 	if v.engine_sound != null:
 		v.engine_sound.queue_free()

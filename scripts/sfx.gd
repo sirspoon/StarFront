@@ -24,7 +24,7 @@ const VOLUME := {  # dB, to balance them against each other
 const WEAPON_SOUND := {
 	"lumen_rifle": "laser", "heavy_stubber": "stubber", "mass_carbine": "carbine",
 	"rotor_cannon": "rotor", "lance_launcher": "lance", "fusion_carbine": "fusion_small",
-	"siege_cannon": "cannon", "fusion_cannon": "fusion",
+	"siege_cannon": "cannon", "ruin_cannon": "cannon", "fusion_cannon": "fusion",
 	"ripper_smg": "smg", "mass_pistol": "pistol", "heavy_lumen": "heavy_laser", "heavy_mass_gun": "heavy_mass",
 	"pyre_projector": "flamer", "hail_cannon": "hail", "lumen_lance": "beam", "lumen_pulse": "heavy_laser", "sponson_stubber": "stubber", "sponson_mass": "carbine", "fusion_cannon_he": "cannon",
 }

@@ -563,6 +563,7 @@ def main():
     build_lib()
     sys.path.insert(0, HERE)
     import aircraft
+    import giants
     import infantry
     import scenery
     import vehicles
@@ -570,7 +571,7 @@ def main():
     quick = "--quick" in sys.argv
     q = {"ss": 2, "ao": 6} if quick else {"ss": 3, "ao": 16}
     if not args:
-        args = ["vehicles", "infantry", "kestrel", "scenery"]
+        args = ["vehicles", "giants", "infantry", "kestrel", "scenery"]
     with Pool(os.cpu_count()) as pool:
         for name in args:
             if name == "vehicles":
@@ -578,6 +579,9 @@ def main():
                     bake_vehicle(kind, pool, q)
                 for gun in vehicles.GUNS:
                     bake_gun(gun, pool, q)
+            elif name == "giants" or name in giants.GIANTS:
+                for kind in giants.GIANTS if name == "giants" else [name]:
+                    giants.bake_giant(kind, pool, q)
             elif name in vehicles.GUNS:
                 bake_gun(name, pool, q)
             elif name == "infantry":

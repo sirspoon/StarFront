@@ -135,6 +135,8 @@ func status() -> String:
 			return "Shaken"
 		if vs.any(func(o): return o.moving):
 			return "Moving"
+		if vs.all(func(o): return o.is_giant and not o.can_move()):
+			return "Can't move"
 		return "Firing" if vs.any(func(o): return o.is_firing()) else "Ready"
 	var al := alive()
 	if al.is_empty():

@@ -38,7 +38,7 @@ func choose(sq: Squad, p: Vector2) -> Array:
 		if e.team == sq.team or not e.is_alive() or not e.seen_by[sq.team] or e.state == Soldier.State.EMBARKED:
 			continue
 		var d: float = e.position.distance_to(p)
-		if e.is_vehicle and d < e.radius + 30.0 and d < vd:
+		if e.is_vehicle and e.hull_gap(p) < 30.0 and d < vd:
 			vd = d
 			veh = e
 		elif not e.is_vehicle and d < 60.0 and d < idist:
@@ -286,7 +286,7 @@ func _burst(g: Dictionary) -> void:
 		"ap":
 			main._blast(at, G.ap, thrower, show)
 			for v in main.soldiers:
-				if v.is_vehicle and v.is_alive() and v.position.distance_to(at) < v.radius + 10.0:
+				if v.is_vehicle and v.is_alive() and v.hull_gap(at) < 10.0:
 					var from: Vector2 = thrower.position if thrower != null else at
 					var got_in: bool = v.receive_hit(G.ap, from, thrower)
 					if show:

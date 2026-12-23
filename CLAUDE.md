@@ -245,6 +245,15 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
 - Lighting checks: `--test-light=x,y` adds a strong light at a map position; `--debug-normals` shows
   the normal maps instead of the map colours. Normal maps come from `HeightPainter` +
   `scripts/normal_from_height.gdshader` (Godot reads green as "facing up the screen", hence `flip_y`).
+- Giants (`scripts/giant.gd`, `Giant extends Vehicle`; so far the Legion's Goliath): any entry in `GameData.VEHICLES` with "parts" is one (make vehicles with
+  `Vehicle.make`). Its pieces are meant for the Sworn's giants too: `VehicleParts` (parts that break, each with its own armour), `EnergyShield` ("shield"), firing ports
+  ("ports", `Soldier.fight_from_port`), and `BattleMap.find_giant_path` / `flatten` / `occupied` (drive through buildings; others path round it). It's a long
+  box, not a circle: use `hull_gap(p)` and `aim_point(from)`, never the distance to `position`, for how near it is or what to shoot at.
+  Models: `tools/sprites/giants.py` (`bake.py giants`, 5 px a unit; `<kind>_tracks` holds the track strips, rolling and broken).
+  `--goliath` (with `--autotest`) adds one to the Legion's test force; `--log-giants` prints where it is and its state every 20 s.
+  With both `--goliath` and: `--test-goliath` (headless, about 40 s) checks boarding, ports, driving through the objective, the shield and each part breaking;
+  `--demo-goliath` drives it through the nearest building; `--gallery-goliath` (with `--shot=out.png --shot-at=1290,770
+  --shot-zoom=2.4 --shot-nohud --shot-noroofs`) shows it whole, damaged and wrecked beside a Vigil.
 - Insignias (`scripts/insignias.gd`): zoomed out past `Insignias.ZOOM_OUT` they stand in for the units (living men and
   vehicles are faded out with `modulate`). One sheet, `python3 tools/sprites/insignia.py` (needs pillow) -> `sprites/insignia.png`,
   one draw call for all. A new kind of unit needs an entry in `GameData.MARKS`, and a new mark a drawing there plus its name in

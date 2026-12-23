@@ -140,7 +140,7 @@ func is_wall(t: int) -> bool:
 
 
 func walkable(c: Vector2i) -> bool:
-	return in_bounds(c) and not solid(get_t(c))
+	return in_bounds(c) and not solid(get_t(c)) and (occupied.is_empty() or not occupied.has(c))
 
 
 func speed_mult(p: Vector2) -> float:
@@ -150,6 +150,8 @@ func speed_mult(p: Vector2) -> float:
 ## Molten ground (see Support): cell -> the scar it belongs to. Men burn on it, so paths go
 ## round it where they can, and nobody is given a spot on it.
 var hot := {}
+## Cells a giant is standing on (cell -> its instance id): everyone else's paths go round it.
+var occupied := {}
 const HOT_WEIGHT := 9.0  # a step across it counts as this many
 
 
@@ -472,6 +474,158 @@ func add_wreck(pos: Vector2) -> void:
 	_refresh_cells(changed)
 
 
+# ---------------------------------------------------------------- giants
+
+## Giants (see Giant) go over or through nearly everything, so they have a grid of their own: only the
+## edge of the map is closed, and a cell costs more the more there is under a hull that size to knock down.
+const GIANT_REACH := 3      # cells either side of its middle that count
+const GIANT_COST := {T.WALL: 1.0, T.WINDOW: 1.0, T.WRECK: 0.8, T.LOW: 0.12, T.TRENCH: 0.1, T.HEDGE: 0.05}
+var gastar: AStarGrid2D = null
+var _g_stale := true  # something it depends on has changed
+
+
+func _refresh_gastar() -> void:
+	if gastar == null:
+		gastar = AStarGrid2D.new()
+		gastar.region = Rect2i(0, 0, W, H)
+		gastar.cell_size = Vector2(CELL, CELL)
+		gastar.offset = Vector2(CELL, CELL) * 0.5
+		gastar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		gastar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		gastar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		gastar.update()
+		cells_changed.connect(func(_c): _g_stale = true)
+	if not _g_stale:
+		return
+	_g_stale = false
+	# a running total over the map, so that what's in any square of it is four lookups
+	var sums := PackedFloat32Array()
+	sums.resize((W + 1) * (H + 1))
+	for y in H:
+		var row := 0.0
+		for x in W:
+			var i := y * W + x
+			row += float(GIANT_COST.get(grid[i], 0.0)) * (4.0 if bunker_mask[i] == 1 or chapel.has_point(Vector2i(x, y)) else 1.0)
+			sums[(y + 1) * (W + 1) + x + 1] = sums[y * (W + 1) + x + 1] + row
+	for y in H:
+		for x in W:
+			var c := Vector2i(x, y)
+			var edge := x < GIANT_REACH or y < GIANT_REACH or x >= W - GIANT_REACH or y >= H - GIANT_REACH
+			gastar.set_point_solid(c, edge)
+			if edge:
+				continue
+			var x1 := (x + GIANT_REACH + 1)
+			var y0 := (y - GIANT_REACH) * (W + 1)
+			var y1 := (y + GIANT_REACH + 1) * (W + 1)
+			var n := sums[y1 + x1] - sums[y0 + x1] - sums[y1 + x - GIANT_REACH] + sums[y0 + x - GIANT_REACH]
+			gastar.set_point_weight_scale(c, 1.0 + n * 0.35)
+
+
+func _giant_cell(p: Vector2) -> Vector2i:
+	return cell_of(p).clamp(Vector2i(GIANT_REACH, GIANT_REACH), Vector2i(W - GIANT_REACH - 1, H - GIANT_REACH - 1))
+
+
+## A giant's way from one point to another, in long straight legs: it takes an age to turn.
+func find_giant_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	_refresh_gastar()
+	var p := gastar.get_point_path(_giant_cell(from), _giant_cell(to), true)
+	if p.size() < 2:
+		return p
+	p[0] = from
+	var out := PackedVector2Array()
+	var i := 0
+	while i < p.size() - 1:
+		var next := i + 1
+		var along := 0.0
+		for j in range(i + 1, p.size()):
+			along += _giant_leg(p[j - 1], p[j])
+			if _giant_leg(p[i], p[j]) <= along * 1.04 + 4.0:
+				next = j
+		out.append(p[next])
+		i = next
+	return out
+
+
+## What a straight leg costs it.
+func _giant_leg(a: Vector2, b: Vector2) -> float:
+	var n := maxi(1, ceili(a.distance_to(b) / CELL))
+	var t := 0.0
+	for k in n:
+		t += gastar.get_point_weight_scale(_giant_cell(a.lerp(b, (k + 0.5) / n)))
+	return t / n * a.distance_to(b)
+
+
+## Mark the ground a giant stands on (cells), or clear its old marks (none).
+func set_occupied(who: int, cells: Array) -> void:
+	var touched := {}
+	for c in occupied.keys():
+		if occupied[c] == who:
+			occupied.erase(c)
+			touched[c] = true
+	for c in cells:
+		if in_bounds(c):
+			occupied[c] = who
+			if touched.has(c):
+				touched.erase(c)  # as it was
+			else:
+				touched[c] = true
+	_refresh_cells(touched.keys())
+
+
+## Something enormous rolls over these cells: walls, wrecks, machines and low cover are ground to
+## rubble and roofs come down; plants and wire are pressed flat. Trenches stay. Returns the cells of
+## walls and wrecks that went.
+func flatten(cells: Array) -> Array:
+	var big: Array = []
+	var changed: Array = []
+	var roofs := {}
+	var todo := {}
+	for c in cells:
+		if in_bounds(c):
+			todo[c] = true
+			if get_t(c) == T.WRECK:  # a wreck or machine is painted in one piece, so it goes in one piece
+				for wk in wrecks.filter(func(w): return w[0].has_point(c)):
+					wrecks.erase(wk)
+					_add_rect(todo, wk[0])
+				for pr in props.filter(func(q): return q.rect.has_point(c)):
+					props.erase(pr)
+					_add_rect(todo, pr.rect)
+	for c in todo:
+		var i: int = c.y * W + c.x
+		var t := get_t(c)
+		if roof_hp[i] > 0.0:
+			roof_hp[i] = 0.0
+			roofs[building_of[i]] = true
+		if is_wall(t) or t == T.LOW or t == T.WRECK:
+			wall_hp[i] = 0.0
+			if t != T.WRECK:
+				fallen[i] = 2 if t == T.LOW else 1
+			if t != T.LOW:
+				big.append(c)
+			set_t(c, T.RUBBLE)
+			changed.append(c)
+		elif t == T.BUSH or t == T.HEDGE or t == T.WIRE:
+			crushed[i] = t
+			set_t(c, T.OPEN)
+			changed.append(c)
+	if not changed.is_empty():
+		_refresh_cells(changed)
+		cells_changed.emit(changed)
+	for b in roofs:
+		if b >= 0:
+			roof_changed.emit(b)
+	if not big.is_empty():
+		_collapse_roof_near(big)
+	return big
+
+
+func _add_rect(cells: Dictionary, r: Rect2i) -> void:
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			if in_bounds(Vector2i(x, y)):
+				cells[Vector2i(x, y)] = true
+
+
 # ---------------------------------------------------------------- destruction
 
 ## Wall strength left in cell c, from 0 to 1 (1 for anything that isn't a wall).
@@ -610,7 +764,7 @@ func _refresh_cells(cells: Array) -> void:
 
 func _refresh_astar(c: Vector2i) -> void:
 	var t := get_t(c)
-	astar.set_point_solid(c, solid(t))
+	astar.set_point_solid(c, solid(t) or occupied.has(c))
 	if not solid(t):
 		astar.set_point_weight_scale(c, (1.0 / SPEED[t]) * (HOT_WEIGHT if hot.has(c) else 1.0))
 
@@ -626,7 +780,7 @@ func _refresh_vastar(c: Vector2i) -> void:
 			var nt := get_t(n)
 			if nt == T.LOW and vehicle_can_crush(n):
 				bash = maxf(bash, 3.0 if low_kind[n.y * W + n.x] == LowKind.SANDBAGS else 1.8)
-			elif clear and (solid(nt) or nt == T.LOW or nt == T.TRENCH):
+			elif clear and (solid(nt) or nt == T.LOW or nt == T.TRENCH or occupied.has(n)):
 				clear = false  # vehicles drive round low walls and trenches
 	vastar.set_point_solid(c, not clear)
 	if clear:
