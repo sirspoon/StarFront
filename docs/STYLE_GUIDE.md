@@ -67,9 +67,12 @@ All tracked, heavy and old: riveted plates, patched armour, smoke and soot.
 - A separate shadow pass, and a team-colour mask so one set of sprites can carry different markings.
 
 ## Map art
-- Tile-based ground (16 px cells, drawn at 2x), with hand-placed decals over it: craters,
-  scorch marks, bodies, debris, puddles, blood.
-- Walls and ruins as separate sprites with a lit top edge and a dark south face, so they read as raised.
+- Ground in 16 px cells, drawn at 2x, but the cells mustn't show: surfaces run raggedly into each other. Muted, dirty,
+  close in tone: dried mud, worn tarmac, chipped grey stone. Colour is for what matters (men, vehicles, fire).
+- No outlines, no flat fills, no bright flecks. Things look solid because they have a height: they cast shadows
+  (down and right, as the soldiers do), corners are shaded and slopes catch the light. Never paint a shadow or a lit
+  edge by hand.
+- Props are baked from 3D models, in the same worn materials as the vehicles. Marks (soot, damp, scorches) are soft.
 - Light sources (fires, lamps, burning vehicles) as real 2D lights with flicker.
 
 ## Naming
