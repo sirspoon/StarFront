@@ -134,12 +134,11 @@ def asphalt():
     return save("ground_asphalt", col, 0.6 + (mid - 0.5) * 0.15 + grit * 0.12 + speck * 0.02 - crack * 0.35 - lost * 0.22)
 
 
-def grass():
+def grass(name="ground_grass", seed=21, count=15000, green=(0.18, 0.195, 0.115), dead=(0.31, 0.285, 0.17), bald=0.6, floor=0.42):
     """Dying grass: matted blades lying every way, thin and yellow, bare earth between."""
-    rng = np.random.default_rng(21)
+    rng = np.random.default_rng(seed)
     h, tone = np.zeros((N, N)), np.zeros((N, N))
     lean = noise(rng, 90, 3) * 7.0
-    count = 15000
     py, px = rng.random(count) * N, rng.random(count) * N
     for k in range(count):
         a = lean[int(py[k]), int(px[k])] + rng.normal(0, 0.7)
@@ -152,12 +151,17 @@ def grass():
         h[iy, ix], tone[iy, ix] = up, t
     h, tone = gaussian_filter(h, 0.55, mode="wrap"), gaussian_filter(tone, 0.4, mode="wrap")
     bare, dry = noise(rng, 60, 5), noise(rng, 130, 4)
-    blade = mix(flat((0.18, 0.195, 0.115)), flat((0.31, 0.285, 0.17)), step(0.3, 0.7, dry * 0.7 + tone * 0.3))
-    col = blade * (0.42 + 0.95 * h * (0.7 + 0.5 * tone))[..., None]
+    blade = mix(flat(green), flat(dead), step(0.3, 0.7, dry * 0.7 + tone * 0.3))
+    col = blade * (floor + 0.95 * h * (0.7 + 0.5 * tone))[..., None]
     mud = flat((0.2, 0.172, 0.135)) * (0.7 + 0.6 * noise(rng, 7, 3))[..., None]
-    k = step(0.6, 0.72, bare + (0.5 - h) * 0.12)
+    k = step(bald, bald + 0.12, bare + (0.5 - h) * 0.12)
     col = mix(col, mud, k * 0.85)
-    return save("ground_grass", col, h * 0.6 * (1 - k * 0.7) + noise(rng, 40, 3) * 0.4)
+    return save(name, col, h * 0.6 * (1 - k * 0.7) + noise(rng, 40, 3) * 0.4)
+
+
+def meadow():
+    """Rough hill grass: thicker, longer and greener, going to straw in patches; hardly any bare earth."""
+    return grass("ground_meadow", 27, 26000, (0.2, 0.235, 0.12), (0.34, 0.32, 0.18), 0.78, 0.5)
 
 
 def gravel():
@@ -285,7 +289,7 @@ def lead():
 
 
 if __name__ == "__main__":
-    made = [earth(), asphalt(), grass(), gravel(), grain()]
+    made = [earth(), asphalt(), grass(), meadow(), gravel(), grain()]
     roofs = [tiles(np.random.default_rng(61), "roof_slate", 8, 8, 0.0, 0.5, 0.5, (0.9, 0.97, 1.08)),
              tiles(np.random.default_rng(62), "roof_clay", 8, 8, 0.55, 0.3, 0.55, (0.8, 0.74, 0.72)), corrugated(), felt(), lead()]
     if len(sys.argv) > 1:

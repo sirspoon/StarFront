@@ -504,7 +504,7 @@ func _drive(dt: float) -> void:
 		drive_t = 0.0
 		drive_from = position
 	var ang := to.angle()
-	var top := speed * (1.35 if running else 1.0) * sqrt(map.speed_mult(position))
+	var top := speed * (1.35 if running else 1.0) * sqrt(map.speed_mult(position) * map.slope_mult(position, Vector2.from_angle(facing)))
 	# a short move to somewhere behind it: back up rather than turning all the way round
 	reversing = final and dist < 90.0 and absf(wrapf(ang - facing, -PI, PI)) > 2.3 and (reversing or cur_speed < 4.0)
 	var want := ang + (PI if reversing else 0.0)
