@@ -8,6 +8,7 @@
 - Everything on the map has a height, so walls, rubble and roofs cast shadows the same way the soldiers do, corners and
   craters are shaded, and slopes catch the light.
 - Roofs are laid slates, clay tiles, rusting iron, tarred felt and lead, stained and patched, with torn edges round holes.
+- The sunburst in the chapel is worked into the carpet instead of running out over the tiles.
 - Blast marks are soft, streaked soot instead of hard-edged blobs.
 - For looks only: cover, sight and movement are as before. Loading and repairs after damage take about as long as before
   (measured without a graphics card); graphics memory in the test battle went from 330 to 362 MB.
