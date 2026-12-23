@@ -48,10 +48,18 @@ const SPRITES := {
 	"drudge": {"hull": Rect2(-28, -19, 58, 38), "frames": 4},
 	"pilgrim": {"hull": Rect2(-29, -18, 60, 36), "frames": 4},
 	"verdict": {"hull": Rect2(-35, -22, 72, 44), "turret": Rect2(-18, -17, 68, 34), "frames": 4,
-		"rings": [17.95, 27.7, 37.5], "ring_w": 3.7, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
-	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-7, -6, 23, 12), "frames": 4,
+		"rings": [17.95, 27.7, 37.5], "ring_w": 3.4, "emitter": 47.3, "glow": Color(0.6, 0.88, 1.0)},
+	"outrider": {"hull": Rect2(-19, -14, 39, 28), "turret": Rect2(-9, -8, 26, 16), "frames": 4,
 		"turret_at": Vector2(-2.72, 0), "muzzle": 15.5, "wreck_turret": false},
 }
+const GUN_RECT := Rect2(-6, -5, 24, 10)  # the hull guns' pictures (sprites/vgun_*.png), round the mount
+## Battle damage comes from a second picture of the hull (sprites/<kind>_hurt.png) with, on both sides,
+## a skirt plate gone amidships and the track (or wheel) gone at the back. It reaches HURT_TAIL
+## further back, for the trailing links, and HURT_SIDE further out. HURT_SPLIT (x length) is where the
+## track's part of it meets the plate's. All as in tools/sprites/vehicles.py.
+const HURT_TAIL := 24.0
+const HURT_SIDE := 4.0
+const HURT_SPLIT := -0.2
 var spr: Dictionary = {}
 var hull_shadow: SunShadow = null    # sun shadows on the ground (with baked sprites)
 var turret_shadow: SunShadow = null
@@ -660,7 +668,7 @@ func _draw() -> void:
 	if spr.is_empty():
 		draw_rect(Rect2(-L * 0.5 - 1, -Wd * 0.5 - 1, L + 2, Wd + 2), Color(0, 0, 0, 0.4))
 	elif hull_shadow:
-		hull_shadow.place(vkind + ("_wreck" if state == State.DEAD else "_hull"), spr.hull, kick, facing)
+		hull_shadow.place(vkind + "_wreck" if state == State.DEAD else _hull_shape(), spr.hull, kick, facing)
 	elif not outlined:  # (it would dim one side of the outline)
 		_draw_sprite_hull(Color(0, 0, 0, 0.45))  # the shadow: the hull's own outline
 	draw_set_transform(kick, facing, Vector2.ONE)
@@ -674,7 +682,7 @@ func _draw() -> void:
 	if outlined:
 		var ocol := TroopOutline.color_for(self)
 		if outline:
-			outline.place(vkind + "_hull", spr.hull, ocol, kick, facing)
+			outline.place(_hull_shape(), spr.hull, ocol, kick, facing)
 			if turret_outline:
 				turret_outline.place(vkind + "_turret", spr.turret, ocol, _turret_at(kick), turret_angle)
 		else:
@@ -719,14 +727,72 @@ func _draw() -> void:
 		draw_circle(Vector2(0, -L * 0.5 - 16), 3.0, Color(1.0, 0.8, 0.2))
 
 
-## The baked hull (in hull space), on the track frame its tracks have rolled to.
+## The baked hull (in hull space), on the track frame its tracks have rolled to. Where a plate or a
+## track has gone, that strip of the side comes from the damaged picture instead.
 func _draw_sprite_hull(mod: Color) -> void:
 	var tex := sprite_tex(vkind + "_hull")
 	var r: Rect2 = spr.hull
 	var n: int = spr.get("frames", 1)
 	var fw := float(tex.get_width()) / n
 	var f := int(fposmod(track_phase, 4.0) / 4.0 * n) % n
-	draw_texture_rect_region(tex, r, Rect2(f * fw, 0, fw, tex.get_height()), mod)
+	var hurt := sprite_tex(vkind + "_hurt") if plate_off != 0.0 or track_off != 0.0 else null
+	if hurt == null:
+		draw_texture_rect_region(tex, r, Rect2(f * fw, 0, fw, tex.get_height()), mod)
+		return
+	var px := fw / r.size.x  # pixels a map unit
+	var hr := Rect2(r.position - Vector2(HURT_TAIL, HURT_SIDE), r.size + Vector2(HURT_TAIL, HURT_SIDE * 2.0))
+	var split := length * HURT_SPLIT
+	for back in [true, false]:
+		var gone: float = track_off if back else plate_off
+		var x0: float = r.position.x if back else split
+		var x1: float = split if back else r.end.x
+		var y0 := r.position.y
+		var y1 := r.end.y
+		if gone != 0.0:
+			var edge := width * 0.3
+			var strip := Rect2(hr.position.x if back else split, edge if gone > 0.0 else hr.position.y, 0, hr.end.y - edge)
+			strip.end.x = x1
+			draw_texture_rect_region(hurt, strip, Rect2((strip.position - hr.position) * px, strip.size * px), mod)
+			if gone > 0.0:
+				y1 = edge
+			else:
+				y0 = -edge
+		var part := Rect2(x0, y0, x1 - x0, y1 - y0)
+		draw_texture_rect_region(tex, part, Rect2((part.position - r.position) * px + Vector2(f * fw, 0), part.size * px), mod)
+
+
+## The name of the hull's height image, for its shadow and outline. A damaged one is put together, once,
+## from the whole and the damaged hull's, strip by strip as in _draw_sprite_hull.
+func _hull_shape() -> String:
+	var whole := vkind + "_hull"
+	if plate_off == 0.0 and track_off == 0.0:
+		return whole
+	var key := "%s:%d:%d" % [whole, int(plate_off), int(track_off)]
+	if SunShadow.has_height(key):
+		return key
+	var a := SunShadow.height_tex(whole)
+	var b := SunShadow.height_tex(vkind + "_hurt")
+	if a == null or b == null:
+		return whole
+	var img := a.get_image()
+	var hurt := b.get_image()
+	var upp := SunShadow.UPP
+	var shift := Vector2i(roundi(HURT_TAIL / upp), roundi(HURT_SIDE / upp))  # where img's corner is in hurt
+	var split := roundi((length * HURT_SPLIT - spr.hull.position.x + SunShadow.PAD) / upp)
+	var mid: float = (SunShadow.PAD - spr.hull.position.y) / upp
+	var edge := width * 0.3 / upp
+	for back in [true, false]:
+		var gone: float = track_off if back else plate_off
+		if gone == 0.0:
+			continue
+		var y0 := roundi(mid + edge) if gone > 0.0 else 0
+		var y1 := img.get_height() if gone > 0.0 else roundi(mid - edge)
+		var x0 := roundi(SunShadow.PAD / upp) if back else split  # (not the trailing links: flat on the ground)
+		var x1 := split if back else img.get_width()
+		var strip := Rect2i(x0, y0, x1 - x0, y1 - y0)
+		img.blit_rect(hurt, Rect2i(strip.position + shift, strip.size), strip.position)
+	SunShadow.add_height(key, whole, ImageTexture.create_from_image(img))
+	return key
 
 
 ## Where the baked turret sits, kicked back when the gun fires.
@@ -740,7 +806,7 @@ func _draw_sprite_turret(kick: Vector2) -> void:
 	var tex := sprite_tex(vkind + "_turret")
 	var r: Rect2 = spr.turret
 	var at := _turret_at(kick)
-	draw_set_transform(at + Vector2(3, 4), turret_angle, Vector2.ONE)
+	draw_set_transform(at + Vector2(4, 5.5), turret_angle, Vector2.ONE)
 	draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.5))  # across the hull (the sun shadow is on the ground)
 	if turret_shadow:
 		turret_shadow.place(vkind + "_turret", r, at, turret_angle)
@@ -943,7 +1009,8 @@ func _draw_sworn_hull(L: float, Wd: float) -> void:
 func _draw_damage(L: float, Wd: float) -> void:
 	var tw := _tw(Wd)
 	var t: float = main.time
-	if plate_off != 0.0 and role != "buggy":
+	var drawn := not spr.is_empty() and sprite_tex(vkind + "_hurt") != null  # (in the baked hull already)
+	if plate_off != 0.0 and role != "buggy" and not drawn:
 		var y: float = plate_off * (Wd * 0.5 - tw * 0.5)
 		var bare := Rect2(-L * 0.12, y - tw * 0.55, L * 0.3, tw * 1.1)
 		draw_rect(bare, Color(0.11, 0.1, 0.09))  # the bare hull side under it
@@ -955,7 +1022,9 @@ func _draw_damage(L: float, Wd: float) -> void:
 				hp0 + Vector2(-1, plate_off * tw * 0.8)])
 		draw_colored_polygon(hang, colors.coat.darkened(0.35))
 		draw_polyline(hang + PackedVector2Array([hp0]), DARK, 0.8)
-	if track_off != 0.0 and role == "buggy":
+	if drawn:
+		pass
+	elif track_off != 0.0 and role == "buggy":
 		# a wheel blown off: the bare hub on its axle
 		var wy: float = track_off * Wd * 0.5
 		draw_rect(Rect2(-L * 0.42, wy - 3.0, 9.0, 6.0), Color(0.15, 0.14, 0.13))
@@ -1080,23 +1149,16 @@ func _draw_mount(sl: Dictionary) -> void:
 	var dir := Vector2.from_angle(a)
 	var nrm := dir.orthogonal()
 	var rotor: bool = sl.weapon.get("burst", 1) >= 5 and sl.weapon.get("pen", 0) >= 4
-	if not spr.is_empty() and rotor:
-		# the turret base is in the baked hull: just the three barrels and their clamp
-		for k in 3:
-			var o: Vector2 = nrm * (k - 1) * 1.6
-			draw_line(m + o + dir * 2.0, m + o + dir * 15.0, Color(0.1, 0.1, 0.1), 1.5)
-		draw_line(m + dir * 13.0 - nrm * 2.6, m + dir * 13.0 + nrm * 2.6, Color(0.32, 0.3, 0.28), 1.3)
-		draw_line(m + dir * 4.0 - nrm * 2.8, m + dir * 4.0 + nrm * 2.8, Color(0.2, 0.19, 0.18), 2.2)
+	var gun := sprite_tex("vgun_rotor" if rotor else "vgun_stubber") if not spr.is_empty() else null
+	if gun != null:  # its picture, with a shadow on the hull under it
+		var hull_at := -Vector2.from_angle(facing) * hull_kick * 2.5
+		draw_set_transform(hull_at + m.rotated(facing) + Vector2(1.5, 2.0), sl.angle, Vector2.ONE)
+		draw_texture_rect(gun, GUN_RECT, false, Color(0, 0, 0, 0.45))
+		draw_set_transform(hull_at + m.rotated(facing), sl.angle, Vector2.ONE)
+		draw_texture_rect(gun, GUN_RECT, false)
+		draw_set_transform(hull_at, facing, Vector2.ONE)
 		if sl.flash > 0.0:
-			draw_circle(m + dir * 17.0, 4.5, Color(1.0, 0.9, 0.5, 0.9))
-		return
-	if not spr.is_empty() and not rotor:
-		# the ball mount is in the baked hull: just the gun, poking out of it
-		draw_line(m + dir * 1.5, m + dir * 12.0, DARK, 2.4)
-		draw_line(m + dir * 2.5, m + dir * 7.5, Color(0.25, 0.25, 0.23), 2.6)  # cooling jacket
-		draw_line(m + dir * 2.5 + nrm * 0.6, m + dir * 11.5 + nrm * 0.6, Color(0.4, 0.4, 0.37), 0.6)
-		if sl.flash > 0.0:
-			draw_circle(m + dir * 14.0, 4.0, Color(1.0, 0.9, 0.5, 0.9))
+			draw_circle(m + dir * (17.0 if rotor else 14.0), 4.5 if rotor else 4.0, Color(1.0, 0.9, 0.5, 0.9))
 		return
 	draw_circle(m, 5.0, DARK)
 	draw_circle(m, 4.2, Color(0.2, 0.19, 0.18))

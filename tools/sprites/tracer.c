@@ -20,7 +20,7 @@
 #define MAXPL 40
 enum { CONVEX = 0, ELLIPSOID = 1, CAPSULE = 2, CYLINDER = 3, SHELL = 4 };
 enum { PAT_PLAIN = 0, PAT_PLATES = 1, PAT_CAMO = 2, PAT_TRACK = 3, PAT_GRILLE = 4, PAT_METAL = 5,
-       PAT_SUNBURST = 6, PAT_LENS = 7, PAT_GLOW = 8, PAT_CLOTH = 9, PAT_TREAD = 10, PAT_CHAIN = 11, PAT_SCROLL = 12 };
+       PAT_SUNBURST = 6, PAT_LENS = 7, PAT_GLOW = 8, PAT_CLOTH = 9, PAT_TREAD = 10, PAT_CHAIN = 11, PAT_SCROLL = 12, PAT_PAINT = 13 };
 
 typedef struct {
     int type, mat, np, pad;
@@ -420,6 +420,14 @@ static float shade_material(const Mat *m, const float *x, float *n, float *col) 
         float line = fractf(x[1] / 0.8f);
         float word = fbm(x[0] * 3.0f, floorf(x[1] / 0.8f) * 7.0f, 1.0f, 2);
         if (line > 0.35f && line < 0.65f && word > 0.45f && m->ncol > 1) lerp3(col, col, m->col[1], 0.8f);
+    } break;
+    case PAT_PAINT: {
+        // old paint on armour: faded in patches, streaked and stained, finely scratched
+        float fade = fbm(x[0] / s + 3.7f, x[1] / s, x[2] / s, 3) - 0.5f;
+        float streak = fbm(u * 0.35f, v * 2.6f, 5.3f, 3) - 0.5f;
+        float stain = smooth(0.56f, 0.74f, fbm(x[0] * 0.28f, x[1] * 0.28f + 9.0f, x[2] * 0.28f, 4));
+        for (int i = 0; i < 3; i++) col[i] *= 1.0f + fade * 0.45f + streak * 0.22f - stain * 0.28f;
+        if (fbm(u * 0.8f + 20.0f, v * 9.0f, 2.2f, 2) > 0.8f) for (int i = 0; i < 3; i++) col[i] *= 1.25f;
     } break;
     default: break;
     }

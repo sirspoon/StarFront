@@ -210,6 +210,8 @@ func _ready() -> void:
 			_demo_burn.call_deferred()
 		if "--gallery" in args:
 			_gallery()
+		if "--gallery-vehicles" in args:
+			_gallery_vehicles()
 		if "--test-mass" in args:
 			_test_mass()
 		if "--test-touch" in args:
@@ -703,6 +705,46 @@ func _gallery() -> void:
 				s.posture = "crouch"  # (how a set-up gunner kneels)
 			s.queue_redraw()
 	paused = true
+
+
+## Test aid: every kind of vehicle lined up round --shot-at, the battle paused: whole, then with a
+## plate and a track gone, then burnt out (each row with its turrets turned a little).
+func _gallery_vehicles() -> void:
+	shot_time = INF  # (the screenshot waits for the line-up)
+	while map_view.enabled and not map_view.ready_drawn:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	var at := Vector2(BattleMap.W, BattleMap.H) * BattleMap.CELL * 0.5
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	for s in soldiers:
+		s.visible = false
+	var kinds := ["vigil", "drudge", "verdict", "pilgrim", "outrider"]
+	for row in 3:
+		for i in kinds.size():
+			var team := 0 if (i < 2) == (factions[0] == "legion") else 1
+			var v := Vehicle.new()
+			var sq := Squad.new()
+			sq.team = team
+			sq.faction = factions[team]
+			v.setup_vehicle(self, sq, team, kinds[i])
+			sq.members.append(v)
+			v.position = at + Vector2((i - 2) * 92, (row - 1) * 66)
+			v.turret_angle = [0.0, -0.5, 0.4][row]
+			for sl in v.slots:
+				sl.angle = [0.0, 0.5, 0.0][row]
+			if row == 1:
+				v.plate_off = 1.0
+				v.track_off = -1.0
+			elif row == 2:
+				v.state = Soldier.State.DEAD
+			units_layer.add_child(v)
+	paused = true
+	await get_tree().create_timer(0.3).timeout
+	if shot_path != "":
+		_take_shot()
 
 
 ## Test aid: set alight everything that will burn near --shot-at (or the map centre).

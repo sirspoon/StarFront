@@ -6,7 +6,7 @@ web build, the Windows exe and the Android apk (GitHub release `latest-build`). 
 
 ## Done recently (v1.09 to v1.22)
 - **Ray-traced sprites**: vehicles and infantry are 3D models in Python (`tools/sprites/`), ray traced from
-  above by `tracer.c` into colour, normal-map and height images. Bake: `python3 tools/sprites/bake.py [name|infantry] [--quick]`.
+  above by `tracer.c` into colour, normal-map and height images. Bake: `python3 tools/sprites/bake.py [name|vehicles|infantry] [--quick]`.
 - **Sun shadows** cast from the height images (`scripts/sun_shadow.gdshader`); a switch in Options.
 - **Infantry look**:
   - Sworn armour redesigned (realistic plates).

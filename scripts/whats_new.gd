@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Every vehicle remodelled with real depth: sloped, layered armour, moving track links, and damage and wrecks to match
 - Molten ground burns anyone on it for about 20 seconds, so a bombardment can close off an area; troops go round it
 - Smoother airstrikes, with billowing explosions, and orbital rods that leave a cracked molten scar which cools to black
 - Menus that fit the screen and scroll properly, with quicker buttons in Options

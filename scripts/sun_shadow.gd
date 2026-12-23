@@ -14,6 +14,7 @@ const MAX_TALL := 27.0  # the tallest shadow the shader casts (18 samples)
 
 static var _mat: ShaderMaterial
 static var _cache := {}
+static var _talls := {}  # how tall the images from add_height are
 static var enabled := true
 
 var tex: Texture2D
@@ -28,6 +29,16 @@ static func height_tex(name: String) -> Texture2D:
 		var path := "res://sprites/%s_h.png" % name
 		_cache[name] = load(path) if ResourceLoader.exists(path) else null
 	return _cache[name]
+
+
+static func has_height(name: String) -> bool:
+	return _cache.has(name)
+
+
+## Adds a height image made while playing (a damaged hull's), as tall as the picture `like`.
+static func add_height(name: String, like: String, t: Texture2D) -> void:
+	_cache[name] = t
+	_talls[name] = SpriteHeights.TALLEST.get(like, MAX_TALL)
 
 
 static func make(owner: Node2D, behind := true) -> SunShadow:
@@ -54,7 +65,7 @@ func place(name: String, r: Rect2, pos: Vector2, angle: float, scl := Vector2.ON
 	var dir := SUN.rotated(-angle)
 	var key := "%s|%s|%d%d|%s|%.2f" % [name, r, int(dir.x > 0), int(dir.y > 0), scl, hs]
 	tex = t
-	_tall = minf(MAX_TALL, SpriteHeights.TALLEST.get(name, MAX_TALL) * hs) if t != null else 0.0
+	_tall = minf(MAX_TALL, _talls.get(name, SpriteHeights.TALLEST.get(name, MAX_TALL)) * hs) if t != null else 0.0
 	rect = r
 	hscale = hs
 	if key != _drawn_key:
