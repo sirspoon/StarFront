@@ -2531,7 +2531,7 @@ func resolve_blow(attacker: Soldier, foe: Soldier, m: Dictionary, landed: bool) 
 		if foe.sword and show:
 			foe.sword.parry()
 		if m.blade and foe.melee.blade and show and randf() < 0.6:
-			sfx.play("melee_blade", at, 0.0, 0.05)  # blade on blade
+			sfx.play("melee_parry", at, 0.0, 0.08)  # blade on blade
 			effects.spark(at)
 		return
 	if show:

@@ -9,6 +9,7 @@ const TEXT := """PROTOTYPE (before 1.0)
 - A new battlefield, Cinder Ridge: rolling grassy hills with trench lines, bunkers and barbed wire (choose it in Options)
 - Hills hide what's behind them; troops higher up see further and shoot better downhill, and climbing is slower. The Cover view colours the ground by height
 - A summary after each battle shows how every unit did, on both sides
+- Close combat sounds like heavy steel: chops into armour and grinding parries instead of a ringing bell
 - The whole battlefield redrawn: worn ground, tarmac and paving, weathered roofs, solid ruins, wrecks and props with real shadows
 - Fire burns over time: flamers, molten ground and burning bushes set men alight, and wounds can be partial
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about

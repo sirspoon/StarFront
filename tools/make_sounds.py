@@ -426,23 +426,56 @@ def engine_rev(rng):
     return finish(reverb(x, 0.8, 0.15, rng), fade=0.6)
 
 
-def blade_clash(rng):
-    """Steel on steel or steel into armour: a bright, clangy ring of inharmonic
-    partials that dies quickly, a scrape as the edges slide, and a dull impact."""
-    dur = 0.7
+def steel(n, rng, longest=0.045):
+    """Two heavy blades knocking together. Dozens of weak, closely packed tones that each die
+    within a few hundredths of a second, so no single note is left ringing like a bell."""
+    t = np.arange(n) / SR
+    x = np.zeros(n)
+    for f in np.exp(rng.uniform(np.log(600), np.log(6500), 70)):
+        d = longest * (500 / f) ** 0.45 * rng.uniform(0.6, 1.0)
+        x += np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * np.exp(-t / d) * (f / 700) ** 0.25
+    return x / np.max(np.abs(x))
+
+
+def scrape(dur, rng, lo=1200, hi=5000):
+    """Edges grinding along each other: noise chopped up unevenly by the nicks in the steel."""
     n = int(dur * SR)
-    t = T(dur)
-    f0 = rng.uniform(1700, 2400)
-    ring = sum(np.sin(2 * np.pi * f0 * r * t + rng.uniform(0, 6)) * env(n, 0.0005, d) * a
-               for r, d, a in [(1.0, 0.16, 1.0), (1.47, 0.11, 0.6), (2.09, 0.08, 0.45), (2.83, 0.05, 0.3)])
-    hit = filt(noise(n, rng), lo=1500, hi=7000) * env(n, 0.0002, 0.006) * 1.4
-    scrape = np.zeros(n)
-    sn = int(rng.uniform(0.08, 0.16) * SR)
-    sc = filt(noise(sn, rng), lo=2500, hi=6500) * np.sin(np.linspace(0, np.pi, sn)) ** 2 * 0.35
-    place(scrape, sc, rng.uniform(0.01, 0.03))
-    thud = chirp(dur, 220, 110, 8) * env(n, 0.001, 0.025) * 0.6
-    x = sat(ring * 0.55 + hit + scrape + thud, 1.6)
-    return finish(reverb(x, 0.6, 0.2, rng, bright=6000), peak=0.8, fade=0.15)
+    grit = np.abs(filt(noise(n, rng), lo=40, hi=160))
+    x = filt(noise(n, rng), lo=lo, hi=hi) * grit / np.max(grit)
+    return x / np.max(np.abs(x)) * np.sin(np.linspace(0, np.pi, n)) ** 0.7
+
+
+def blade_parry(rng):
+    """A blow caught on the other man's blade: a hard, short clack of heavy steel, a second
+    knock as the blades bounce, then the edges grinding apart."""
+    dur = 0.5
+    n = int(dur * SR)
+    x = steel(n, rng) * 1.0
+    x += filt(noise(n, rng), lo=1000, hi=6000) * env(n, 0.0003, 0.01) * 0.9
+    x += chirp(dur, 260, 110, 8) * env(n, 0.001, 0.03) * 0.45
+    place(x, steel(n // 2, rng, 0.03) * 0.45, rng.uniform(0.035, 0.06))
+    place(x, scrape(rng.uniform(0.12, 0.2), rng) * 0.5, rng.uniform(0.03, 0.05))
+    x = sat(x / np.max(np.abs(x)), 2.0)
+    return finish(reverb(x, 0.35, 0.1, rng, bright=3000), peak=0.8, fade=0.1)
+
+
+def blade_hit(rng):
+    """A blade going home: a quick swish, then a heavy chop into armour plate, padding and
+    cloth, with a short rasp as it drags free."""
+    dur = 0.5
+    n = int(dur * SR)
+    x = np.zeros(n)
+    sn = int(0.07 * SR)
+    place(x, filt(noise(sn, rng), lo=700, hi=3000) * np.linspace(0, 1, sn) ** 2 * 0.25, 0.0)
+    m = n - sn
+    chop = chirp(m / SR, rng.uniform(170, 210), 65, 8) * env(m, 0.001, 0.04) * 1.0
+    chop += filt(noise(m, rng), lo=200, hi=1800) * env(m, 0.0005, 0.022) * 1.5
+    chop += filt(noise(m, rng), lo=1800, hi=6000) * env(m, 0.0002, 0.012) * 1.3
+    chop += steel(m, rng, 0.03) * 0.6
+    place(x, chop, 0.07)
+    place(x, scrape(rng.uniform(0.08, 0.14), rng, 900, 3500) * 0.45, 0.09)
+    x = sat(x / np.max(np.abs(x)), 2.0)
+    return finish(reverb(x, 0.35, 0.1, rng, bright=2500), peak=0.85, fade=0.1)
 
 
 def blunt_hit(rng):
@@ -466,11 +499,11 @@ def blunt_hit(rng):
 
 def power_blade(rng):
     """The Sworn's edict blade: its field cracks and spits as it strikes, over the
-    clash of the blade itself, then a falling electric snarl."""
+    chop of the blade itself, then a falling electric snarl."""
     dur = 0.8
     n = int(dur * SR)
     t = T(dur)
-    clash = blade_clash(rng)[:n] * 0.6
+    chop = blade_hit(rng)[int(0.07 * SR):] * 0.9  # (without the swish: the crack comes at once)
     zap = chirp(dur, rng.uniform(1800, 2400), 260, 5) * env(n, 0.001, 0.12) * 0.5
     buzz = np.sign(np.sin(2 * np.pi * rng.uniform(95, 115) * t)) * filt(noise(n, rng), lo=400, hi=3000) * env(n, 0.002, 0.18) * 0.5
     crackle = np.zeros(n)
@@ -478,7 +511,7 @@ def power_blade(rng):
         cl = int(0.006 * SR)
         place(crackle, filt(noise(cl, rng), lo=2500) * rng.uniform(0.2, 0.6), rng.uniform(0.0, 0.25))
     x = np.zeros(n)
-    x[: len(clash)] += clash
+    place(x, chop, 0.0)
     x = sat(x + zap + buzz + crackle, 1.8)
     return finish(reverb(x, 0.6, 0.2, rng, bright=5000), peak=0.8, fade=0.15)
 
@@ -518,7 +551,8 @@ def main():
         "engine_rev": (2, engine_rev),
         "smg": (2, lambda r: burst(r, 4, 0.06, 0.55, tail=1.0)),
         "pistol": (2, lambda r: burst(r, 2, 0.12, 1.1, explosive=True, tail=1.1)),
-        "melee_blade": (3, blade_clash),
+        "melee_blade": (3, blade_hit),
+        "melee_parry": (4, blade_parry),
         "melee_blunt": (3, blunt_hit),
         "melee_power": (3, power_blade),
         "smoke": (2, smoke_pop),
