@@ -13,7 +13,7 @@ const TEXT := """PROTOTYPE (before 1.0)
 - Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about
 - Sworn infantry are a little less tough, to keep the two sides even
 - The Sworn swing their swords in sweeping cuts, chops and spins, and twirl them now and then on the march
-- Men lying down crawl on knees and elbows instead of sliding along
+- Men lying down crawl on knees and elbows instead of sliding along, and get up by way of one knee
 - A new Kestrel gunship: a detailed armoured craft with turning fans, firing guns and its shadow on the ground
 - Your troops throw frags and tank-breakers and fire carrier launchers by themselves (switch in Options)
 - Clearer Cover view: walls, sandbags and rubble show as whole shapes instead of separate squares
