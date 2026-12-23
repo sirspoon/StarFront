@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.25 (2026-12-23)
+- Squads no longer jam at corners. Each man had to stand on the exact same spot before heading on, so a squad shoved
+  itself off it over and over; and the rule that lets a held-up man squeeze past the others had stopped working when the
+  spacing check went to every other frame (v1.22). Men now go on to the next point once they're near enough with a clear
+  way, squeeze past when held up, and look for another way if that doesn't help. This helps your squads too.
+- The computer's units no longer stand facing an enemy they can't hit (one behind a wall, seen by others): after about nine
+  seconds without a shot they go and find one. Those holding the objective stay there.
+- The computer plans its moves along the real way there instead of in a straight line, which could end behind a wall.
+- Vehicles and men told to go somewhere with no way in go as near as they can instead of not moving.
+- Two vehicles sent to the same spot no longer push at each other for ever.
+- Mortar gunners no longer pack up the mortar to hop into cover, and the computer's move out from under a roof to fire.
+- Battles between computers are quicker, as everyone gets to the fight.
+- Test aid: `--log-stuck` (with `--autotest`) prints units standing idle and men held up.
+
 ## v1.24 (2026-12-23)
 - Your troops use their grenades by themselves, as the computer's do: tank-breakers at armour and frags at
   infantry within reach, thrown from where they stand (they never leave their orders for it) and held back when

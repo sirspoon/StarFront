@@ -134,6 +134,8 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   balance comparisons. Balance needs ~48 battles per setting to see a real difference.
 - `--test-follow` orders the player's squads to move every few seconds during a real battle and prints any
   soldier who didn't go, with his state.
+- `--log-stuck` (with `--autotest`, `scripts/stuck_log.gd`) prints units that stand idle away from the objective (STUCK), men and vehicles
+  who have somewhere to go but don't get there (HELD), and ends with a STUCKSUM line of seconds per kind and side.
 - `--test-touch` gives orders the way a phone does (tap, double-tap, hold-drag, hold) with nobody fighting;
   `--no-enemy` with `--test-follow` does the same for direct orders; `--test-reach` counts unreachable
   destination spots. All print anyone who did not move.

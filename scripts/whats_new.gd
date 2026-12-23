@@ -5,6 +5,7 @@ extends RefCounted
 ## When a whole version is reached (1.0, 2.0 ...), start a new heading for it.
 
 const TEXT := """PROTOTYPE (before 1.0)
+- Squads no longer jam at corners, and the computer's units go looking for a shot instead of standing about
 - A new Kestrel gunship: a detailed armoured craft with turning fans, firing guns and its shadow on the ground
 - Your troops throw frags and tank-breakers and fire carrier launchers by themselves (switch in Options)
 - Clearer Cover view: walls, sandbags and rubble show as whole shapes instead of separate squares

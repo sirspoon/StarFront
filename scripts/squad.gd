@@ -536,7 +536,8 @@ func is_coherent() -> bool:
 
 
 ## Runs about once a second: stragglers rejoin the squad, and idle soldiers
-## caught in the open hop into nearby cover facing the threat.
+## caught in the open hop into nearby cover facing the threat (not mortar gunners: they'd
+## have to pack the mortar up).
 func think(main: Node, dt: float) -> void:
 	think_timer -= dt
 	if think_timer > 0.0 or vehicle() != null:
@@ -584,7 +585,7 @@ func think(main: Node, dt: float) -> void:
 		m.behind_low = ahead == BattleMap.T.LOW
 		m.corner_cover = ahead == BattleMap.T.WALL or ahead == BattleMap.T.WRECK
 		if threat == Vector2.ZERO or m.moving or m.state != Soldier.State.READY or m.burst_left > 0 or cur >= 0.55 \
-				or m.in_melee or m.charging != null or (gunner != null and m.data.get("loader", false)):
+				or m.in_melee or m.charging != null or m.mortar or (gunner != null and m.data.get("loader", false)):
 			continue
 		var best := cell
 		var best_score := cur

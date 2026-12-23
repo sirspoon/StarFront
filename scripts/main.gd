@@ -128,6 +128,7 @@ var melee_kills := [0, 0]
 var assault_kills := [0, 0]  # kills by each side's assault squad (any weapon)
 var shots := [0, 0]
 var hits := [0, 0]
+var stuck_log: StuckLog = null  # test aid: --log-stuck
 
 
 func _ready() -> void:
@@ -1277,6 +1278,8 @@ func start_battle(player_faction: String, watch := false) -> void:
 	if autotest or spectate:
 		ais.append(AICommander.new(self, 0))
 	hud.build_squad_cards()
+	if "--log-stuck" in OS.get_cmdline_user_args():
+		stuck_log = StuckLog.new(self)
 	started = true
 	if spectate:
 		hud.show_watch()
@@ -1549,6 +1552,8 @@ func _process(dt: float) -> void:
 				crossfire_time[s.team] += dt
 	for ai in ais:
 		ai.tick(dt)
+	if stuck_log != null:
+		stuck_log.tick(dt)
 	_update_burning(dt)
 	_update_objective(dt)
 	_check_end()
@@ -2571,6 +2576,8 @@ func _end(winner: int, reason: String) -> void:
 		print("KILLS " + JSON.stringify(kill_sources))
 		print("AI spread=[%d, %d] flank_share=[%d%%, %d%%]" % [ai_spread[0][0] / maxi(ai_spread[0][1], 1), ai_spread[1][0] / maxi(ai_spread[1][1], 1),
 				100 * flank_shots[0] / maxi(shots[0], 1), 100 * flank_shots[1] / maxi(shots[1], 1)])
+		if stuck_log != null:
+			stuck_log.report()
 		print("SUPPORT calls used [%d, %d], kills [%d, %d] (counts own men too), burnt [%d, %d]" % [support.info(0).uses - support.left[0],
 				support.info(1).uses - support.left[1], support.kills[0], support.kills[1],
 				support.burnt[0], support.burnt[1]])

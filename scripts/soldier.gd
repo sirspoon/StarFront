@@ -42,7 +42,9 @@ var flash := 0.0
 var walk := 0.0
 var seen_by := [true, true]
 var is_vehicle := false
-var stall := 0.0      # how long he has been held up while trying to walk
+var stall := 0.0      # seconds since his progress was last checked while walking
+var want_step := 0.0  # how far he should have got in that time
+var stalls := 0       # checks in a row that found him held up
 var squeeze := 0.0    # squeezing past squad-mates (not pushed apart) for this long
 var progress_from := Vector2.ZERO
 var wait_for_squad := false  # got ahead of slower squad-mates: pausing for them
@@ -481,6 +483,16 @@ const MORTAR_SETUP := 10.0
 const MORTAR_PACK := 10.0
 
 
+## How near a man must come to a point on his way (not the last) before he heads for the next.
+const CORNER := 14.0
+
+
+func _restart_progress() -> void:
+	stall = 0.0
+	want_step = 0.0
+	progress_from = position
+
+
 func _follow_path(dt: float, fleeing: bool) -> void:
 	var scorched := on_hot_ground()
 	if scorched:
@@ -493,6 +505,7 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		return
 	if path_i >= path.size():
 		moving = false
+		_restart_progress()
 		if fleeing:
 			state = State.FLED
 			visible = false
@@ -501,11 +514,17 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 	if in_melee and not fleeing and not scorched and not (running and squad.running):
 		moving = false  # locked in a fight: he can't just walk off
 		return
-	var target := path[path_i]
-	var to := target - position
 	if wait_for_squad and not fleeing and not scorched:
 		moving = false
+		_restart_progress()
 		return
+	# near enough to a corner and the way to the next point is open: go on to that. (Needing to
+	# stand on the exact spot made whole squads jam, each man shoving the others off it.)
+	if path_i < path.size() - 1 and position.distance_squared_to(path[path_i]) < CORNER * CORNER \
+			and map.clear_walk(position, path[path_i + 1]):
+		path_i += 1
+	var target := path[path_i]
+	var to := target - position
 	var spd := speed * map.speed_mult(position)
 	if scorched:
 		spd *= 1.7  # nobody walks, or crawls, across molten ground
@@ -528,16 +547,22 @@ func _follow_path(dt: float, fleeing: bool) -> void:
 		facing = lerp_angle(facing, to.angle(), minf(1.0, dt * 8.0))
 	moving = true
 	walk += dt * spd * 0.25
-	# held up (by men standing in the way)? after a moment, squeeze past them
+	# held up (by men standing in the way)? Measured over a moment, not frame by frame: the
+	# spacing check only runs every other frame, so a man being shoved back still moves on the rest
 	squeeze = maxf(0.0, squeeze - dt)
-	if position.distance_to(progress_from) < step * 0.35:
-		stall += dt
-		if stall > 0.8:
-			squeeze = 1.2
-			stall = 0.0
-	else:
-		stall = maxf(0.0, stall - dt * 2.0)
-	progress_from = position
+	stall += dt
+	want_step += step
+	if stall >= 0.7:
+		if position.distance_to(progress_from) < want_step * 0.35:
+			squeeze = 1.2  # squeeze past them
+			stalls += 1
+			if stalls >= 4 and not fleeing and path_i < path.size():
+				stalls = 0
+				path = map.find_path(position, path[path.size() - 1])  # still stuck: look for another way
+				path_i = 0
+		else:
+			stalls = 0
+		_restart_progress()
 
 
 func _fight(dt: float, now: float) -> void:
