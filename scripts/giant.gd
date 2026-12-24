@@ -50,6 +50,12 @@ func hull_gap(p: Vector2) -> float:
 	return Vector2(maxf(d.x, 0.0), maxf(d.y, 0.0)).length() + minf(maxf(d.x, d.y), 0.0)
 
 
+## It's so long that its middle is far from men right against it: the nearest point of its hull.
+func fires_from(p: Vector2) -> Vector2:
+	var half := Vector2(length, width) * 0.5
+	return position + _local(p).clamp(-half, half).rotated(facing)
+
+
 func near_boarding(p: Vector2) -> bool:
 	return hull_gap(p) <= 30.0
 

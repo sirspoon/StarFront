@@ -6,6 +6,7 @@ extends Node2D
 
 const LIGHT_HIT := 0.12  # what small arms and stray flames take off it
 const FADE := 0.5
+const BLOW := 1.2       # how long a blow shows (as in the shader)
 
 static var _shader: Shader
 
@@ -89,7 +90,7 @@ func tick(dt: float) -> void:
 			points = minf(most, points + recover * dt)
 	for b in _blows:
 		b[1] += dt
-	_blows = _blows.filter(func(b): return b[1] < 0.9)
+	_blows = _blows.filter(func(b): return b[1] < BLOW)
 	visible = level > 0.0
 
 

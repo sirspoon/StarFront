@@ -332,6 +332,11 @@ func hull_gap(p: Vector2) -> float:
 	return position.distance_to(p) - radius
 
 
+## Where fire on p is reckoned from, for how near and how well covered he is.
+func fires_from(_p: Vector2) -> Vector2:
+	return position
+
+
 func go_to(p: Vector2, run: bool) -> void:
 	if not is_alive() or state == State.ROUTING:
 		return

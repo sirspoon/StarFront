@@ -2,7 +2,7 @@ class_name GameData
 extends RefCounted
 ## Factions, soldier types and weapons. Balance tuning lives here.
 
-const VERSION := "1.33"
+const VERSION := "1.34"
 
 ## range in pixels (16 px = 1 map cell); cooldown = seconds between bursts;
 ## acc = base hit chance; ap = how much infantry armour it ignores; supp = suppression per shot;
@@ -42,6 +42,8 @@ const WEAPONS := {
 	# the tanks' sponson guns, one on each flank: short-ranged, against infantry
 	"sponson_stubber": {"name": "Twin stubber", "range": 340.0, "cooldown": 2.4, "burst": 8, "gap": 0.08,
 		"acc": 0.32, "ap": 0.15, "dmg": 1, "pen": 1, "supp": 8.0, "tracer": Color(1.0, 0.85, 0.45), "width": 1.2},
+	"goliath_stubber": {"name": "Heavy twin stubber", "range": 340.0, "cooldown": 1.9, "burst": 12, "gap": 0.07,
+		"acc": 0.4, "ap": 0.3, "dmg": 1, "pen": 1, "supp": 9.0, "tracer": Color(1.0, 0.85, 0.45), "width": 1.5},
 	"sponson_mass": {"name": "Sponson mass stubber", "range": 340.0, "cooldown": 2.6, "burst": 6, "gap": 0.09,
 		"acc": 0.23, "ap": 0.35, "dmg": 2, "pen": 1, "supp": 8.0, "tracer": Color(0.6, 0.85, 1.0), "width": 1.9},
 	"siege_cannon": {"name": "Siege cannon", "range": 620.0, "cooldown": 5.0, "burst": 1, "gap": 0.0,
@@ -227,10 +229,14 @@ const VEHICLES := {
 			{"id": "gun_rl", "name": "Rear left gun", "hp": 4, "armour": 7, "side": -1, "chance": [0.0, 0.1, 0.06], "does": "gun", "at": Vector2(-64, -46)},
 			{"id": "gun_rr", "name": "Rear right gun", "hp": 4, "armour": 7, "side": 1, "chance": [0.0, 0.1, 0.06], "does": "gun", "at": Vector2(-64, 46)}],
 		"weapons": [{"weapon": "ruin_cannon", "turret": true, "part": "turret"},
-			{"weapon": "sponson_stubber", "mount": Vector2(59, 53.5), "sponson": 1, "mid": 1.22, "arc": 1.27, "rest": 0.5, "pic": "swivel", "part": "gun_fr", "scale": 1.5},
-			{"weapon": "sponson_stubber", "mount": Vector2(59, -53.5), "sponson": -1, "mid": 1.22, "arc": 1.27, "rest": 0.5, "pic": "swivel", "part": "gun_fl", "scale": 1.5},
-			{"weapon": "sponson_stubber", "mount": Vector2(-64, 46), "sponson": 1, "pic": "twin", "part": "gun_rr", "scale": 1.5},
-			{"weapon": "sponson_stubber", "mount": Vector2(-64, -46), "sponson": -1, "pic": "twin", "part": "gun_rl", "scale": 1.5}]},
+			{"weapon": "goliath_stubber", "mount": Vector2(59, 53.5), "sponson": 1, "mid": 1.4, "arc": 1.45, "rest": 0.5, "pic": "swivel", "part": "gun_fr", "scale": 1.5},
+			{"weapon": "goliath_stubber", "mount": Vector2(59, -53.5), "sponson": -1, "mid": 1.4, "arc": 1.45, "rest": 0.5, "pic": "swivel", "part": "gun_fl", "scale": 1.5},
+			{"weapon": "goliath_stubber", "mount": Vector2(-64, 46), "sponson": 1, "pic": "twin", "part": "gun_rr", "scale": 1.5},
+			{"weapon": "goliath_stubber", "mount": Vector2(-64, -46), "sponson": -1, "pic": "twin", "part": "gun_rl", "scale": 1.5},
+			# (its nose and tail, which the guns in its sides can't cover up close)
+			{"weapon": "goliath_stubber", "mount": Vector2(84, 27), "sponson": 1, "mid": 0.0, "arc": 0.95, "rest": 0.0, "pic": "twin", "scale": 1.2},
+			{"weapon": "goliath_stubber", "mount": Vector2(84, -27), "sponson": -1, "mid": 0.0, "arc": 0.95, "rest": 0.0, "pic": "twin", "scale": 1.2},
+			{"weapon": "goliath_stubber", "mount": Vector2(-88, 0), "sponson": 1, "mid": PI, "arc": 1.1, "rest": PI, "pic": "twin", "scale": 1.2}]},
 	"verdict": {"name": "Verdict Tank", "role": "tank", "hp": 14, "armour": [9, 8, 6], "speed": 32.0,
 		"turn": 0.9, "length": 64.0, "width": 40.0, "capacity": 0,
 		"weapons": [{"weapon": "fusion_cannon", "alt": "fusion_cannon_he", "turret": true}, {"weapon": "rotor_cannon", "mount": Vector2(18, -13)},
