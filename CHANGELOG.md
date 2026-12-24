@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.34 (2026-12-24)
+- The Goliath's shield can be seen: a thin blue edge all round it while it's left alone, and a brighter flash over the whole of it, with
+  longer lightning, when something hits it.
+- The Goliath's anti-infantry guns are much deadlier up close. They did have the close-range boost tanks got, but it was reckoned from
+  the middle of its long hull, so men right beside it counted as some way off. It now counts from the nearest part of the hull.
+- Those guns are now heavy twin stubbers: longer bursts, more often, and better at getting through armour. Moving no longer spoils
+  their aim, as it only crawls along.
+- Three more of them, two on its nose and one on its tail: until now nothing could shoot at men right in front of it or behind it.
+
 ## v1.33 (2026-12-23)
 - New Legion unit: the Goliath, a super-heavy tracked transport about three times as long as a tank. Pick it on the Muster screen (650
   points, one per force); the computer's Legion sometimes brings one too.

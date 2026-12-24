@@ -1,4 +1,4 @@
-// A forcefield over a giant (see EnergyShield): hardly there until something hits it, then it flashes and
+// A forcefield over a giant (see EnergyShield): a faint edge until something hits it, then it flashes and
 // arcs crackle out from the blow. Unshaded and added to what's below, so it glows in the dark.
 shader_type canvas_item;
 render_mode unshaded, blend_add;
@@ -43,21 +43,23 @@ void fragment() {
 	float r = pow(pow(q.x, 3.2) + pow(q.y, 3.2), 1.0 / 3.2);  // a rounded box: 1 at the rim
 	float inside = 1.0 - smoothstep(0.985, 1.0, r);
 	float rim = smoothstep(0.82, 0.985, r);
-	// left alone it can barely be seen: a trace of a rim, drifting
-	float glow = rim * rim * (0.05 + 0.05 * noise(at * 0.05 + TIME * 0.6));
+	// left alone it's faint: a thin bright edge with a soft glow inside it, and a slow shimmer drifting over the rest
+	float edge = smoothstep(0.93, 0.965, r);
+	float drift = noise(at * 0.05 + vec2(mod(TIME, 600.0) * 0.6));
+	float glow = edge * (0.3 + 0.2 * drift) + rim * rim * (0.1 + 0.1 * drift) + 0.035 * drift;
 	// a blow lights all of it for a moment, brightest where it landed, with arcs running out from there
 	for (int i = 0; i < 6; i++) {
 		float age = blows[i].z;
-		if (age > 0.9) continue;
+		if (age > 1.2) continue;
 		float d = distance(at, blows[i].xy);
 		float hard = blows[i].w;
-		float quick = exp(-age * 9.0);
-		float slow = 1.0 - age / 0.9;
+		float quick = exp(-age * 4.5);
+		float slow = 1.0 - age / 1.2;
 		float near = 1.0 - smoothstep(0.0, 40.0 + 70.0 * hard, d);
-		float bolt = arcs(at - blows[i].xy, TIME, float(i) * 13.0);
+		float bolt = arcs(at - blows[i].xy, mod(TIME, 60.0), float(i) * 13.0);
 		float ring = 1.0 - smoothstep(0.0, 6.0, abs(d - age * 150.0));
-		glow += hard * quick * (rim * 0.45 + 0.05);
-		glow += hard * slow * slow * (near * near * 0.35 + bolt * 1.1 + ring * near * 0.3);
+		glow += hard * quick * (rim * 0.75 + 0.1);
+		glow += hard * slow * slow * (near * near * 0.5 + bolt * 1.3 + ring * near * 0.4);
 	}
 	float worn = 1.0 - left;
 	glow *= 1.0 - worn * worn * 0.5 * step(0.5, fract(TIME * 7.0 + sin(TIME * 23.0)));  // it stutters as it fails

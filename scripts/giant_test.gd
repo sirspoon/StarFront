@@ -4,6 +4,10 @@ extends RefCounted
 ##   --test-goliath: nobody fights; checks boarding, firing ports, driving through the objective, getting
 ##     out and back in, the shield, each part breaking and what that stops, and its destruction.
 ##   --demo-goliath: the giant drives into the building nearest to it with nobody fighting, for filming or a picture.
+##   --test-goliath-guns: men of the other side stand in the open round the Goliath, and then round a Vigil, for 15 s;
+##     prints the hits and the wounds each vehicle did, by where they stood (nobody aboard, main guns silent).
+##   --demo-shield: it stands still in the open at --shot-at while a tank shell and then a burst of rifle fire strike the shield,
+##     every 3 s from the first second on.
 ##   --gallery-goliath: three side by side at --shot-at: whole and shielded, damaged, wrecked.
 
 
@@ -83,6 +87,8 @@ static func run(m: Node) -> void:
 		foe.seen_by[g.team] = true
 		var on := []
 		for sl in g.slots:
+			if sl.part == "":
+				continue  # (its nose and tail guns: below)
 			if sl.sponson != 0 and g.pick_target(sl.weapon, g._gun_from(sl), g.facing + sl.mid * sl.sponson, sl.arc) == foe:
 				on.append(sl.part.trim_prefix("gun_"))
 				wrong += int(sl.sponson * deg < 0 and absi(deg) != 180)
@@ -91,6 +97,20 @@ static func run(m: Node) -> void:
 				wrong += 1
 		line += "  %d:%s" % [deg, "+".join(on)]
 	_say("the side guns cover their own side and no other", wrong == 0, line)
+	# a man right up against it, all the way round: some gun must cover him
+	line = ""
+	wrong = 0
+	for deg in range(-180, 180, 15):
+		var dir := Vector2.from_angle(deg_to_rad(deg))
+		var edge := minf(g.length * 0.5 / maxf(absf(dir.x), 0.001), g.width * 0.5 / maxf(absf(dir.y), 0.001))
+		foe.position = g.position + (dir * (edge + 20.0)).rotated(g.facing)
+		var on := 0
+		for sl in g.slots:
+			var eye := g._gun_from(sl)
+			on += int(sl.sponson != 0 and absf(angle_difference(g.facing + sl.mid * sl.sponson, (foe.position - eye).angle())) <= sl.arc)
+		line += "  %d:%d" % [deg, on]
+		wrong += int(on == 0)
+	_say("some gun covers every spot right beside the hull", wrong == 0, "guns at each angle:" + line)
 	foe.position = home
 	# across the map, through the objective
 	g.place(here)
@@ -193,6 +213,85 @@ static func demo(m: Node) -> void:
 	g.go_to(at + Vector2(260, 0), false)
 	m.camera.position = at
 	print("goliath demo: building at %s" % at)
+
+
+static func guns(m: Node) -> void:
+	_quiet(m)
+	var g := _giant(m)
+	g.unload()
+	var tank: Vehicle = m.soldiers.filter(func(s): return s.kind == "vigil")[0]
+	var at := _open_ground(m.map)
+	for s in m.soldiers:
+		if s != g and s != tank:
+			s.position = Vector2(20, 20)
+	for y in range(-20, 21):  # (no cover for them)
+		for x in range(-20, 21):
+			var c: Vector2i = m.map.cell_of(at) + Vector2i(x, y)
+			if m.map.in_bounds(c):
+				m.map.set_t(c, BattleMap.T.OPEN)
+	var foes: Array = m.soldiers.filter(func(s): return s.kind == "brother")
+	for v: Vehicle in [g, tank]:
+		var other: Vehicle = tank if v == g else g
+		if other.is_giant:
+			(other as Giant).place(Vector2(200, 1200))
+		else:
+			other.position = Vector2(200, 1200)
+		if v.is_giant:
+			(v as Giant).place(at)
+		else:
+			v.position = at
+		v.slots[0].cooldown = 99999.0
+		for sl in other.slots:
+			sl.cooldown = 99999.0
+		for where in [["ahead", 0.0], ["ahead to the side", 0.6], ["beside", PI / 2.0], ["behind to the side", 2.5], ["behind", PI]]:
+			for gap in [25.0, 100.0]:
+				var dir := Vector2.from_angle(where[1])
+				var edge: float = minf(v.length * 0.5 / maxf(absf(dir.x), 0.001), v.width * 0.5 / maxf(absf(dir.y), 0.001))
+				for sl in v.slots.slice(1):
+					sl.cooldown = 0.5
+					sl.target = null
+					sl.burst_left = 0
+				var hits0: int = m.hits[v.team]
+				var wounds := 0.0
+				var t0: float = m.time
+				while m.time - t0 < 15.0:
+					for i in 3:
+						var s: Soldier = foes[i]
+						if s.hp < 100.0 and m.time > t0:
+							wounds += 100.0 - s.hp
+						s.state = Soldier.State.READY
+						s.hp = 100.0
+						s.morale = 1000.0
+						s.suppression = 0.0
+						s.halt()
+						s.position = v.position + (dir * (edge + gap) + dir.orthogonal() * (i - 1) * 18.0).rotated(v.facing)
+						s.seen_by[v.team] = true
+					await m.get_tree().physics_frame
+				print("goliath guns: %s, men %d off %s: %d hits, %.0f wounds" % [v.vdata.name, gap, where[0], m.hits[v.team] - hits0, wounds])
+	m.get_tree().quit()
+
+
+static func shield(m: Node) -> void:
+	var g := _giant(m)
+	_quiet(m)
+	for sl in g.slots:
+		sl.cooldown = 99999.0
+	var at := Vector2(1290, 770)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot-at="):
+			var xy := a.trim_prefix("--shot-at=").split(",")
+			at = Vector2(float(xy[0]), float(xy[1]))
+	g.place(at)
+	m.camera.position = at
+	await _wait(m, 1.0)
+	while true:
+		g.shield.points = g.shield.most
+		g.receive_hit(GameData.WEAPONS.fusion_cannon, at + Vector2(200, -260), null)
+		await _wait(m, 1.5)
+		for k in 6:
+			g.receive_hit(GameData.WEAPONS.mass_carbine, at + Vector2(-60, 300), null)
+			await _wait(m, 0.08)
+		await _wait(m, 1.02)
 
 
 static func gallery(m: Node) -> void:

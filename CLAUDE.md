@@ -251,6 +251,9 @@ layout and `docs/STYLE_GUIDE.md` for the setting. `HANDOVER.md` has where the wo
   box, not a circle (its turret stands forward of the middle, "turret_at"): use `hull_gap(p)` and `aim_point(from)`, never the distance to `position`, for how near it is or what to shoot at.
   Models: `tools/sprites/giants.py` (`bake.py giants`, 5 px a unit; `<kind>_tracks` holds the track strips, rolling and broken).
   `--goliath` (with `--autotest`) adds one to the Legion's test force; `--log-giants` prints where it is and its state every 20 s.
+  Close-range fire and cover are reckoned from `fires_from(p)` (the nearest point of its hull), not its `position`.
+  `--test-goliath-guns` (with `--goliath --no-enemy`, headless, about a minute) prints the hits and wounds its small guns do to men all round it,
+  beside a Vigil's; `--demo-shield` (with `--goliath --shot-at=x,y`) strikes its shield every few seconds, to film or to look at in the web build.
   With both `--goliath` and: `--test-goliath` (headless, about 40 s) checks boarding, ports, driving through the objective, the shield and each part breaking;
   `--demo-goliath` drives it through the nearest building; `--gallery-goliath` (with `--shot=out.png --shot-at=1290,770
   --shot-zoom=2.4 --shot-nohud --shot-noroofs`) shows it whole, damaged and wrecked beside a Vigil.

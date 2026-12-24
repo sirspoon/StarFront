@@ -238,6 +238,10 @@ func _ready() -> void:
 			SponsonTest.run(self)
 		if "--test-goliath" in args:
 			GiantTest.run(self)
+		if "--test-goliath-guns" in args:
+			GiantTest.guns(self)
+		if "--demo-shield" in args:
+			GiantTest.shield(self)
 		if "--demo-goliath" in args:
 			GiantTest.demo(self)
 		if "--gallery-goliath" in args:
@@ -2329,7 +2333,8 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 	shots[shooter.team] += 1
 	_fire_sound(shooter, w, muzzle)
 	var tpos := target.aim_point(shooter.position) if target.is_giant else target.position
-	var d := shooter.position.distance_to(tpos)
+	var from := shooter.fires_from(tpos)
+	var d := from.distance_to(tpos)
 	var p: float = w.acc * lerpf(1.0, 0.45, clampf(d / w.range, 0.0, 1.0)) * GameData.ACCURACY
 	var cover := 0.0
 	var rear := 0.0  # caught from behind in a trench
@@ -2337,7 +2342,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 		p = minf(0.95, p * (2.6 if target.is_giant else 1.6))  # big target, and it can't hide in a crater
 	else:
 		rear = target.trench_rear(shooter.position)
-		cover = map.cover_vs(target.exposed_pos(), shooter.position) * (1.0 - 0.5 * rear)
+		cover = map.cover_vs(target.exposed_pos(), from) * (1.0 - 0.5 * rear)
 		p *= 1.0 - cover
 	if map.hilly:  # shooting down on them is easier, and up at them harder
 		var hg := map.high_ground(shooter.position, target.position)
@@ -2346,7 +2351,7 @@ func resolve_shot(shooter: Soldier, target: Soldier, w: Dictionary, muzzle: Vect
 			high_shots[shooter.team] += 1
 	if shooter.is_vehicle and float(w.get("blast", 0.0)) <= 0.0:
 		p *= 1.5  # a vehicle's guns are on steady mounts
-	if shooter.moving:
+	if shooter.moving and not shooter.is_giant:  # (a giant crawls along: as steady as standing)
 		p *= 0.3 if shooter.running else 0.5  # assaulting: firing on the run
 	if target.charging != null:
 		p *= 0.75  # closing fast: hard to track
@@ -2468,7 +2473,7 @@ func closeness(shooter: Soldier, at: Vector2) -> float:
 	if shooter == null or no_close:
 		return 0.0
 	var r: float = GameData.CLOSE_RANGE_VEHICLE if fires_down(shooter) else GameData.CLOSE_RANGE
-	return clampf((r - shooter.position.distance_to(at)) / (r * (1.0 - GameData.CLOSE_FULL)), 0.0, 1.0)
+	return clampf((r - shooter.fires_from(at).distance_to(at)) / (r * (1.0 - GameData.CLOSE_FULL)), 0.0, 1.0)
 
 
 ## How far a tank or carrier's guns have a man at their mercy, 0 to 1: close to it and out of cover.
@@ -2478,7 +2483,7 @@ func close_vehicle(shooter: Soldier, target: Soldier) -> float:
 	var near := closeness(shooter, target.position)
 	if near <= 0.0:
 		return 0.0
-	return near * (1.0 - clampf(map.cover_vs(target.exposed_pos(), shooter.position) / GameData.CLOSE_COVER, 0.0, 1.0))
+	return near * (1.0 - clampf(map.cover_vs(target.exposed_pos(), shooter.fires_from(target.position)) / GameData.CLOSE_COVER, 0.0, 1.0))
 
 
 ## How much more often a hit on this man wounds him for being fired at from close up.
